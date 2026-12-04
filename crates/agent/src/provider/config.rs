@@ -115,7 +115,8 @@ pub fn leaves_machine(kind: ProviderKind, base_url: Option<&str>) -> bool {
         | ProviderKind::Openai
         | ProviderKind::Google
         | ProviderKind::ClaudeCli
-        | ProviderKind::CodexCli => true,
+        | ProviderKind::CodexCli
+        | ProviderKind::AgyCli => true,
         ProviderKind::Custom => !base_url.is_some_and(is_loopback_url),
     }
 }
@@ -160,6 +161,7 @@ pub fn privacy_notice(kind: ProviderKind, base_url: Option<&str>) -> PrivacyNoti
         // Where the CLI sends it is the CLI's business; the vendor is sure.
         ProviderKind::ClaudeCli => Some("Anthropic".to_string()),
         ProviderKind::CodexCli => Some("OpenAI".to_string()),
+        ProviderKind::AgyCli => Some("Google".to_string()),
         ProviderKind::Custom => base_url
             .and_then(|u| url::Url::parse(u).ok())
             .and_then(|u| u.host_str().map(String::from)),
@@ -184,6 +186,7 @@ pub fn privacy_notice(kind: ProviderKind, base_url: Option<&str>) -> PrivacyNoti
         delegated_agent: match kind {
             ProviderKind::ClaudeCli => Some("claude-code"),
             ProviderKind::CodexCli => Some("codex"),
+            ProviderKind::AgyCli => Some("antigravity"),
             _ => None,
         },
         terms_note: (kind == ProviderKind::Google).then_some("google-free-tier"),
@@ -275,9 +278,12 @@ pub fn build_provider(
             ))
         }
         // Not chat providers: see `crate::cli` and `crate::delegated`.
-        ProviderKind::ClaudeCli | ProviderKind::CodexCli => Err(ProviderError::NotConfigured(
-            format!("{} runs as a delegated agent.", cfg.kind.display_name()),
-        )),
+        ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AgyCli => {
+            Err(ProviderError::NotConfigured(format!(
+                "{} runs as a delegated agent.",
+                cfg.kind.display_name()
+            )))
+        }
     }
 }
 
@@ -348,6 +354,7 @@ mod tests {
         for (kind, agent, vendor) in [
             (ProviderKind::ClaudeCli, "claude-code", "Anthropic"),
             (ProviderKind::CodexCli, "codex", "OpenAI"),
+            (ProviderKind::AgyCli, "antigravity", "Google"),
         ] {
             let n = privacy_notice(kind, None);
             assert!(n.leaves_machine && n.sent.contains(&"tool-results"));

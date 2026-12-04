@@ -43,6 +43,10 @@
 //!   offered with their own levels, minus `ultra` (it delegates to
 //!   sub-agents). Only catalog models can be used: the restrictions are
 //!   applied through the catalog (see `command::codex_catalog`).
+//! - Antigravity CLI lists the account's models with `agy models`: one
+//!   `id<TAB>name` line each, the effort part of the id
+//!   (`gemini-4-neon-low`, "Gemini 4 Neon (Low)"). The id is what
+//!   `session/set_model` takes; there is no separate effort.
 
 use serde_json::Value;
 use std::path::Path;
@@ -112,6 +116,64 @@ pub async fn read_codex_catalog(
         }
     }
     Err(last)
+}
+
+/// The models of `agy models`' output: `id<TAB>name` lines; anything else
+/// (its "Fetching..." line) is skipped, as is an id that could not go back
+/// to the program.
+pub fn parse_agy_models(out: &str) -> Vec<ProviderModel> {
+    out.lines()
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(id, name)| (id.trim(), name.trim()))
+        .filter(|(id, _)| command::check_model(id).is_ok())
+        .map(|(id, name)| ProviderModel {
+            display_name: (!name.is_empty()).then(|| name.to_string()),
+            // The level is in the id: none to choose apart.
+            efforts: Some(Vec::new()),
+            ..ProviderModel::id_only(id)
+        })
+        .collect()
+}
+
+/// Reads Antigravity CLI's models (`agy models`, with the user's login).
+pub async fn fetch_agy_models(
+    program: &Path,
+    home: &Path,
+    cwd: &Path,
+    env: &(dyn Fn(&str) -> Option<std::ffi::OsString> + Send + Sync),
+) -> Result<Vec<ProviderModel>, ProviderError> {
+    let spawn = Spawn {
+        program: program.to_path_buf(),
+        args: vec!["models".into()],
+        env: command::environment(CliKind::Agy, program, home, env, None),
+        cwd: cwd.to_path_buf(),
+        stdin: None,
+    };
+    match output(&spawn, Duration::from_secs(30), 1024 * 1024).await? {
+        (Some(0), out, _) => {
+            let models = parse_agy_models(&out);
+            if models.is_empty() {
+                Err(ProviderError::Protocol(
+                    "Antigravity CLI listed no models".into(),
+                ))
+            } else {
+                Ok(models)
+            }
+        }
+        (code, out, err) => Err(super::stream::classify(
+            CliKind::Agy,
+            None,
+            None,
+            &format!(
+                "`agy models` failed (exit {code:?}): {}",
+                err.lines()
+                    .chain(out.lines())
+                    .map(str::trim)
+                    .find(|l| !l.is_empty())
+                    .unwrap_or_default()
+            ),
+        )),
+    }
 }
 
 /// One model Claude Code offers.
@@ -338,6 +400,22 @@ pub fn codex_default_effort(catalog: &Value, slug: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agy_models_are_read_from_its_tabbed_lines() {
+        let out = "Fetching available models...\n\
+                   gemini-4-neon-low\tGemini 4 Neon (Low)\r\n\
+                   gemini-pro-orchestrator\tOrchestrator (Carbon)\n\
+                   --bad\tA flag, not a model\n\
+                   \n";
+        let m = parse_agy_models(out);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].id, "gemini-4-neon-low");
+        assert_eq!(m[0].display_name.as_deref(), Some("Gemini 4 Neon (Low)"));
+        assert_eq!(m[0].efforts.as_deref(), Some(&[][..]));
+        assert_eq!(m[1].id, "gemini-pro-orchestrator");
+        assert!(parse_agy_models("Error: Please sign in\n").is_empty());
+    }
 
     #[test]
     fn codex_catalog_is_listed_by_priority_without_hidden_models_or_ultra() {

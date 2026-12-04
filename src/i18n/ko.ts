@@ -1040,6 +1040,7 @@ export const ko: Strings = {
       custom: '사용자 지정 엔드포인트',
       'claude-cli': 'Claude Code(내 로그인)',
       'codex-cli': 'Codex(내 로그인)',
+      'agy-cli': 'Antigravity(내 로그인)',
     },
     onThisComputer: '이 컴퓨터에서',
     use: (name) => `${name} 사용`,
@@ -1098,6 +1099,7 @@ export const ko: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint:
       '이 컴퓨터의 설정에 보관되며 이 서비스로만 전송됩니다. 다시는 전체가 표시되지 않습니다.',
@@ -1134,10 +1136,12 @@ export const ko: Strings = {
         'Claude Code는 Anthropic의 코딩 에이전트입니다. 여기서는 모든 기본 제공 도구가 꺼진 상태(명령 실행, 파일 접근, 웹 사용 불가)로 실행되며 Clone Studio의 도구만 사용할 수 있습니다.',
       codex:
         'Codex는 OpenAI의 코딩 에이전트입니다. 여기서는 모든 기본 제공 도구가 꺼진 상태(명령 실행, 파일 접근, 웹 사용 불가)로 읽기 전용 샌드박스에서 실행되며 Clone Studio의 도구만 사용할 수 있습니다.',
+      antigravity:
+        'Antigravity CLI는 Google의 코딩 에이전트입니다. 여기서는 모든 기본 제공 도구가 꺼진 상태(명령 실행, 파일 접근, 웹 사용 불가)로 실행되며 Clone Studio의 도구만 사용할 수 있습니다.',
     },
     privacyCliTerms: '구독의 약관과 데이터 정책에 따라 전송됩니다.',
     privacyCliHistory:
-      '프로그램은 이 대화의 기록도 이 컴퓨터의 자체 폴더(~/.claude 또는 ~/.codex)에 보관합니다.',
+      '프로그램은 이 대화의 기록도 이 컴퓨터의 자체 폴더(~/.claude, ~/.codex 또는 ~/.gemini)에 보관합니다.',
     apiKeySaved: (hint) => `저장된 키: ${hint}`,
     apiKeyReplace: '교체',
     apiKeyClear: '키 제거',

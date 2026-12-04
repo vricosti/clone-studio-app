@@ -812,6 +812,7 @@ pub fn provider_names(lang: Lang, provider: &str) -> Vec<String> {
         "custom" => p::CUSTOM,
         "claude-cli" => p::CLAUDE_CLI,
         "codex-cli" => p::CODEX_CLI,
+        "agy-cli" => p::AGY_CLI,
         _ => return Vec::new(),
     };
     cs_lang::lexicon(lang).forms(c).to_vec()

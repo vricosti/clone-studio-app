@@ -2472,7 +2472,7 @@ const installLlmModel = async (id: unknown): Promise<LlmModelInfo[]> => {
 
 // Providers.
 
-const PROVIDER_KINDS: LlmProviderKind[] = ['local', 'anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli'];
+const PROVIDER_KINDS: LlmProviderKind[] = ['local', 'anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli', 'agy-cli'];
 const PROVIDER_NAMES: Record<LlmProviderKind, string> = {
   local: 'Local model',
   anthropic: 'Anthropic (Claude)',
@@ -2481,6 +2481,7 @@ const PROVIDER_NAMES: Record<LlmProviderKind, string> = {
   custom: 'Custom endpoint',
   'claude-cli': 'Claude Code (CLI)',
   'codex-cli': 'Codex (CLI)',
+  'agy-cli': 'Antigravity (CLI)',
 };
 const SUGGESTED: Record<LlmProviderKind, string[]> = {
   local: [],
@@ -2490,6 +2491,7 @@ const SUGGESTED: Record<LlmProviderKind, string[]> = {
   custom: [],
   'claude-cli': ['sonnet', 'haiku', 'opus', 'fable'],
   'codex-cli': [],
+  'agy-cli': [],
 };
 const EFFORT_VOCAB: Record<LlmProviderKind, string[]> = {
   local: ['off', 'on'],
@@ -2499,13 +2501,18 @@ const EFFORT_VOCAB: Record<LlmProviderKind, string[]> = {
   custom: [],
   'claude-cli': ['low', 'medium', 'high', 'xhigh', 'max'],
   'codex-cli': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'agy-cli': [],
 };
-const isCli = (k: LlmProviderKind) => k === 'claude-cli' || k === 'codex-cli';
+const isCli = (k: LlmProviderKind) => k === 'claude-cli' || k === 'codex-cli' || k === 'agy-cli';
 /** The mock's CLIs: `?cli=missing|signed-out|old` changes Claude Code's state. */
 const cliMode = new URLSearchParams(globalThis.location?.search ?? '').get('cli');
 const cliStatus = (k: LlmProviderKind, path: string | null): CliStatus | null => {
   if (!isCli(k)) return null;
   const claude = k === 'claude-cli';
+  if (k === 'agy-cli') {
+    return {minimumVersion: '1.5.24', loginCommand: 'agy acp --login', checkedAt: Date.now(), installed: true,
+      path: path ?? '/Users/me/.local/bin/agy', version: '1.5.24', loggedIn: true, account: null, usable: true, problem: null, message: null};
+  }
   const login = claude ? 'claude auth login' : 'codex login';
   const minimumVersion = claude ? '2.1.330' : '0.163.0';
   const base = {minimumVersion, loginCommand: login, checkedAt: Date.now()};
@@ -2557,6 +2564,10 @@ const REMOTE_MODELS: Record<LlmProviderKind, ProviderModel[]> = {
   'codex-cli': [
     {id: 'gpt-6.1-terra', displayName: 'GPT-6.1 Terra', contextTokens: 500_000, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], note: null, noteKey: null},
     {id: 'gpt-6-luna', displayName: 'GPT-6-Luna', contextTokens: 272_000, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], note: null, noteKey: null},
+  ],
+  'agy-cli': [
+    {id: 'gemini-4-neon-low', displayName: 'Gemini 4 Neon (Low)', contextTokens: null, efforts: [], note: null, noteKey: null},
+    {id: 'gemini-4-neon-high', displayName: 'Gemini 4 Neon (High)', contextTokens: null, efforts: [], note: null, noteKey: null},
   ],
 };
 
@@ -2632,6 +2643,7 @@ const prov = {
     custom: emptyEntry(),
     'claude-cli': emptyEntry(),
     'codex-cli': emptyEntry(),
+    'agy-cli': emptyEntry(),
   } satisfies Record<LlmProviderKind, ProviderEntry>,
   models: {} as Partial<Record<LlmProviderKind, {models: ProviderModel[]; at: number}>>,
 };
@@ -2696,6 +2708,8 @@ const privacy = (kind: LlmProviderKind, baseUrl: string | null): PrivacyNotice =
           ? 'Anthropic'
           : kind === 'codex-cli'
             ? 'OpenAI'
+          : kind === 'agy-cli'
+            ? 'Google'
             : kind === 'custom'
               ? hostOf(baseUrl)
               : null;
@@ -2704,7 +2718,7 @@ const privacy = (kind: LlmProviderKind, baseUrl: string | null): PrivacyNotice =
     destination: leaves ? destination : null,
     sent: leaves ? ['conversation', 'transcriptions', 'voice-list', 'tool-results', 'instructions', 'pasted', 'guides'] : [],
     neverSent: ['audio', 'api-keys-of-other-providers'],
-    delegatedAgent: kind === 'claude-cli' ? 'claude-code' : kind === 'codex-cli' ? 'codex' : null,
+    delegatedAgent: kind === 'claude-cli' ? 'claude-code' : kind === 'codex-cli' ? 'codex' : kind === 'agy-cli' ? 'antigravity' : null,
     termsNote: kind === 'google' ? 'google-free-tier' : null,
   };
 };
@@ -2712,7 +2726,7 @@ const privacy = (kind: LlmProviderKind, baseUrl: string | null): PrivacyNotice =
 const providerModel = (kind: LlmProviderKind) => {
   const e = prov.entries[kind];
   if (kind === 'local') return llm.selected;
-  if (kind === 'custom' || kind === 'codex-cli') return e.model ?? '';
+  if (kind === 'custom' || kind === 'codex-cli' || kind === 'agy-cli') return e.model ?? '';
   return e.model ?? SUGGESTED[kind][0] ?? '';
 };
 
@@ -2730,7 +2744,7 @@ const effortOptions = (kind: LlmProviderKind, model: string): EffortOptions => {
   if (kind === 'local') {
     return {levels: ['off', 'on'], default: 'off', source: 'documented', parameter: 'chat_template_kwargs.enable_thinking'};
   }
-  if (kind === 'custom') return {levels: [], default: null, source: 'not-applicable', parameter: null};
+  if (kind === 'custom' || kind === 'agy-cli') return {levels: [], default: null, source: 'not-applicable', parameter: null};
   if (kind === 'claude-cli') return {levels: [...EFFORT_VOCAB['claude-cli']], default: 'low', source: 'documented', parameter: '--effort'};
   if (kind === 'codex-cli') {
     const api = prov.models['codex-cli']?.models.find((m) => m.id === model)?.efforts ?? null;
@@ -4036,11 +4050,11 @@ const cliEntries = (kind: LlmProviderKind): SettingEntry[] => {
   return [
     sEntry(`${k}.cliPath`, 'Program path', {type: 'string', maxLength: 1024, pattern: '^(/.*)?$', suggestions: [], placeholder: 'Found automatically'}, e.cliPath, 'user'),
     sEntry(`${k}.testConnection`, 'Check the program', {type: 'action'}, null, 'user'),
-    ...(kind === 'codex-cli' ? [sEntry(`${k}.refreshModels`, 'Refresh the model list', {type: 'action'}, null, 'user')] : []),
+    ...(kind !== 'claude-cli' ? [sEntry(`${k}.refreshModels`, 'Refresh the model list', {type: 'action'}, null, 'user')] : []),
     sEntry(
       `${k}.model`,
       'Model',
-      {type: 'string', maxLength: 100, pattern: null, suggestions: modelChoices(kind), placeholder: kind === 'codex-cli' ? "Codex's first listed model" : 'sonnet'},
+      {type: 'string', maxLength: 100, pattern: null, suggestions: modelChoices(kind), placeholder: kind === 'codex-cli' ? "Codex's first listed model" : kind === 'agy-cli' ? "Antigravity's own choice" : 'sonnet'},
       providerModel(kind),
       'user-and-brain-switch',
     ),
@@ -4160,6 +4174,7 @@ const mockSettingsDocument = (): SettingsDocument => {
       section('assistant.custom', 'Custom endpoint', hostedEntries('custom')),
       section('assistant.claude-cli', 'Claude Code (your sign-in)', cliEntries('claude-cli')),
       section('assistant.codex-cli', 'Codex (your sign-in)', cliEntries('codex-cli')),
+      section('assistant.agy-cli', 'Antigravity (your sign-in)', cliEntries('agy-cli')),
       section('assistant.voice', 'Assistant voice', [
         sEntry('assistant.voice', 'Voice', enumOf(voiceOptions), assistantSettings.voiceId, 'user-and-assistant'),
         sEntry('assistant.speak', 'Read answers aloud', {type: 'boolean'}, assistantSettings.speak, 'user-and-assistant'),
@@ -4369,7 +4384,7 @@ const applySetting = async (key: string, v: SettingValue) => {
     else voiceByLanguage[lang] = String(v);
     return;
   }
-  const hosted = /^assistant\.(anthropic|openai|custom|claude-cli|codex-cli)\.(\w+)$/.exec(key);
+  const hosted = /^assistant\.(anthropic|openai|custom|claude-cli|codex-cli|agy-cli)\.(\w+)$/.exec(key);
   if (hosted) {
     const kind = hosted[1] as LlmProviderKind;
     switch (hosted[2]) {
@@ -4506,7 +4521,7 @@ const settingsCommands: Record<string, (args: Record<string, unknown>) => unknow
 
   run_setting_action: async ({key}): Promise<SettingActionResult> => {
     const k = String(key);
-    const hosted = /^assistant\.(anthropic|openai|custom|claude-cli|codex-cli)\.(testConnection|refreshModels)$/.exec(k);
+    const hosted = /^assistant\.(anthropic|openai|custom|claude-cli|codex-cli|agy-cli)\.(testConnection|refreshModels)$/.exec(k);
     let ok = true;
     let message = '';
     let errorKind: AssistantErrorKind | null = null;

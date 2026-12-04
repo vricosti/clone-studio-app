@@ -47,11 +47,11 @@ const w = strings.webAccess;
 const o = strings.owner;
 const ui = strings.uiLanguage;
 
-type Hosted = 'anthropic' | 'openai' | 'google' | 'custom' | 'claude-cli' | 'codex-cli';
+type Hosted = 'anthropic' | 'openai' | 'google' | 'custom' | 'claude-cli' | 'codex-cli' | 'agy-cli';
 
 /** `assistant.anthropic.apiKey` → ['anthropic', 'apiKey']. */
 const hostedField = (key: string): [Hosted, string] | null => {
-  const m = /^assistant\.(anthropic|openai|google|custom|claude-cli|codex-cli)\.(\w+)$/.exec(key);
+  const m = /^assistant\.(anthropic|openai|google|custom|claude-cli|codex-cli|agy-cli)\.(\w+)$/.exec(key);
   return m ? [m[1] as Hosted, m[2]] : null;
 };
 
@@ -65,6 +65,7 @@ const SECTIONS: Record<string, string> = {
   'assistant.custom': b.providerNames.custom,
   'assistant.claude-cli': b.providerNames['claude-cli'],
   'assistant.codex-cli': b.providerNames['codex-cli'],
+  'assistant.agy-cli': b.providerNames['agy-cli'],
   'assistant.voice': av.title,
   'assistant.conversation': u.sections.conversation,
   'assistant.web': w.section,

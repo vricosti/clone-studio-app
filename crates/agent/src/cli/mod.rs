@@ -34,6 +34,7 @@
 //! |---|---|---|---|
 //! | `claude-cli` | Claude Code (`claude`) | `claude -p`, one process per turn, `--resume <session>` | `--output-format stream-json --include-partial-messages` |
 //! | `codex-cli` | OpenAI Codex (`codex`) | `codex exec`, one process per turn, `exec resume <thread>` | `--json` (JSONL items) |
+//! | `agy-cli` | Antigravity CLI (`agy`) | `agy acp`, one process per turn, `session/resume` | Agent Client Protocol (JSON-RPC lines on stdio, both ways) |
 //!
 //! These programs are coding agents: they can run shell commands, edit
 //! files and browse. Here they must only reach Clone Studio's tools, which
@@ -55,6 +56,8 @@
 //! - [`models`]: the models and effort levels each CLI offers.
 //! - [`signin`]: a vendor's own sign-in run by the app (link, codes).
 //! - [`brain`]: the [`crate::delegated::DelegatedBrain`] over all of that.
+//! - [`acp`]: the Agent Client Protocol client (Antigravity CLI): the
+//!   restricted agent it runs, the permission answers, the turn.
 //! - [`screen`]: a terminal's text screen rebuilt from the bytes a program
 //!   writes, and what can be read on it (numbered choices, links).
 //! - [`mirror`]: a vendor program's own sign-in screen as the sign-in step
@@ -62,6 +65,7 @@
 //! - [`pty`]: a program run in a pseudo-terminal, its screen mirrored and
 //!   keys sent to it (the sign-in step).
 
+pub mod acp;
 pub mod brain;
 pub mod catalog;
 pub mod command;
@@ -116,6 +120,8 @@ impl std::fmt::Display for Version {
 pub enum CliKind {
     Claude,
     Codex,
+    /// Antigravity CLI, through `agy acp` ([`acp`]).
+    Agy,
 }
 
 impl CliKind {
@@ -123,6 +129,7 @@ impl CliKind {
         match k {
             ProviderKind::ClaudeCli => Some(Self::Claude),
             ProviderKind::CodexCli => Some(Self::Codex),
+            ProviderKind::AgyCli => Some(Self::Agy),
             _ => None,
         }
     }
@@ -131,6 +138,7 @@ impl CliKind {
         match self {
             Self::Claude => ProviderKind::ClaudeCli,
             Self::Codex => ProviderKind::CodexCli,
+            Self::Agy => ProviderKind::AgyCli,
         }
     }
 
@@ -139,6 +147,7 @@ impl CliKind {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Agy => "agy",
         }
     }
 
@@ -146,6 +155,7 @@ impl CliKind {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Agy => "Antigravity CLI",
         }
     }
 
@@ -154,6 +164,7 @@ impl CliKind {
         match self {
             Self::Claude => "claude auth login",
             Self::Codex => "codex login",
+            Self::Agy => "agy acp --login",
         }
     }
 
@@ -161,16 +172,18 @@ impl CliKind {
         match self {
             Self::Claude => "claude update",
             Self::Codex => "codex update",
+            Self::Agy => "agy update",
         }
     }
 
     /// The versions every flag and behaviour this module relies on was
-    /// verified with (2026-11-20). Older versions are refused: several of
-    /// the restricting flags are recent.
+    /// verified with (2026-11-20; Antigravity CLI 2026-12-04). Older
+    /// versions are refused: several of the restricting flags are recent.
     pub fn minimum_version(self) -> Version {
         match self {
             Self::Claude => Version(2, 1, 330),
             Self::Codex => Version(0, 163, 0),
+            Self::Agy => Version(1, 5, 24),
         }
     }
 }

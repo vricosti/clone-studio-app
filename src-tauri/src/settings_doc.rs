@@ -521,6 +521,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("assistant.custom", "Custom endpoint"),
     ("assistant.claude-cli", "Claude Code (your sign-in)"),
     ("assistant.codex-cli", "Codex (your sign-in)"),
+    ("assistant.agy-cli", "Antigravity (your sign-in)"),
     ("assistant.voice", "Assistant voice"),
     ("assistant.conversation", "Conversation"),
     ("assistant.web", "Web access"),
@@ -604,11 +605,14 @@ pub const INTERNAL_FIELDS: &[&str] = &[
     "assistantProviders.openai.vision",
     "assistantProviders.claudeCli.vision",
     "assistantProviders.codexCli.vision",
+    "assistantProviders.agyCli.vision",
     // No URL and no key for a CLI: it signs in by itself.
     "assistantProviders.claudeCli.baseUrl",
     "assistantProviders.claudeCli.apiKey",
     "assistantProviders.codexCli.baseUrl",
     "assistantProviders.codexCli.apiKey",
+    "assistantProviders.agyCli.baseUrl",
+    "assistantProviders.agyCli.apiKey",
     // The first-run steps: bookkeeping, cleared by `init.replay`.
     "init.brain",
     "init.name",
@@ -1081,7 +1085,8 @@ fn cli_defs(kind: ProviderKind, section: &'static str, file_key: &'static str) -
         )
         .help("Checks that it is installed, recent enough and signed in. Nothing is sent to the vendor."),
     ];
-    if kind == ProviderKind::CodexCli {
+    // Claude Code cannot list its models; the others do.
+    if kind != ProviderKind::ClaudeCli {
         out.push(Def::new(
             key("refreshModels"),
             section,
@@ -1104,10 +1109,10 @@ fn cli_defs(kind: ProviderKind, section: &'static str, file_key: &'static str) -
                         max_length: 100,
                         pattern: Some("^([A-Za-z0-9][A-Za-z0-9._:\\[\\]/-]*)?$".into()),
                         suggestions: model_choices(ctx, kind),
-                        placeholder: Some(if kind == ProviderKind::CodexCli {
-                            "Codex's first listed model".into()
-                        } else {
-                            "sonnet".into()
+                        placeholder: Some(match kind {
+                            ProviderKind::CodexCli => "Codex's first listed model".into(),
+                            ProviderKind::AgyCli => "Antigravity's own choice".into(),
+                            _ => "sonnet".into(),
                         }),
                     },
                     Value::from(provider_config(s, kind, "").model),
@@ -1340,6 +1345,11 @@ pub fn defs() -> Vec<Def> {
         ProviderKind::CodexCli,
         "assistant.codex-cli",
         "codexCli",
+    ));
+    d.extend(cli_defs(
+        ProviderKind::AgyCli,
+        "assistant.agy-cli",
+        "agyCli",
     ));
 
     // The assistant's voice.
@@ -3477,6 +3487,12 @@ mod tests {
             ("assistant.codex-cli.model", UserAndBrainSwitch),
             ("assistant.codex-cli.effort", UserAndBrainSwitch),
             ("assistant.codex-cli.privacy", User),
+            ("assistant.agy-cli.cliPath", User),
+            ("assistant.agy-cli.testConnection", User),
+            ("assistant.agy-cli.refreshModels", User),
+            ("assistant.agy-cli.model", UserAndBrainSwitch),
+            ("assistant.agy-cli.effort", UserAndBrainSwitch),
+            ("assistant.agy-cli.privacy", User),
             ("assistant.voice", UserAndAssistant),
             ("assistant.speak", UserAndAssistant),
             ("assistant.voiceFollowsLanguage", UserAndAssistant),
@@ -4328,7 +4344,14 @@ mod tests {
             // Codex calls it fast and lists no mini: recommended.
             ("GPT-6.2-Sol", Some("Recommended for conversation · Fast"))
         );
-        for kind in ["anthropic", "openai", "custom", "claude-cli", "codex-cli"] {
+        for kind in [
+            "anthropic",
+            "openai",
+            "custom",
+            "claude-cli",
+            "codex-cli",
+            "agy-cli",
+        ] {
             let e = doc.entry(&format!("assistant.{kind}.privacy")).unwrap();
             assert!(matches!(e.descriptor, Descriptor::Info), "{kind}");
             assert!(e.help.as_deref().is_some_and(|h| !h.is_empty()), "{kind}");

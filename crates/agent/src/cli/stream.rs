@@ -745,6 +745,9 @@ impl CodexParser {
 pub enum Parser {
     Claude(ClaudeParser),
     Codex(CodexParser),
+    /// Antigravity CLI: its turn is a two-way protocol (`super::acp`), not
+    /// an output to parse line by line.
+    None,
 }
 
 impl Parser {
@@ -758,13 +761,14 @@ impl Parser {
         match kind {
             CliKind::Claude => Self::Claude(ClaudeParser::with_web(web)),
             CliKind::Codex => Self::Codex(CodexParser::with_web(web)),
+            CliKind::Agy => Self::None,
         }
     }
 
     pub fn quota_notice(&self) -> Option<&str> {
         match self {
             Self::Claude(p) => p.quota_notice.as_deref(),
-            Self::Codex(_) => None,
+            Self::Codex(_) | Self::None => None,
         }
     }
 
@@ -772,6 +776,7 @@ impl Parser {
         match self {
             Self::Claude(p) => p.line(line),
             Self::Codex(p) => p.line(line),
+            Self::None => Vec::new(),
         }
     }
 }

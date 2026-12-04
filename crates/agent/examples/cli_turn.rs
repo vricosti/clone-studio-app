@@ -26,14 +26,14 @@
 **
 ****************************************************************************/
 
-//! The assistant with a vendor CLI as its brain (Claude Code or Codex, on
-//! your own sign-in), in a terminal, with fake Clone Studio tools (two demo
+//! The assistant with a vendor CLI as its brain (Claude Code, Codex or
+//! Antigravity CLI, on your own sign-in), in a terminal, with fake Clone Studio tools (two demo
 //! voices; speech is printed, nothing is played). Each prompt is a real
 //! turn and uses your subscription's quota.
 //!
 //! ```sh
 //! cargo run -p cs-agent --example cli_turn --features cs-engine/metal -- \
-//!   --cli claude|codex [--program /path/to/cli] [--model sonnet] [--effort low] \
+//!   --cli claude|codex|agy [--program /path/to/cli] [--model sonnet] [--effort low] \
 //!   [--lang fr|en] --prompt "Réponds juste: ok" [--prompt "Et ensuite ?"]...
 //! ```
 //!
@@ -163,8 +163,9 @@ async fn main() {
     let kind = match arg(&args, "--cli").as_deref() {
         Some("codex") => CliKind::Codex,
         Some("claude") => CliKind::Claude,
+        Some("agy") => CliKind::Agy,
         _ => {
-            eprintln!("--cli claude|codex is required");
+            eprintln!("--cli claude|codex|agy is required");
             std::process::exit(2);
         }
     };
@@ -192,6 +193,8 @@ async fn main() {
     let env: cs_agent::cli::brain::EnvFn = Arc::new(|k| std::env::var_os(k));
     let (catalog, model) = match kind {
         CliKind::Claude => (None, arg(&args, "--model").or(Some("sonnet".into()))),
+        // Its default model unless one of `agy models` is named.
+        CliKind::Agy => (None, arg(&args, "--model")),
         CliKind::Codex => {
             let t = Instant::now();
             let c = models::fetch_codex_catalog(&program, &home, &cwd, &|k| std::env::var_os(k))

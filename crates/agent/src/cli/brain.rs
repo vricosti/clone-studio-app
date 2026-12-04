@@ -87,7 +87,7 @@ impl Drop for Cleanup {
 /// The run's folder, 0700 on Unix. On Windows it keeps the permissions it
 /// inherits: under the user's profile, readable by the user and the system
 /// only.
-fn private_dir(dir: &Path) -> std::io::Result<()> {
+pub(super) fn private_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
@@ -142,6 +142,13 @@ impl CliBrain {
                 }
                 command::write_private(&files.codex_catalog, &patched.to_string()).map_err(io)?;
             }
+            // Its turn is not a command line and an output to parse
+            // (`run`): nothing to prepare here.
+            CliKind::Agy => {
+                return Err(ProviderError::Local(
+                    "Antigravity CLI runs through its protocol server.".into(),
+                ));
+            }
         }
         let turn = TurnArgs {
             kind: self.kind,
@@ -191,8 +198,9 @@ impl DelegatedBrain for CliBrain {
     }
 
     fn sees_images(&self) -> bool {
-        // Developer mode is a coding session: no pastes there.
-        !self.developer
+        // Developer mode is a coding session: no pastes there. Antigravity
+        // CLI's image blocks were not tried.
+        !self.developer && self.kind != CliKind::Agy
     }
 
     fn model(&self) -> &str {
@@ -205,6 +213,9 @@ impl DelegatedBrain for CliBrain {
         on_event: &(dyn Fn(DelegatedEvent) + Send + Sync),
         cancel: &CancellationToken,
     ) -> Result<DelegatedResponse, ProviderError> {
+        if self.kind == CliKind::Agy {
+            return super::acp::run_turn(self, req, on_event, cancel).await;
+        }
         let (spawn, _cleanup) = self.prepare(req)?;
         let kind = self.kind;
         let mut parser = Parser::new(kind, req.web);
@@ -217,6 +228,7 @@ impl DelegatedBrain for CliBrain {
         let label = match kind {
             CliKind::Claude => "claude-cli",
             CliKind::Codex => "codex-cli",
+            CliKind::Agy => "agy-cli",
         };
         let on_line = |line: &str| {
             for ev in parser.line(line) {

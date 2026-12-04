@@ -100,7 +100,12 @@ pub fn table(kind: ProviderKind) -> Option<&'static str> {
         ProviderKind::Anthropic => Some("claude-haiku-5-5"),
         ProviderKind::Google => Some("gemini-3.8-flash"),
         ProviderKind::Local => Some("gemma-4-12b-it-q4_k_m"),
-        ProviderKind::Openai | ProviderKind::CodexCli | ProviderKind::Custom => None,
+        // Antigravity CLI: its list is the account's, and nothing was
+        // measured that would name one of them.
+        ProviderKind::Openai
+        | ProviderKind::CodexCli
+        | ProviderKind::AgyCli
+        | ProviderKind::Custom => None,
     }
 }
 
@@ -137,7 +142,7 @@ fn rule(kind: ProviderKind) -> Option<Rule> {
                 "codex",
             ],
         }),
-        ProviderKind::Local | ProviderKind::Custom => None,
+        ProviderKind::Local | ProviderKind::Custom | ProviderKind::AgyCli => None,
     }
 }
 
@@ -278,8 +283,12 @@ mod tests {
                 ProviderKind::Anthropic => some("claude-haiku-5-5", Some("low")),
                 ProviderKind::Google => some("gemini-3.8-flash", Some("low")),
                 ProviderKind::Local => some("gemma-4-12b-it-q4_k_m", Some("off")),
-                // No fast tier in OpenAI's suggestions; Codex lists its own.
-                ProviderKind::Openai | ProviderKind::CodexCli | ProviderKind::Custom => None,
+                // No fast tier in OpenAI's suggestions; Codex and
+                // Antigravity CLI list their own.
+                ProviderKind::Openai
+                | ProviderKind::CodexCli
+                | ProviderKind::AgyCli
+                | ProviderKind::Custom => None,
             };
             assert_eq!(r, want, "{kind:?}");
         }
