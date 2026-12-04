@@ -283,8 +283,44 @@ pub trait BrainsHost: Send + Sync + 'static {
             brains::host::NO_TERMINAL
         )))
     }
-    /// Stops the running sign-in, if any (its process is killed).
+    /// Stops the running sign-in, if any (its process is killed), and the
+    /// mirrored sign-in screen ([`Self::terminal_start`]).
     fn sign_in_stop(&self) {}
+    /// Starts the program's own sign-in screen in a pseudo-terminal, on
+    /// the user's click: the invocation is the host's own table's, never
+    /// the caller's. One at a time: a new start stops the previous one, and
+    /// [`Self::sign_in_stop`] stops it. `Err`: no pseudo-terminal here, or
+    /// the program did not start.
+    async fn terminal_start(&self, _choice: &BrainChoice) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_TERMINAL
+        )))
+    }
+    /// What the screen started for `choice` shows now (`None`: none was
+    /// started). With `seen` (the revision of the view in hand), waits for
+    /// the next change, at most `wait`. A link on the vendor's list goes to
+    /// the browser the first time it shows, unless the program opens it
+    /// itself.
+    async fn terminal_view(
+        &self,
+        _choice: &BrainChoice,
+        _seen: Option<u64>,
+        _wait: std::time::Duration,
+    ) -> Option<CliTerminalView> {
+        None
+    }
+    /// What the user pressed or typed on the mirrored screen's step, for
+    /// the program. Only from a click or a typed field on the page: never
+    /// a model's value, never logged nor kept.
+    async fn terminal_send(
+        &self,
+        _choice: &BrainChoice,
+        _input: CliTerminalInput,
+    ) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_TERMINAL
+        )))
+    }
     /// Opens a terminal on the user's shell, for the commands they run
     /// themselves (nothing typed for them).
     async fn open_terminal(&self) -> ApiResult<()> {
@@ -335,6 +371,10 @@ pub struct CliSignIn {
     /// without signing in: where that leaves the program (`None`: nothing
     /// to add; a program that is not a brain says so here).
     pub left: Option<String>,
+    /// The host can show the program's own sign-in screen
+    /// ([`BrainsHost::terminal_start`]): the step mirrors it instead of
+    /// listing `methods`, which stay the way when it cannot be shown.
+    pub terminal: bool,
 }
 
 /// One sign-in method of a vendor's program.
@@ -384,6 +424,94 @@ impl std::fmt::Debug for CliSignInView {
             .field("code", &self.code.is_some())
             .field("wants_code", &self.wants_code)
             .finish()
+    }
+}
+
+/// A numbered choice on the program's own screen, in its words.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CliTerminalOption {
+    pub number: u32,
+    pub label: String,
+    /// The program's menu is on it.
+    pub selected: bool,
+}
+
+impl std::fmt::Debug for CliTerminalOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CliTerminalOption")
+            .field("number", &self.number)
+            .field("selected", &self.selected)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a vendor program's own sign-in screen shows now. It is that
+/// program's data (it may show an account or a one-time code): shown to
+/// the user, never logged, never given to a model, kept nowhere. Its
+/// `Debug` prints none of it.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct CliTerminalView {
+    /// The rows of the screen.
+    pub lines: Vec<String>,
+    /// The cursor (row, column), when the program shows it.
+    pub cursor: Option<(u16, u16)>,
+    pub options: Vec<CliTerminalOption>,
+    /// The screen shows a link the host may open (on the vendor's list).
+    pub link: bool,
+    /// It shows links, none of which the host may open.
+    pub refused_link: bool,
+    /// The program is still running.
+    pub running: bool,
+    /// Grows with every change of the screen.
+    pub revision: u64,
+}
+
+impl CliTerminalView {
+    /// Something to read: a row that is not blank.
+    pub fn readable(&self) -> bool {
+        self.lines.iter().any(|l| !l.trim().is_empty())
+    }
+}
+
+impl std::fmt::Debug for CliTerminalView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CliTerminalView")
+            .field("lines", &self.lines.len())
+            .field("options", &self.options.len())
+            .field("link", &self.link)
+            .field("refused_link", &self.refused_link)
+            .field("running", &self.running)
+            .field("revision", &self.revision)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the user did on the mirrored screen's step.
+#[derive(Clone, PartialEq, Eq)]
+pub enum CliTerminalInput {
+    /// The numbered choice of the screen with this number.
+    Option(u32),
+    Enter,
+    Up,
+    Down,
+    /// A text typed or pasted in the step's field (the code the vendor's
+    /// page gave): typed into the program, then Enter.
+    Text(String),
+    /// Open the link the screen shows, if the host may.
+    OpenLink,
+}
+
+impl std::fmt::Debug for CliTerminalInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Option(n) => write!(f, "Option({n})"),
+            Self::Enter => f.write_str("Enter"),
+            Self::Up => f.write_str("Up"),
+            Self::Down => f.write_str("Down"),
+            // What the user typed: not printed.
+            Self::Text(_) => f.write_str("Text(..)"),
+            Self::OpenLink => f.write_str("OpenLink"),
+        }
     }
 }
 

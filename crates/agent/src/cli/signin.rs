@@ -174,6 +174,57 @@ pub fn methods(vendor: Vendor) -> Vec<Method> {
     }
 }
 
+/// The vendor's own sign-in screen, run in a pseudo-terminal and mirrored
+/// on the stage ([`super::mirror`]): which invocation of the program shows
+/// it, and which links on that screen the app may open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalSpec {
+    /// The arguments that show the program's sign-in screen (none: the
+    /// bare program).
+    pub args: &'static [&'static str],
+    /// The hosts a sign-in link on that screen may have.
+    pub hosts: &'static [&'static str],
+    /// The program opens the browser itself: the app offers the link's
+    /// button and never opens the page on its own (it would open twice).
+    pub opens_browser: bool,
+}
+
+/// The sign-in screen of `vendor`'s program. `None`: a program the app
+/// knows no sign-in of.
+///
+/// None of these screens was run in the app's pseudo-terminal (see the
+/// decision entry): the invocations are the ones the user saw in a
+/// terminal (Codex, Antigravity CLI) and the one the help names (Claude
+/// Code). Whether the bare programs open the browser themselves was not
+/// measured either, so the table says they do: a page is then never opened
+/// twice, and the step's button opens it when the program did not.
+pub fn terminal(vendor: Vendor) -> Option<TerminalSpec> {
+    match vendor {
+        // `claude auth login` (its help; the piped run above opened the
+        // browser itself).
+        Vendor::Claude => Some(TerminalSpec {
+            args: &["auth", "login"],
+            hosts: &["claude.ai"],
+            opens_browser: true,
+        }),
+        // The bare program, signed out: "Sign in with ChatGPT", "Sign in
+        // with Device Code", "Sign in another way".
+        Vendor::Codex => Some(TerminalSpec {
+            args: &[],
+            hosts: &["auth.openai.com"],
+            opens_browser: true,
+        }),
+        // The bare program, signed out: "Google OAuth", "Use a Google
+        // Cloud project".
+        Vendor::Agy => Some(TerminalSpec {
+            args: &[],
+            hosts: &["accounts.google.com"],
+            opens_browser: true,
+        }),
+        _ => None,
+    }
+}
+
 /// How the app asks a program that is not one of its brains whether it is
 /// signed in: a command that answers without a prompt and without opening
 /// anything. (A brain's state is read by `discover`.)
@@ -666,6 +717,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The mirrored screens: an invocation and link hosts per vendor with
+    /// sign-in methods, the same hosts as the methods the app runs.
+    #[test]
+    fn each_vendor_with_methods_declares_its_sign_in_screen() {
+        for v in [Vendor::Claude, Vendor::Codex, Vendor::Agy] {
+            let t = terminal(v).unwrap();
+            assert!(!t.hosts.is_empty());
+            for m in methods(v) {
+                if let Way::Here(spec) = m.way {
+                    assert_eq!(spec.hosts, t.hosts);
+                }
+            }
+        }
+        assert_eq!(terminal(Vendor::Codex).unwrap().args, [] as [&str; 0]);
+        assert_eq!(terminal(Vendor::Agy).unwrap().args, [] as [&str; 0]);
+        assert_eq!(terminal(Vendor::Claude).unwrap().args, ["auth", "login"]);
+        assert_eq!(terminal(Vendor::Grok), None);
     }
 
     /// The answers recorded from the program, signed in and signed out;

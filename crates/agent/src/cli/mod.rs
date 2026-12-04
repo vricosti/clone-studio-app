@@ -57,6 +57,8 @@
 //! - [`brain`]: the [`crate::delegated::DelegatedBrain`] over all of that.
 //! - [`screen`]: a terminal's text screen rebuilt from the bytes a program
 //!   writes, and what can be read on it (numbered choices, links).
+//! - [`mirror`]: a vendor program's own sign-in screen as the sign-in step
+//!   shows it, and the user's controls on it.
 //! - [`pty`]: a program run in a pseudo-terminal, its screen mirrored and
 //!   keys sent to it (the sign-in step).
 
@@ -68,6 +70,7 @@ pub mod install;
 #[cfg(windows)]
 mod job;
 pub mod launch;
+pub mod mirror;
 pub mod models;
 pub mod platform;
 pub mod process;

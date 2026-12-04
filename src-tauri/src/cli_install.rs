@@ -42,6 +42,7 @@ use cs_agent::cli::{Version, discover, signin};
 use cs_server::{
     ApiError, ApiResult, BrainChoice, CliCheck, CliInstall, CliInstallPlan, CliManual, CliManualOs,
     CliPresence, CliSignIn, CliSignInMethod, CliSignInView, CliSignInWay, CliStale,
+    CliTerminalInput, CliTerminalOption, CliTerminalView,
 };
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -282,6 +283,7 @@ pub async fn check(app: &AppHandle, choice: &BrainChoice) -> ApiResult<CliCheck>
                         app_brains::CLI_SIGNED_OUT_NOT_A_BRAIN_YET,
                         name = vendor.name()
                     )),
+                    terminal: signin::terminal(vendor).is_some(),
                 }));
             }
             return Ok(CliCheck::Ready);
@@ -293,6 +295,7 @@ pub async fn check(app: &AppHandle, choice: &BrainChoice) -> ApiResult<CliCheck>
                     command: cmd.into(),
                     methods: shown_methods(vendor, lang(app).await),
                     left: None,
+                    terminal: signin::terminal(vendor).is_some(),
                 }),
                 None => CliCheck::Ready,
             });
@@ -506,7 +509,18 @@ pub async fn open_sign_in(
 /// The sign-in the app runs now, one at a time. Dropped (replaced, stopped,
 /// the app ending), its process is killed.
 #[derive(Default)]
-pub struct SignIns(std::sync::Mutex<Option<RunningSignIn>>);
+pub struct SignIns(
+    std::sync::Mutex<Option<RunningSignIn>>,
+    /// The program's own sign-in screen, mirrored on the stage.
+    std::sync::Mutex<Option<RunningScreen>>,
+);
+
+/// A vendor program's own sign-in screen running in a pseudo-terminal.
+struct RunningScreen {
+    provider: String,
+    vendor: Vendor,
+    mirror: std::sync::Arc<cs_agent::cli::mirror::Mirror>,
+}
 
 struct RunningSignIn {
     provider: String,
@@ -519,6 +533,19 @@ impl SignIns {
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<RunningSignIn>> {
         // Plain data: a panic elsewhere leaves it usable.
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The mirrored screen of `choice`'s program, if it runs.
+    fn screen(
+        &self,
+        choice: &BrainChoice,
+    ) -> Option<(Vendor, std::sync::Arc<cs_agent::cli::mirror::Mirror>)> {
+        self.1
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|r| r.provider == choice.provider)
+            .map(|r| (r.vendor, r.mirror.clone()))
     }
 }
 
@@ -622,11 +649,190 @@ pub async fn sign_in_code(app: &AppHandle, choice: &BrainChoice, code: &str) -> 
     })
 }
 
-/// Stops the running sign-in, if any.
+/// Stops the running sign-in and the mirrored sign-in screen, if any
+/// (dropped, their programs are killed).
 pub fn sign_in_stop(app: &AppHandle) {
     if let Some(state) = app.try_state::<SignIns>() {
         *state.lock() = None;
+        *state.1.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
+}
+
+/// Starts the vendor program's own sign-in screen in a pseudo-terminal,
+/// with the same rebuilt environment as a turn (no key of the app's, no
+/// token), in an empty folder of the app's. The invocation is the vendor
+/// table's (`signin::terminal`), never the caller's.
+pub async fn terminal_start(app: &AppHandle, choice: &BrainChoice) -> ApiResult<()> {
+    let user_lang = lang(app).await;
+    let vendor = Vendor::for_choice(&choice.provider)
+        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let cannot = || {
+        ApiError::unavailable(cs_lang::tr!(
+            user_lang,
+            choose_brain::SIGN_IN_TERMINAL_FALLBACK,
+            name = vendor.name()
+        ))
+    };
+    let spec = signin::terminal(vendor).ok_or_else(cannot)?;
+    let (kind, program) = program_of(app, choice).await?;
+    let home = home()?;
+    let get = |k: &str| std::env::var_os(k);
+    let env = match kind {
+        Some(kind) => cs_agent::cli::command::environment(kind, &program, &home, &get, None),
+        None => cs_agent::cli::command::plain_environment(&program, &home, &get),
+    };
+    let brains = app.state::<CliBrains>();
+    let cwd = brains.sign_in_dir();
+    tokio::fs::create_dir_all(&cwd).await.map_err(|e| {
+        log::warn!(
+            "cli sign-in: no folder for the sign-in screen ({})",
+            e.kind()
+        );
+        cannot()
+    })?;
+    let spawn = cs_agent::cli::process::Spawn {
+        program,
+        args: spec.args.iter().map(Into::into).collect(),
+        env,
+        cwd,
+        stdin: None,
+    };
+    // One at a time: the previous one is stopped first.
+    sign_in_stop(app);
+    let registry = brains.registry();
+    log::info!(
+        "cli sign-in: starting the sign-in screen of {}",
+        vendor.name()
+    );
+    let mirror = cs_agent::cli::mirror::Mirror::start(&spawn, spec, Some(&registry))
+        .await
+        .map_err(|e| {
+            use cs_agent::cli::pty::PtyError as E;
+            // The kind only: the message may hold a path.
+            let kind = match e {
+                E::Open(_) => "no-pty",
+                E::Start { .. } => "not-started",
+                _ => "error",
+            };
+            log::warn!(
+                "cli sign-in: the sign-in screen of {} did not start ({kind})",
+                vendor.name()
+            );
+            cannot()
+        })?;
+    *app.state::<SignIns>()
+        .1
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(RunningScreen {
+        provider: choice.provider.clone(),
+        vendor,
+        mirror: std::sync::Arc::new(mirror),
+    });
+    Ok(())
+}
+
+/// The longest wait for a change of the mirrored screen, whatever the
+/// caller asks.
+const SCREEN_WAIT: Duration = Duration::from_secs(10);
+
+/// What the mirrored screen of `choice` shows, after waiting for a change
+/// past revision `seen` when given. A link on the vendor's list goes to the
+/// system browser the first time one is on the screen (the user's click
+/// started this sign-in), unless the table says the program opens it
+/// itself. Nothing of the screen is logged.
+pub async fn terminal_view(
+    app: &AppHandle,
+    choice: &BrainChoice,
+    seen: Option<u64>,
+    wait: Duration,
+) -> Option<CliTerminalView> {
+    let (_, mirror) = app.state::<SignIns>().screen(choice)?;
+    let v = match seen {
+        Some(seen) => mirror.changed(seen, wait.min(SCREEN_WAIT)).await,
+        None => mirror.view(),
+    };
+    if let Some(url) = mirror.link_to_open() {
+        open_sign_in_page(&url);
+    }
+    Some(CliTerminalView {
+        lines: v.lines,
+        cursor: v.cursor,
+        options: v
+            .options
+            .into_iter()
+            .map(|o| CliTerminalOption {
+                number: o.number,
+                label: o.label,
+                selected: o.selected,
+            })
+            .collect(),
+        link: v.link.is_some(),
+        refused_link: v.refused_link,
+        running: v.running,
+        revision: v.revision,
+    })
+}
+
+/// Opens a sign-in link that passed the vendor's list. The log gets its
+/// host only: the query holds the sign-in's state.
+fn open_sign_in_page(url: &tauri::Url) -> bool {
+    match crate::page::open_in_browser(url) {
+        Ok(()) => {
+            log::info!(
+                "cli sign-in: opened the sign-in page on {}",
+                url.host_str().unwrap_or_default()
+            );
+            true
+        }
+        Err(e) => {
+            log::warn!("cli sign-in: the browser did not open: {}", e.message);
+            false
+        }
+    }
+}
+
+/// The user's press or typing on the mirrored screen's step, for the
+/// program. Not logged, not kept.
+pub async fn terminal_send(
+    app: &AppHandle,
+    choice: &BrainChoice,
+    input: CliTerminalInput,
+) -> ApiResult<()> {
+    use cs_agent::cli::mirror::{MirrorError, MirrorKey};
+    let user_lang = lang(app).await;
+    let stopped = || ApiError::unavailable(cs_lang::tr!(user_lang, choose_brain::SIGN_IN_STOPPED));
+    let (vendor, mirror) = app.state::<SignIns>().screen(choice).ok_or_else(stopped)?;
+    let sent = match input {
+        CliTerminalInput::Option(n) => mirror.choose(n).await,
+        CliTerminalInput::Enter => mirror.key(MirrorKey::Enter).await,
+        CliTerminalInput::Up => mirror.key(MirrorKey::Up).await,
+        CliTerminalInput::Down => mirror.key(MirrorKey::Down).await,
+        CliTerminalInput::Text(text) => mirror.text(&text).await,
+        // The link the screen shows now, checked against the vendor's
+        // list again: no address comes from the caller.
+        CliTerminalInput::OpenLink => {
+            return match mirror.link() {
+                Some(url) if open_sign_in_page(&url) => Ok(()),
+                _ => Err(ApiError::unavailable(cs_lang::tr!(
+                    user_lang,
+                    choose_brain::SIGN_IN_TERMINAL_LINK_NOT_OPENED,
+                    name = vendor.name()
+                ))),
+            };
+        }
+    };
+    sent.map_err(|e| match e {
+        MirrorError::NotRunning | MirrorError::Write => stopped(),
+        MirrorError::NotMoved => ApiError::unavailable(cs_lang::tr!(
+            user_lang,
+            choose_brain::SIGN_IN_TERMINAL_NOT_MOVED,
+            name = vendor.name()
+        )),
+        MirrorError::NoSuchOption | MirrorError::InvalidText => ApiError::invalid(cs_lang::tr!(
+            user_lang,
+            choose_brain::CHOOSE_AN_ACTION_SHOWN
+        )),
+    })
 }
 
 /// Whether the program of `choice` is signed in, for a vendor that is not

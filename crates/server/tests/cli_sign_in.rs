@@ -152,6 +152,7 @@ impl BrainsHost for Host {
                 command: "codex login".into(),
                 methods: methods(),
                 left: None,
+                terminal: false,
             })),
             // A status that concludes nothing is not a reason to ask.
             "agy-cli" if signed_out && !self.status_unknown => {
@@ -172,6 +173,7 @@ impl BrainsHost for Host {
                         ),
                     ],
                     left: Some(NOT_SIGNED_IN.into()),
+                    terminal: false,
                 }))
             }
             _ => Ok(CliCheck::Ready),

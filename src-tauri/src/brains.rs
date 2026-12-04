@@ -745,6 +745,24 @@ impl BrainsHost for AppBrains {
     fn sign_in_stop(&self) {
         crate::cli_install::sign_in_stop(&self.0);
     }
+    async fn terminal_start(&self, choice: &BrainChoice) -> ApiResult<()> {
+        crate::cli_install::terminal_start(&self.0, choice).await
+    }
+    async fn terminal_view(
+        &self,
+        choice: &BrainChoice,
+        seen: Option<u64>,
+        wait: std::time::Duration,
+    ) -> Option<cs_server::CliTerminalView> {
+        crate::cli_install::terminal_view(&self.0, choice, seen, wait).await
+    }
+    async fn terminal_send(
+        &self,
+        choice: &BrainChoice,
+        input: cs_server::CliTerminalInput,
+    ) -> ApiResult<()> {
+        crate::cli_install::terminal_send(&self.0, choice, input).await
+    }
     async fn open_terminal(&self) -> ApiResult<()> {
         crate::cli_install::open_terminal()
     }

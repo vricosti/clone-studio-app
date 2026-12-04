@@ -221,10 +221,15 @@ fn step_actions(step: &Step, lang: Lang) -> Vec<(String, Target)> {
             walk(c, out);
         }
     }
-    for n in step.body.iter().chain(step.after.iter()) {
-        walk(n, &mut out);
+    // A mirrored program's controls press its keys: a click only, never
+    // an utterance (Back and Cancel stay).
+    if !step.mirror {
+        for n in step.body.iter().chain(step.after.iter()) {
+            walk(n, &mut out);
+        }
     }
     match &step.expects {
+        Expect::Form { .. } if step.mirror => {}
         Expect::Choice { options } => {
             for o in options.iter().filter(|o| o.disabled.is_none()) {
                 out.push((

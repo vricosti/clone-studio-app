@@ -72,6 +72,13 @@ mod fake {
     pub fn run(mode: &str) -> i32 {
         match mode {
             "menu" => menu().unwrap_or(90),
+            // A sign-in screen: a menu moved by the arrows only, then a
+            // link and a prompt that reads lines. `stuck`: its menu does
+            // not move. `plain`: numbered lines without a marker and a
+            // prompt that reads a line.
+            "signin" => signin(true).unwrap_or(90),
+            "stuck" => signin(false).unwrap_or(90),
+            "plain" => plain().unwrap_or(90),
             "sleep" => {
                 say("ready");
                 sleep_forever()
@@ -152,6 +159,69 @@ mod fake {
             queue!(out, MoveTo(0, 6), Print(format!("typed: {typed}")))?;
         }
         out.flush()
+    }
+
+    /// Prints each line read as `received <n>: <line>`; ends at `quit`.
+    fn read_lines(out: &mut impl Write) -> std::io::Result<i32> {
+        let mut n = 0;
+        loop {
+            let mut line = String::new();
+            if std::io::stdin().read_line(&mut line)? == 0 {
+                return Ok(93);
+            }
+            let line = line.trim_end_matches(['\r', '\n']);
+            if line == "quit" {
+                return Ok(0);
+            }
+            n += 1;
+            execute!(out, Print(format!("\r\nreceived {n}: {line}\r\n")))?;
+        }
+    }
+
+    /// A menu that takes the arrows and Enter, never a digit (`moves`
+    /// false: not the arrows either), then a link on the vendor's host
+    /// after one that is not, and a prompt.
+    fn signin(moves: bool) -> std::io::Result<i32> {
+        let mut out = std::io::stdout();
+        terminal::enable_raw_mode()?;
+        let mut selected = 0usize;
+        loop {
+            draw(&mut out, selected, "")?;
+            let Event::Key(key) = event::read()? else {
+                continue;
+            };
+            if key.kind != KeyEventKind::Press {
+                continue;
+            }
+            match key.code {
+                KeyCode::Up if moves => selected = selected.saturating_sub(1),
+                KeyCode::Down if moves => selected = (selected + 1).min(LABELS.len() - 1),
+                KeyCode::Enter => break,
+                _ => {}
+            }
+        }
+        terminal::disable_raw_mode()?;
+        execute!(
+            out,
+            MoveTo(0, 0),
+            Clear(ClearType::All),
+            Print(format!("chosen: {}\r\n", selected + 1)),
+            Print("Help: https://elsewhere.example.org/help\r\n"),
+            Print("Open https://login.example.org/oauth?state=abc\r\n"),
+            Print("Paste the code: ")
+        )?;
+        read_lines(&mut out)
+    }
+
+    fn plain() -> std::io::Result<i32> {
+        let mut out = std::io::stdout();
+        execute!(
+            out,
+            Print("1. Alpha\r\n"),
+            Print("2. Beta\r\n"),
+            Print("Choice: ")
+        )?;
+        read_lines(&mut out)
     }
 
     /// The exit code is the number chosen.
@@ -445,6 +515,158 @@ async fn a_program_that_does_not_exist_is_an_error() {
     let mut spawn = fake("menu");
     spawn.program = std::env::temp_dir().join("cs-pty-test-no-such-program");
     let error = PtySession::start(&spawn, PtyOptions::default(), None, "fake")
+        .await
+        .expect_err("nothing to start");
+    assert!(matches!(error, PtyError::Start { .. }), "{error:?}");
+}
+
+// ------------------------------------------------- the mirrored sign-in
+
+use cs_agent::cli::mirror::{Mirror, MirrorError, MirrorKey, MirrorView};
+use cs_agent::cli::signin::TerminalSpec;
+
+const SPEC: TerminalSpec = TerminalSpec {
+    args: &[],
+    hosts: &["login.example.org"],
+    opens_browser: false,
+};
+const LINK: &str = "https://login.example.org/oauth?state=abc";
+
+async fn mirror(mode: &str, spec: TerminalSpec) -> Mirror {
+    Mirror::start(&fake(mode), spec, None)
+        .await
+        .expect("the fake program starts in a pseudo-terminal")
+}
+
+async fn shows(mirror: &Mirror, ready: impl Fn(&MirrorView) -> bool) -> MirrorView {
+    let deadline = Instant::now() + WAIT;
+    let mut view = mirror.view();
+    loop {
+        if ready(&view) {
+            return view;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "not reached; screen:\n{}",
+            view.lines.join("\n")
+        );
+        view = mirror
+            .changed(view.revision, Duration::from_millis(500))
+            .await;
+    }
+}
+
+fn has(view: &MirrorView, line: &str) -> bool {
+    view.lines.iter().any(|l| l == line)
+}
+
+fn marked(view: &MirrorView) -> Vec<u32> {
+    view.options
+        .iter()
+        .filter(|o| o.selected)
+        .map(|o| o.number)
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_marked_menu_is_moved_with_the_arrows_then_confirmed() {
+    let m = mirror("signin", SPEC).await;
+    let first = shows(&m, |v| v.options.len() == 3 && marked(v) == [1]).await;
+    assert_eq!(
+        first
+            .options
+            .iter()
+            .map(|o| (o.number, o.label.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(1, LABELS[0]), (2, LABELS[1]), (3, LABELS[2])]
+    );
+    assert!(first.running && first.link.is_none() && !first.refused_link);
+    assert_eq!(m.link_to_open(), None, "no link yet");
+    assert_eq!(m.choose(9).await, Err(MirrorError::NoSuchOption));
+
+    // The step's own keys.
+    m.key(MirrorKey::Down).await.expect("Down is sent");
+    shows(&m, |v| marked(v) == [2]).await;
+    m.key(MirrorKey::Up).await.expect("Up is sent");
+    shows(&m, |v| marked(v) == [1]).await;
+
+    // This menu takes no digit: the third choice is reached by two Downs,
+    // then Enter.
+    m.choose(3).await.expect("the third choice is selected");
+    let after = shows(&m, |v| has(v, "chosen: 3") && v.link.is_some()).await;
+    // The link on the vendor's host, not the first one on the screen.
+    assert_eq!(after.link.as_deref(), Some(LINK));
+    assert_eq!(m.link().map(String::from).as_deref(), Some(LINK));
+    // Opened by itself once in the session.
+    assert_eq!(m.link_to_open().map(String::from).as_deref(), Some(LINK));
+    assert_eq!(m.link_to_open(), None);
+
+    // A text is typed once, followed by Enter; never an empty one, a
+    // control character or several lines.
+    assert_eq!(m.text("  ").await, Err(MirrorError::InvalidText));
+    assert_eq!(m.text("a\nb").await, Err(MirrorError::InvalidText));
+    assert_eq!(m.text("x\u{1b}[A").await, Err(MirrorError::InvalidText));
+    m.text("  4/0Ab-cd_EF  ").await.expect("the code is sent");
+    let got = shows(&m, |v| has(v, "received 1: 4/0Ab-cd_EF")).await;
+    assert!(
+        !got.lines.iter().any(|l| l.starts_with("received 2")),
+        "sent once"
+    );
+    m.text("quit").await.expect("the last line is sent");
+    let last = shows(&m, |v| !v.running).await;
+    assert!(last.succeeded);
+    assert!(!last.lines.iter().any(|l| l.starts_with("received 2")));
+    assert_eq!(m.key(MirrorKey::Enter).await, Err(MirrorError::NotRunning));
+    assert_eq!(m.text("late").await, Err(MirrorError::NotRunning));
+    assert_eq!(m.choose(1).await, Err(MirrorError::NotRunning));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_menu_that_does_not_move_is_not_confirmed() {
+    // The program opens the browser itself: the app never does.
+    let spec = TerminalSpec {
+        opens_browser: true,
+        ..SPEC
+    };
+    let m = mirror("stuck", spec).await;
+    shows(&m, |v| v.options.len() == 3 && marked(v) == [1]).await;
+    assert_eq!(m.choose(2).await, Err(MirrorError::NotMoved));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let view = m.view();
+    assert!(view.running && marked(&view) == [1]);
+    assert!(
+        !view.lines.iter().any(|l| l.starts_with("chosen")),
+        "Enter was not pressed"
+    );
+    // The choice the menu is on needs no move: Enter.
+    m.choose(1).await.expect("the selected choice is confirmed");
+    shows(&m, |v| has(v, "chosen: 1") && v.link.is_some()).await;
+    assert_eq!(m.link_to_open(), None, "the program opens its page itself");
+    assert!(m.link().is_some(), "the button still has it");
+    m.stop();
+    let last = shows(&m, |v| !v.running).await;
+    assert!(!last.succeeded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn numbered_lines_without_a_marker_take_the_number_and_no_enter() {
+    let m = mirror("plain", SPEC).await;
+    let first = shows(&m, |v| v.options.len() == 2).await;
+    assert!(marked(&first).is_empty());
+    m.choose(2).await.expect("the number is typed");
+    // Typed, shown by the prompt, and not yet entered.
+    shows(&m, |v| has(v, "Choice: 2")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!m.view().lines.iter().any(|l| l.starts_with("received")));
+    m.key(MirrorKey::Enter).await.expect("Enter is sent");
+    shows(&m, |v| has(v, "received 1: 2")).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mirror_that_cannot_start_is_an_error() {
+    let mut spawn = fake("signin");
+    spawn.program = std::env::temp_dir().join("cs-pty-test-no-such-program");
+    let error = Mirror::start(&spawn, SPEC, None)
         .await
         .expect_err("nothing to start");
     assert!(matches!(error, PtyError::Start { .. }), "{error:?}");
