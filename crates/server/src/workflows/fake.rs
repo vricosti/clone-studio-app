@@ -62,6 +62,9 @@ pub struct FakeHost {
     pub said: Mutex<Vec<String>>,
     /// The turn slot is taken: `say` says nothing and returns false.
     pub busy: std::sync::atomic::AtomicBool,
+    /// How long `say` takes to find the slot busy, in milliseconds: the
+    /// time a real host spends before its refusal.
+    pub busy_after_ms: std::sync::atomic::AtomicU64,
     /// An install requested from a step is still waiting or running
     /// (`install_pending`): the step waits while it is set.
     pub install_running: std::sync::atomic::AtomicBool,
@@ -238,6 +241,7 @@ impl Default for FakeHost {
             created: Mutex::new(Vec::new()),
             said: Mutex::new(Vec::new()),
             busy: std::sync::atomic::AtomicBool::new(false),
+            busy_after_ms: std::sync::atomic::AtomicU64::new(0),
             install_running: std::sync::atomic::AtomicBool::new(false),
             browse_root: Mutex::new(None),
             start: Mutex::new(None),
@@ -1103,6 +1107,10 @@ impl WorkflowHost for FakeHost {
 
     async fn say(&self, text: &str) -> bool {
         if self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            let ms = self.busy_after_ms.load(std::sync::atomic::Ordering::SeqCst);
+            if ms > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            }
             return false;
         }
         self.said

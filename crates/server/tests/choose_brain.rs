@@ -305,6 +305,55 @@ impl Env {
     }
 }
 
+/// The provider question could not be said (the slot was taken by a
+/// turn), then that turn asked it itself: when the slot frees it is not
+/// said a second time.
+#[tokio::test]
+async fn the_provider_question_a_turn_asked_is_not_said_again() {
+    use std::sync::atomic::Ordering;
+    let stage = Stage::new("fr");
+    let host = Arc::new(FakeHost::speaking("fr"));
+    let wf = Workflows::with(
+        stage,
+        host.clone(),
+        vec![Arc::new(choose_brain::Def {
+            brains: Arc::new(Brains::default()),
+        })],
+        Duration::from_secs(600),
+    );
+    host.busy.store(true, Ordering::SeqCst);
+    let args = json!({"setup": true}).as_object().unwrap().clone();
+    wf.start("choose_brain", &args, Origin::Click)
+        .await
+        .unwrap();
+    settle().await;
+    assert!(wf.has_deferred());
+    // The turn that held the slot asks the question itself.
+    let asked = wf.setup_prompt().await.unwrap();
+    assert!(!asked.is_empty());
+    host.busy.store(false, Ordering::SeqCst);
+    wf.say_deferred().await;
+    assert!(host.said.lock().unwrap().is_empty(), "{:?}", host.said);
+    // Not handed out: the waiting question is said once the slot frees.
+    let (stage, host) = (Stage::new("fr"), Arc::new(FakeHost::speaking("fr")));
+    let wf = Workflows::with(
+        stage,
+        host.clone(),
+        vec![Arc::new(choose_brain::Def {
+            brains: Arc::new(Brains::default()),
+        })],
+        Duration::from_secs(600),
+    );
+    host.busy.store(true, Ordering::SeqCst);
+    wf.start("choose_brain", &args, Origin::Click)
+        .await
+        .unwrap();
+    settle().await;
+    host.busy.store(false, Ordering::SeqCst);
+    wf.say_deferred().await;
+    assert_eq!(host.said.lock().unwrap().as_slice(), [asked]);
+}
+
 #[tokio::test]
 async fn the_setup_steps_as_the_stage_shows_them() {
     let mut fixtures = Vec::new();

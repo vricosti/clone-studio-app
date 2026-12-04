@@ -1585,6 +1585,10 @@ pub struct Workflows {
     /// The epoch whose prompt was said (or handed to the turn that says
     /// it): never said again for that step state, by any path.
     said: std::sync::Mutex<Option<(u64, String)>>,
+    /// The prompt handed to a turn or to the caller of a spoken order, who
+    /// says it: the engine's own attempt for the same step state, refused
+    /// by a busy slot meanwhile, must not put it back for later.
+    handed: std::sync::Mutex<Option<(u64, String)>>,
     /// The step state (epoch) whose "not understood" hint was said: once
     /// per state ([`Self::hint_once`]).
     hinted: std::sync::Mutex<Option<u64>>,
@@ -1766,6 +1770,7 @@ impl Workflows {
             saying: std::sync::atomic::AtomicBool::new(false),
             progress_stop: std::sync::Mutex::new(None),
             said: std::sync::Mutex::new(None),
+            handed: std::sync::Mutex::new(None),
             hinted: std::sync::Mutex::new(None),
             turn_moves: std::sync::Mutex::new(None),
             heard: std::sync::Mutex::new(None),
@@ -1884,12 +1889,21 @@ impl Workflows {
         self.run.try_lock().map_or(true, |g| g.is_some())
     }
 
-    /// A setup answer may need clarification before a provider exists.
+    /// A setup answer may need clarification before a provider exists:
+    /// the question of the provider step, which the caller says. Handed
+    /// out, it counts as said for this step state: a prompt of the same
+    /// step still waiting for the slot is then dropped, not said again.
     pub async fn setup_prompt(&self) -> Option<String> {
         let run = self.run.lock().await;
         let run = run.as_ref()?;
-        (run.name == "choose_brain" && run.step.id == "setup-provider")
-            .then(|| run.step.say.clone())
+        if run.name != "choose_brain" || run.step.id != "setup-provider" {
+            return None;
+        }
+        let say = run.step.say.clone();
+        if !say.trim().is_empty() {
+            self.mark_handed(&say);
+        }
+        Some(say)
     }
 
     pub async fn active(&self) -> bool {
@@ -2834,12 +2848,12 @@ impl Workflows {
                     m.insert("say_now".into(), s.clone().into());
                 }
                 if sayable && let Some(s) = &out.say {
-                    self.mark_said(s);
+                    self.mark_handed(s);
                 }
             }
             Origin::Voice => {
                 if sayable && let Some(s) = &out.say {
-                    self.mark_said(s);
+                    self.mark_handed(s);
                 }
             }
         }
@@ -2849,6 +2863,22 @@ impl Workflows {
     fn mark_said(&self, text: &str) {
         *self.said.lock().unwrap_or_else(|e| e.into_inner()) =
             Some((self.epoch.load(Ordering::SeqCst), text.to_string()));
+    }
+
+    /// `text`, for the step state shown now, is said by a turn or by the
+    /// caller of a spoken order.
+    fn mark_handed(&self, text: &str) {
+        self.mark_said(text);
+        *self.handed.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((self.epoch.load(Ordering::SeqCst), text.to_string()));
+    }
+
+    fn handed_out(&self, epoch: u64, text: &str) -> bool {
+        self.handed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|(e, t)| *e == epoch && t == text)
     }
 
     fn said_already(&self, epoch: u64, text: &str) -> bool {
@@ -4656,6 +4686,9 @@ impl Workflows {
             }
             if me.say_step(&text).await {
                 log::info!("workflow: prompt said");
+            } else if me.handed_out(epoch, &text) {
+                // The slot was busy with the very turn that says it.
+                log::info!("workflow: prompt left to the turn that says it");
             } else {
                 log::info!("workflow: prompt deferred (the turn slot is busy)");
                 // Not said yet: the deferred path (or a turn) says it.
@@ -4719,6 +4752,8 @@ impl Workflows {
         }
         if self.say_step(&text).await {
             log::info!("workflow: deferred prompt said");
+        } else if self.handed_out(epoch, &text) {
+            log::info!("workflow: a deferred prompt was left to the turn that says it");
         } else {
             self.unmark_said(epoch, &text);
             let mut d = self.deferred.lock().unwrap_or_else(|e| e.into_inner());
