@@ -389,6 +389,19 @@
           {
             "kind": "npm",
             "package": "@github/copilot"
+          },
+          {
+            "kind": "script",
+            "url": "https://gh.io/copilot-install",
+            "hosts": ["gh.io", "raw.githubusercontent.com"],
+            "final_path_prefix": "/github/copilot-cli/",
+            "interpreter": "bash",
+            "env": {
+              "GITHUB_TOKEN": "",
+              "PREFIX": "",
+              "VERSION": "latest"
+            },
+            "doc_line": "curl -fsSL https://gh.io/copilot-install | bash"
           }
         ],
         "linux": [
@@ -399,6 +412,19 @@
           {
             "kind": "npm",
             "package": "@github/copilot"
+          },
+          {
+            "kind": "script",
+            "url": "https://gh.io/copilot-install",
+            "hosts": ["gh.io", "raw.githubusercontent.com"],
+            "final_path_prefix": "/github/copilot-cli/",
+            "interpreter": "bash",
+            "env": {
+              "GITHUB_TOKEN": "",
+              "PREFIX": "",
+              "VERSION": "latest"
+            },
+            "doc_line": "curl -fsSL https://gh.io/copilot-install | bash"
           }
         ]
       }

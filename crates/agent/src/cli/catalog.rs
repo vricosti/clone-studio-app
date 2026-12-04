@@ -99,6 +99,10 @@ pub enum MethodSpec {
     Script {
         url: String,
         hosts: Vec<String>,
+        /// The path the script must be served under, once redirects are
+        /// followed (see [`super::install::Script::final_path_prefix`]).
+        #[serde(default)]
+        final_path_prefix: Option<String>,
         interpreter: String,
         #[serde(default)]
         env: BTreeMap<String, String>,
@@ -215,11 +219,23 @@ pub fn parse(json: &str) -> Result<Catalog, String> {
                 if let MethodSpec::Script {
                     url,
                     hosts,
+                    final_path_prefix,
                     interpreter,
                     doc_line,
                     ..
                 } = m
                 {
+                    // A whole folder of the host, never a name's beginning
+                    // (`/github/copilot-cli-evil/` must not match).
+                    if final_path_prefix
+                        .as_deref()
+                        .is_some_and(|p| p.len() < 3 || !p.starts_with('/') || !p.ends_with('/'))
+                    {
+                        return Err(format!(
+                            "{}: final_path_prefix must be a folder (/…/)",
+                            entry.id
+                        ));
+                    }
                     if m.interpreter().is_none() {
                         return Err(format!("{}: unknown interpreter {interpreter:?}", entry.id));
                     }
@@ -355,6 +371,28 @@ mod tests {
                 !e.install_dirs.macos_x86_64.is_empty(),
                 "{v:?} macos_x86_64 dirs"
             );
+        }
+    }
+
+    /// A path pin is a whole folder: one that could match the beginning
+    /// of another account's or repository's name is refused.
+    #[test]
+    fn a_path_pin_must_be_a_folder() {
+        for (prefix, ok) in [
+            ("/github/copilot-cli/", true),
+            ("/github/copilot-cli", false),
+            ("github/copilot-cli/", false),
+            ("/", false),
+        ] {
+            let json = CATALOG_JSON.replace(
+                "\"final_path_prefix\": \"/github/copilot-cli/\"",
+                &format!("\"final_path_prefix\": \"{prefix}\""),
+            );
+            assert!(
+                json.contains(&format!("\"{prefix}\"")),
+                "the shipped pin was replaced"
+            );
+            assert_eq!(parse(&json).is_ok(), ok, "{prefix}");
         }
     }
 
