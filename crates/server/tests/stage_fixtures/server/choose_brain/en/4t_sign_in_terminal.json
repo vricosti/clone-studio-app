@@ -9,6 +9,7 @@
             "col": 0,
             "row": 2
           },
+          "interactive": true,
           "label": "Codex",
           "lines": [
             "Choose how you want to use Zed-screen-words",
@@ -18,6 +19,8 @@
             "",
             "Press enter to continue"
           ],
+          "link": [],
+          "linkLabel": "Open the sign-in page",
           "styles": [
             [
               {
@@ -47,140 +50,18 @@
         "type": "terminal"
       },
       {
-        "id": "act-choose",
+        "id": "answer",
         "props": {
-          "layout": "list",
+          "layout": "chips",
           "options": [
             {
-              "id": "1",
-              "label": "1. Sign in with the first-option-words"
-            },
-            {
-              "id": "2",
-              "label": "2. Sign in with the second-option-words"
+              "id": "check",
+              "label": "Done, check"
             }
-          ],
-          "value": "1"
+          ]
         },
         "trusted": true,
         "type": "choice"
-      },
-      {
-        "children": [
-          {
-            "id": "act-key-up",
-            "props": {
-              "icon": "arrow-up",
-              "iconOnly": true,
-              "label": "Up",
-              "tone": "secondary"
-            },
-            "trusted": true,
-            "type": "button"
-          },
-          {
-            "id": "act-key-down",
-            "props": {
-              "icon": "arrow-down",
-              "iconOnly": true,
-              "label": "Down",
-              "tone": "secondary"
-            },
-            "trusted": true,
-            "type": "button"
-          },
-          {
-            "id": "act-key-escape",
-            "props": {
-              "label": "Back",
-              "tone": "secondary"
-            },
-            "trusted": true,
-            "type": "button"
-          },
-          {
-            "id": "act-open-link",
-            "props": {
-              "disabled": true,
-              "label": "Open the sign-in page",
-              "tone": "secondary"
-            },
-            "trusted": true,
-            "type": "button"
-          }
-        ],
-        "id": "sign-in-keys",
-        "props": {
-          "direction": "row",
-          "gap": "md"
-        },
-        "trusted": true,
-        "type": "stack"
-      },
-      {
-        "id": "sign-in-note",
-        "props": {
-          "text": "Sign-in happens in the vendor's program and your browser: Clone Studio never sees your credentials.",
-          "tone": "muted"
-        },
-        "trusted": true,
-        "type": "text"
-      },
-      {
-        "id": "answer",
-        "props": {
-          "fields": [
-            {
-              "id": "code",
-              "kind": "text",
-              "label": "Code given by the sign-in page, to send to Codex",
-              "pasteLabel": "Paste"
-            }
-          ],
-          "submitLabel": "Send"
-        },
-        "trusted": true,
-        "type": "form"
-      },
-      {
-        "id": "act-check",
-        "props": {
-          "label": "Done, check",
-          "tone": "secondary"
-        },
-        "trusted": true,
-        "type": "button"
-      },
-      {
-        "children": [
-          {
-            "children": [
-              {
-                "id": "back",
-                "props": {
-                  "label": "Back",
-                  "tone": "secondary"
-                },
-                "trusted": true,
-                "type": "button"
-              }
-            ],
-            "id": "wf-nav-2nd",
-            "props": {
-              "direction": "row",
-              "gap": "md"
-            },
-            "trusted": true,
-            "type": "stack"
-          }
-        ],
-        "id": "wf-nav",
-        "props": {
-          "align": "between",
-          "direction": "row"
-        },
-        "trusted": true,
-        "type": "stack"
       }
     ],
     "id": "wf",

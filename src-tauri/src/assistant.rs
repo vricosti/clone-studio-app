@@ -1376,7 +1376,7 @@ impl Assistant {
             .as_ref()
             .filter(|_| turn.outcome == Outcome::Error)
         {
-            crate::stage::toast(app, cs_server::stage::Tone::Danger, &e.message);
+            turn_error_toast(app, &e.kind, &e.message).await;
         }
         emit(app, EV_TURN, turn);
         self.release(app).await;
@@ -3753,6 +3753,33 @@ async fn after_turn(app: &AppHandle, turn: &TurnDto) {
 
 /// The command of the active provider when it is a CLI (`claude`,
 /// `codex`): its errors are explained with their own remedy.
+/// The toast of a turn that failed. A program's own state (not signed in,
+/// missing, too old) is said in the user's language from the language
+/// files, never as the error's English sentence; "not signed in" is not
+/// said at all while the setup's sign-in step is shown, which is where the
+/// user is signing in.
+async fn turn_error_toast(app: &AppHandle, kind: &str, message: &str) {
+    let text = if matches!(kind, "cli-not-logged-in" | "cli-not-found" | "cli-too-old") {
+        if kind == "cli-not-logged-in"
+            && let Some(h) = app.try_state::<crate::stage::StageHost>()
+            && let Some(v) = h.workflows.status().await
+            && v["workflow"] == "choose_brain"
+            && v["step"]["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("sign-in"))
+        {
+            return;
+        }
+        let language = language_of(&*app.state::<AppState>().settings.lock().await);
+        let lang = PromptLanguage::from_code(&language);
+        let program = cli_program(app).await;
+        voice_commands::phrase_for(lang, voice_commands::Phrase::Blocked, kind, program)
+    } else {
+        message.to_string()
+    };
+    crate::stage::toast(app, cs_server::stage::Tone::Danger, &text);
+}
+
 async fn cli_program(app: &AppHandle) -> Option<&'static str> {
     let kind = app
         .state::<AppState>()

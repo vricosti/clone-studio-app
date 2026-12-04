@@ -773,6 +773,7 @@ pub async fn terminal_view(
             })
             .collect(),
         link: v.link.is_some(),
+        link_cells: v.link_cells,
         refused_link: v.refused_link,
         running: v.running,
         revision: v.revision,
@@ -826,17 +827,50 @@ pub async fn terminal_send(
     choice: &BrainChoice,
     input: CliTerminalInput,
 ) -> ApiResult<()> {
-    use cs_agent::cli::mirror::{MirrorError, MirrorKey};
+    use cs_agent::cli::mirror::{MirrorError, MirrorInput};
+    use cs_agent::cli::pty::Key;
     let user_lang = lang(app).await;
     let stopped = || ApiError::unavailable(cs_lang::tr!(user_lang, choose_brain::SIGN_IN_STOPPED));
-    let (vendor, mirror) = app.state::<SignIns>().screen(choice).ok_or_else(stopped)?;
+    // The hop a key can be followed by in a debug log: its kind, never
+    // its content.
+    let kind = match &input {
+        CliTerminalInput::Key(_) => "key",
+        CliTerminalInput::Ctrl(_) => "ctrl",
+        CliTerminalInput::Typed(_) => "text",
+        CliTerminalInput::Paste(_) => "paste",
+        CliTerminalInput::Resize { .. } => "size",
+        CliTerminalInput::OpenLink => "link",
+    };
+    let Some((vendor, mirror)) = app.state::<SignIns>().screen(choice) else {
+        log::debug!("sign-in terminal: input ({kind}) with no program running");
+        return Err(stopped());
+    };
     let sent = match input {
-        CliTerminalInput::Option(n) => mirror.choose(n).await,
-        CliTerminalInput::Enter => mirror.key(MirrorKey::Enter).await,
-        CliTerminalInput::Up => mirror.key(MirrorKey::Up).await,
-        CliTerminalInput::Down => mirror.key(MirrorKey::Down).await,
-        CliTerminalInput::Escape => mirror.key(MirrorKey::Escape).await,
-        CliTerminalInput::Text(text) => mirror.text(&text).await,
+        CliTerminalInput::Key(name) => {
+            let key = match name.as_str() {
+                "Enter" => Key::Enter,
+                "Backspace" => Key::Backspace,
+                "Delete" => Key::Delete,
+                "Tab" => Key::Tab,
+                "BackTab" => Key::BackTab,
+                "Escape" => Key::Escape,
+                "Up" => Key::Up,
+                "Down" => Key::Down,
+                "Left" => Key::Left,
+                "Right" => Key::Right,
+                "Home" => Key::Home,
+                "End" => Key::End,
+                "PageUp" => Key::PageUp,
+                "PageDown" => Key::PageDown,
+                // Not a key of the stage's list: nothing is sent.
+                _ => return Ok(()),
+            };
+            mirror.input(MirrorInput::Key(key)).await
+        }
+        CliTerminalInput::Ctrl(c) => mirror.input(MirrorInput::Key(Key::Ctrl(c))).await,
+        CliTerminalInput::Typed(text) => mirror.input(MirrorInput::Text(text)).await,
+        CliTerminalInput::Paste(text) => mirror.input(MirrorInput::Paste(text)).await,
+        CliTerminalInput::Resize { cols, rows } => mirror.resize(cols, rows),
         // The link the screen shows now, checked against the vendor's
         // list again: no address comes from the caller.
         CliTerminalInput::OpenLink => {
@@ -850,6 +884,14 @@ pub async fn terminal_send(
             };
         }
     };
+    log::debug!(
+        "sign-in terminal: input ({kind}) {}",
+        if sent.is_ok() {
+            "written to the program"
+        } else {
+            "not written"
+        }
+    );
     sent.map_err(|e| match e {
         MirrorError::NotRunning | MirrorError::Write => stopped(),
         MirrorError::NotMoved => ApiError::unavailable(cs_lang::tr!(
@@ -869,6 +911,20 @@ pub async fn terminal_send(
 /// (`None` otherwise, or when the program is not found or does not
 /// answer in time).
 pub async fn signed_in(app: &AppHandle, choice: &BrainChoice) -> Option<signin::SignedIn> {
+    let state = signed_in_quiet(app, choice).await?;
+    // The state only: the output names the account's quota.
+    log::info!(
+        "cli sign-in: {} signed in: {state:?}",
+        Vendor::for_choice(&choice.provider)?.name()
+    );
+    Some(state)
+}
+
+/// [`signed_in`] without its log line, for the poll that runs while the
+/// program's sign-in screen is shown. The command is the vendor's
+/// declared status command and nothing else: it prompts for nothing and
+/// opens nothing, in the user's home, 20 s at most.
+pub async fn signed_in_quiet(app: &AppHandle, choice: &BrainChoice) -> Option<signin::SignedIn> {
     let vendor = Vendor::for_choice(&choice.provider)?;
     let check = signin::StatusCheck::of(vendor)?;
     let (_, program) = program_of(app, choice).await.ok()?;
@@ -884,10 +940,7 @@ pub async fn signed_in(app: &AppHandle, choice: &BrainChoice) -> Option<signin::
         cs_agent::cli::process::output(&spawn, Duration::from_secs(20), 64 * 1024)
             .await
             .ok()?;
-    let state = check.read(exit, &stdout, &stderr);
-    // The state only: the output names the account's quota.
-    log::info!("cli sign-in: {} signed in: {state:?}", vendor.name());
-    Some(state)
+    Some(check.read(exit, &stdout, &stderr))
 }
 
 /// The program of `choice` as found on this computer, with its brain kind

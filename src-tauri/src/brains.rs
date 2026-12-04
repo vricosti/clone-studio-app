@@ -763,6 +763,14 @@ impl BrainsHost for AppBrains {
     ) -> ApiResult<()> {
         crate::cli_install::terminal_send(&self.0, choice, input).await
     }
+    async fn signed_in_now(&self, choice: &BrainChoice) -> Option<bool> {
+        use cs_agent::cli::signin::SignedIn;
+        match crate::cli_install::signed_in_quiet(&self.0, choice).await? {
+            SignedIn::Yes => Some(true),
+            SignedIn::No => Some(false),
+            SignedIn::Unknown => None,
+        }
+    }
     async fn open_terminal(&self) -> ApiResult<()> {
         crate::cli_install::open_terminal()
     }

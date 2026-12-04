@@ -145,6 +145,15 @@ export interface TerminalProps {
    * row and 160 characters in all; what they do not cover is plain.
    */
   styles?: TerminalRun[][];
+  /**
+   * The terminal takes the keyboard and sends `input` events (change 56):
+   * only on the host's own scenes.
+   */
+  interactive?: boolean;
+  /** The cells of the one link the host may open: a press sends `{link: true}`. */
+  link?: {row: number; col: number; len: number}[];
+  /** The accessible name of that link. */
+  linkLabel?: string;
   label?: string;
   /** Zero-based screen cell: row 0..39, col 0..159, including blank cells. */
   cursor?: {row: number; col: number};
@@ -778,7 +787,7 @@ export interface HelloMsg {
   embedded?: boolean;
 }
 
-export type EventName = 'press' | 'select' | 'change' | 'submit' | 'dismiss' | 'range' | 'record' | 'play' | 'seek';
+export type EventName = 'press' | 'select' | 'change' | 'submit' | 'dismiss' | 'range' | 'record' | 'play' | 'seek' | 'input';
 
 export interface EventMsg {
   type: 'event';

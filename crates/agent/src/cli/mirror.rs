@@ -121,6 +121,9 @@ pub struct MirrorView {
     pub options: Vec<MirrorOption>,
     /// The first link on the screen the app may open.
     pub link: Option<String>,
+    /// Where that link is written: (row, column, length) per row it
+    /// spans, in characters. Empty when it is not found as written.
+    pub link_cells: Vec<(u16, u16, u16)>,
     /// The screen shows links, none of which the app may open.
     pub refused_link: bool,
     pub running: bool,
@@ -191,12 +194,19 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
         && usize::from(snapshot.cursor.row) < MAX_ROWS
         && usize::from(snapshot.cursor.col) < MAX_COLS)
         .then_some((snapshot.cursor.row, snapshot.cursor.col));
+    let link_cells = snapshot
+        .urls
+        .iter()
+        .find(|u| allowed_link(u, hosts).is_some())
+        .map(|u| link_cells(&lines, u))
+        .unwrap_or_default();
     let link = snapshot
         .urls
         .iter()
         .find_map(|u| allowed_link(u, hosts))
         .map(String::from);
     MirrorView {
+        link_cells,
         lines,
         styles,
         cursor,
@@ -214,6 +224,51 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
         succeeded: snapshot.ended == Some(PtyEnd::Exited(Some(0))),
         revision: snapshot.revision,
     }
+}
+
+/// Where `url` is written in `lines`: from its first character, row after
+/// row when it runs to the end of one and goes on after the indent of the
+/// next. Nothing when no place holds all of it.
+fn link_cells(lines: &[String], url: &str) -> Vec<(u16, u16, u16)> {
+    let url: Vec<char> = url.chars().collect();
+    let rows: Vec<Vec<char>> = lines
+        .iter()
+        .map(|l| l.trim_end().chars().collect())
+        .collect();
+    let Some(first) = url.first() else {
+        return Vec::new();
+    };
+    for (r, row) in rows.iter().enumerate() {
+        for c in (0..row.len()).filter(|c| row[*c] == *first) {
+            let mut cells = Vec::new();
+            let (mut at, mut row_at, mut col) = (0, r, c);
+            while let Some(row) = rows.get(row_at) {
+                let rest = &row[col.min(row.len())..];
+                let n = rest
+                    .iter()
+                    .zip(&url[at..])
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                if n == 0 {
+                    break;
+                }
+                // Inside the block's bounds: the casts cannot truncate.
+                cells.push((row_at as u16, col as u16, n as u16));
+                at += n;
+                if at == url.len() {
+                    return cells;
+                }
+                if n < rest.len() {
+                    break;
+                }
+                row_at += 1;
+                col = rows.get(row_at).map_or(0, |next| {
+                    next.iter().take_while(|x| x.is_whitespace()).count()
+                });
+            }
+        }
+    }
+    Vec::new()
 }
 
 /// `runs` cut to the first `chars` characters of their row.
@@ -234,6 +289,31 @@ fn crop_runs(runs: &[StyleRun], chars: usize) -> Vec<StyleRun> {
     }
     out
 }
+
+/// What the user did on the mirrored terminal, to send to the program as
+/// a terminal would. Never logged: the `Debug` prints no content.
+#[derive(Clone, PartialEq, Eq)]
+pub enum MirrorInput {
+    Key(Key),
+    /// Characters typed.
+    Text(String),
+    /// A pasted text.
+    Paste(String),
+}
+
+impl std::fmt::Debug for MirrorInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Key(_) => "Key(..)",
+            Self::Text(_) => "Text(..)",
+            Self::Paste(_) => "Paste(..)",
+        })
+    }
+}
+
+/// The sizes the step may give the terminal.
+pub const MIN_COLS: u16 = 40;
+pub const MIN_ROWS: u16 = 10;
 
 /// A key of the step's own buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -429,6 +509,24 @@ impl Mirror {
         Ok(self.session.send_key(key).await?)
     }
 
+    /// Sends what the user typed, pressed or pasted on the terminal.
+    pub async fn input(&self, input: MirrorInput) -> Result<(), MirrorError> {
+        match input {
+            MirrorInput::Key(key) => self.session.send_key(key).await?,
+            MirrorInput::Text(text) => self.session.send_text(&text).await?,
+            MirrorInput::Paste(text) => self.session.send_paste(&text).await?,
+        }
+        Ok(())
+    }
+
+    /// Gives the terminal the size the step shows it at, inside the
+    /// block's bounds; the program draws again.
+    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), MirrorError> {
+        let cols = cols.clamp(MIN_COLS, MAX_COLS as u16);
+        let rows = rows.clamp(MIN_ROWS, MAX_ROWS as u16);
+        Ok(self.session.resize(cols, rows)?)
+    }
+
     /// Types `text` (the code the vendor's page gave the user) and presses
     /// Enter: one line, trimmed, no control character. Never logged nor
     /// kept.
@@ -510,6 +608,24 @@ mod tests {
         );
         assert_eq!(v.lines, ["a"]);
         assert!(!read(&snapshot(vec![" ".into()]), HOSTS).readable());
+    }
+
+    #[test]
+    fn a_link_is_found_where_it_is_written_across_rows() {
+        let lines: Vec<String> = [
+            "See https://example.org/help",
+            "  Open https://login.example.org/oauth?sta",
+            "  te=abc&x=1 now",
+        ]
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+        assert_eq!(
+            link_cells(&lines, "https://login.example.org/oauth?state=abc&x=1"),
+            [(1, 7, 35), (2, 2, 10)]
+        );
+        assert_eq!(link_cells(&lines, "https://example.org/help"), [(0, 4, 24)]);
+        assert!(link_cells(&lines, "https://example.org/other").is_empty());
     }
 
     #[test]

@@ -75,15 +75,40 @@ const TERMINAL_REFRESH: std::time::Duration = std::time::Duration::from_millis(3
 const TERMINAL_WATCH: std::time::Duration = std::time::Duration::from_secs(5);
 /// How long the screen is given to react to a key before the step is
 /// shown again (the watch shows what comes later).
-const TERMINAL_REACTS: std::time::Duration = std::time::Duration::from_millis(400);
+const TERMINAL_REACTS: std::time::Duration = std::time::Duration::from_millis(120);
+/// How often the vendor's own status command is asked whether the
+/// program is signed in while its sign-in screen is shown: the screen is
+/// closed as soon as it is, so the user never types into the program's
+/// own interface.
+const TERMINAL_STATUS_EVERY: std::time::Duration = std::time::Duration::from_secs(4);
+/// The pieces of a link's cells the terminal block takes.
+const TERMINAL_LINK_ROWS: usize = 8;
 /// The stage's terminal block takes this much: a host's view is cropped
 /// to it whatever the host did.
 const TERMINAL_ROWS: usize = 40;
 const TERMINAL_COLS: usize = 160;
-/// Choices of the screen offered as buttons at most, and the longest
-/// label of the program's shown on one (the number goes before it).
-const TERMINAL_OPTIONS: usize = 12;
-const TERMINAL_LABEL_CHARS: usize = 60;
+
+/// The status poll of a mirrored sign-in screen.
+struct TermPoll {
+    /// The vendor's status command said "signed in".
+    signed_in: std::sync::atomic::AtomicBool,
+    /// One is being asked: never two at once.
+    asking: std::sync::atomic::AtomicBool,
+    asked: std::sync::Mutex<tokio::time::Instant>,
+    /// Wakes the step's watch when `signed_in` is set.
+    woke: tokio::sync::Notify,
+}
+
+type TermStatus = Arc<TermPoll>;
+
+fn new_term_status() -> TermStatus {
+    Arc::new(TermPoll {
+        signed_in: std::sync::atomic::AtomicBool::new(false),
+        asking: std::sync::atomic::AtomicBool::new(false),
+        asked: std::sync::Mutex::new(tokio::time::Instant::now()),
+        woke: tokio::sync::Notify::new(),
+    })
+}
 
 /// Where the first-run setup of one provider is.
 #[derive(Debug, Clone, PartialEq)]
@@ -124,7 +149,6 @@ enum Setup {
     /// shown is [`Chooser::term`]).
     Terminal(BrainChoice, CliSignIn),
     /// A text went to the program: the step comes back, its field empty.
-    TerminalSent(BrainChoice, CliSignIn),
     CheckTerminal(BrainChoice, CliSignIn),
     /// The folded "Other options": API keys and the local model.
     Others,
@@ -133,28 +157,10 @@ enum Setup {
     Model(String, String, Value),
 }
 
-/// The numbered choices of a mirrored screen the step offers: each number
-/// once, with a label, a bounded count.
-fn shown_options(
-    view: &CliTerminalView,
-) -> impl Iterator<Item = &crate::brains::CliTerminalOption> {
-    let mut seen = std::collections::HashSet::new();
-    view.options
-        .iter()
-        .filter(|o| !o.label.trim().is_empty())
-        .filter(move |o| seen.insert(o.number))
-        .take(TERMINAL_OPTIONS)
-}
-
 /// The ids of the two choices every sign-in step without the program's
 /// own screen ends with.
 const OPEN_TERMINAL: &str = "open-terminal";
 const CHECK: &str = "check";
-
-/// The row of the mirrored screen's choices that presses Enter, and the
-/// action its tap is (`act-choose` with that option).
-const ENTER: &str = "enter";
-const CHOOSE_ENTER: &str = "choose-enter";
 
 /// A colour of a mirrored run as the terminal block takes it: one of its
 /// sixteen (a number), or `#rrggbb`. A named colour out of range is none.
@@ -391,9 +397,9 @@ struct Chooser {
     /// The mirrored screen as last shown ([`Setup::Terminal`]). Another
     /// program's data: on the step's terminal block only.
     term: Option<CliTerminalView>,
-    /// The last tap on a choice of the mirrored screen could not confirm
-    /// it: the step offers Enter.
-    term_unconfirmed: bool,
+    /// The status poll of the mirrored screen: it said "signed in", and
+    /// when it was last asked.
+    term_status: TermStatus,
     /// The program's own screen could not be shown in this run: its
     /// sign-in goes by the vendor's methods from the table.
     no_terminal: bool,
@@ -492,7 +498,7 @@ impl Chooser {
                 step,
                 result: None,
                 term: None,
-                term_unconfirmed: false,
+                term_status: new_term_status(),
                 no_terminal: false,
                 cards,
                 offset: 0,
@@ -573,7 +579,7 @@ impl Chooser {
             step,
             result: None,
             term: None,
-            term_unconfirmed: false,
+            term_status: new_term_status(),
             no_terminal: false,
             cards: options,
             offset: 0,
@@ -891,7 +897,7 @@ impl Chooser {
     /// one way there is, both with a terminal on its command.
     fn show_sign_in(&mut self, choice: BrainChoice, s: CliSignIn, notice: Option<String>) -> Next {
         self.term = None;
-        self.term_unconfirmed = false;
+        self.term_status = new_term_status();
         if self.mirrors(&s) {
             let label = tr!(self.lang, choose_brain::SIGN_IN_STARTING, name = s.name);
             let next = self.working(label, Setup::StartTerminal(choice, s));
@@ -1204,20 +1210,17 @@ impl Chooser {
     }
 
     /// The mirrored screen as a step: the program's rows in a terminal
-    /// block, drawn with its colours, one row to tap per numbered choice
-    /// it shows (its number and the program's own words; a tap chooses
-    /// it, confirmation included), Up, Down and Escape as keys, the
-    /// link's button, a field for the code the vendor's page gives, and
-    /// "Done, check". Enter is a row of its own only where no numbered
-    /// choice can stand for it ([`Self::enter_offered`]).
+    /// block that takes the keyboard (what the user types, presses or
+    /// pastes there goes to the program as a terminal would send it; the
+    /// link the host may open is a control in place), the note, and
+    /// "Done, check". Nothing else: no key, choice or field of ours.
     ///
     /// Everything on it but our labels is the program's data: it is in
     /// the scene's trusted blocks only, never in the prompt, the notice or
     /// the answer's description (what the engine gives a model), and the
     /// step is `mirror`: the engine refuses a model's answer, values and
     /// presses there. The nodes keep their ids and order whatever the
-    /// screen shows, so that a change is a patch and what the user is
-    /// typing stays.
+    /// screen shows, so that a change is a patch.
     fn terminal_step(&self, s: &CliSignIn, view: &CliTerminalView, notice: Option<String>) -> Step {
         let lang = self.lang;
         let check = tr!(lang, choose_brain::DONE_CHECK);
@@ -1230,17 +1233,12 @@ impl Chooser {
                 name = s.name,
                 check = check
             ),
-            Expect::Form {
-                fields: vec![Field::text(
-                    "code",
-                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_FIELD, name = s.name),
-                )],
-                submit: tr!(lang, choose_brain::SIGN_IN_TERMINAL_SEND),
+            Expect::Choice {
+                options: vec![Opt::new(CHECK, check)],
             },
         );
         step.can_back = true;
         step.mirror = true;
-        step.paste = vec!["code"];
         let crop = |t: &str, n: usize| t.chars().take(n).collect::<String>();
         let lines: Vec<String> = view
             .lines
@@ -1248,10 +1246,30 @@ impl Chooser {
             .take(TERMINAL_ROWS)
             .map(|l| crop(l, TERMINAL_COLS))
             .collect();
+        // Where the link the host may open is written, inside the rows
+        // shown: the page makes those cells the link's own control.
+        let link: Vec<Value> = view
+            .link_cells
+            .iter()
+            .filter(|_| view.link)
+            .filter(|(row, col, len)| {
+                lines.get(usize::from(*row)).is_some_and(|l| {
+                    *len > 0 && usize::from(*col) + usize::from(*len) <= l.chars().count()
+                })
+            })
+            .take(TERMINAL_LINK_ROWS)
+            .map(|(row, col, len)| json!({"row": row, "col": col, "len": len}))
+            .collect();
         let mut screen = Node::trusted("sign-in-screen", "terminal")
             .prop("styles", styles_json(view, &lines))
             .prop("lines", json!(lines))
-            .prop("label", crop(&s.name, 200));
+            .prop("label", crop(&s.name, 200))
+            .prop("interactive", true)
+            .prop("link", link)
+            .prop(
+                "linkLabel",
+                tr!(lang, choose_brain::SIGN_IN_TERMINAL_OPEN_PAGE),
+            );
         if let Some((row, col)) = view
             .cursor
             .filter(|(r, c)| usize::from(*r) < TERMINAL_ROWS && usize::from(*c) < TERMINAL_COLS)
@@ -1259,106 +1277,25 @@ impl Chooser {
             screen = screen.prop("cursor", json!({"row": row, "col": col}));
         }
         step.body.push(screen);
-        // One full-width row per choice, its number and its label together
-        // at the start of the row, as the program's own menu reads. The
-        // one its menu is on is shown as the one selected.
-        let mut choices: Vec<Value> = shown_options(view)
-            .map(|o| {
-                let label = if o.label.chars().count() > TERMINAL_LABEL_CHARS {
-                    format!("{}\u{2026}", crop(&o.label, TERMINAL_LABEL_CHARS - 1))
-                } else {
-                    o.label.clone()
-                };
-                json!({
-                    "id": o.number.to_string(),
-                    "label": format!("{}. {label}", o.number),
-                })
-            })
-            .collect();
-        if self.enter_offered(view) {
-            choices.push(json!({
-                "id": ENTER,
-                "label": tr!(lang, choose_brain::SIGN_IN_TERMINAL_ENTER),
-            }));
+        // Under the terminal, nothing but the step's answer; a link the
+        // app does not open is the one thing said there (the program's
+        // screen shows the address, which nothing can press).
+        if view.refused_link && !view.link {
+            step.body.push(
+                Node::trusted("sign-in-note", "text")
+                    .prop(
+                        "text",
+                        tr!(
+                            lang,
+                            choose_brain::SIGN_IN_TERMINAL_LINK_NOT_OPENED,
+                            name = s.name
+                        ),
+                    )
+                    .prop("tone", "muted"),
+            );
         }
-        let on = shown_options(view)
-            .find(|o| o.selected)
-            .map(|o| o.number.to_string())
-            .unwrap_or_default();
-        step.body.push(
-            Node::trusted("act-choose", "choice")
-                .prop("options", choices)
-                .prop("layout", "list")
-                .prop("value", on),
-        );
-        let key = |id: &str, label: String| {
-            Node::trusted(id, "button")
-                .prop("label", label)
-                .prop("tone", "secondary")
-        };
-        // An arrow drawn alone: its label is its accessible name.
-        let arrow = |id: &str, icon: &str, label: String| {
-            key(id, label).prop("icon", icon).prop("iconOnly", true)
-        };
-        let mut link = key(
-            "act-open-link",
-            tr!(lang, choose_brain::SIGN_IN_TERMINAL_OPEN_PAGE),
-        );
-        if !view.link {
-            link = link.prop("disabled", true);
-        }
-        step.body.push(
-            Node::trusted("sign-in-keys", "stack")
-                .prop("direction", "row")
-                .prop("gap", "md")
-                .child(arrow(
-                    "act-key-up",
-                    "arrow-up",
-                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_UP),
-                ))
-                .child(arrow(
-                    "act-key-down",
-                    "arrow-down",
-                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_DOWN),
-                ))
-                // The program's own "back one screen" key, next to its
-                // arrows; the step's Back, which leaves the sign-in, is
-                // the engine's at the end of the card.
-                .child(key(
-                    "act-key-escape",
-                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_BACK),
-                ))
-                .child(link),
-        );
-        // One note, always there (the shape stays): a link the app does
-        // not open, else where the sign-in happens.
-        let note = if view.refused_link && !view.link {
-            tr!(
-                lang,
-                choose_brain::SIGN_IN_TERMINAL_LINK_NOT_OPENED,
-                name = s.name
-            )
-        } else {
-            tr!(lang, choose_brain::SIGN_IN_HAPPENS_IN_THE)
-        };
-        step.body.push(
-            Node::trusted("sign-in-note", "text")
-                .prop("text", note)
-                .prop("tone", "muted"),
-        );
-        step.after.push(key("act-check", check));
         step.notice = notice;
         step
-    }
-
-    /// Whether the step offers Enter as a row of its own: when the screen
-    /// shows no numbered choice (a screen that only waits for Enter could
-    /// not be passed otherwise), or when the last tap on a choice could
-    /// not confirm it (the keys moved nothing: the user moves with the
-    /// arrows and confirms). A tap on a numbered choice confirms it, so
-    /// Enter is not offered beside choices that work.
-    fn enter_offered(&self, view: &CliTerminalView) -> bool {
-        self.term_unconfirmed || shown_options(view).next().is_none()
     }
 
     fn show_terminal(
@@ -1428,46 +1365,23 @@ impl Chooser {
         self.host.terminal_view(choice, seen, TERMINAL_REACTS).await
     }
 
-    /// A press on the mirrored screen's step: the key goes to the program
-    /// and the step shows what it answers. A press that did nothing says
-    /// why on the step (the notice stays until the next press).
-    async fn terminal_press(&mut self, choice: BrainChoice, s: CliSignIn, action: &str) -> Next {
-        let enter = self.term.as_ref().is_some_and(|v| self.enter_offered(v));
-        let input = match action {
-            // Only where the step shows it.
-            CHOOSE_ENTER => enter.then_some(CliTerminalInput::Enter),
-            "key-up" => Some(CliTerminalInput::Up),
-            "key-down" => Some(CliTerminalInput::Down),
-            "key-escape" => Some(CliTerminalInput::Escape),
-            "open-link" => Some(CliTerminalInput::OpenLink),
-            // Only a choice the step shows.
-            other => other
-                .strip_prefix("choose-")
-                .and_then(|n| n.parse::<u32>().ok())
-                .filter(|n| {
-                    self.term
-                        .as_ref()
-                        .is_some_and(|v| shown_options(v).any(|o| o.number == *n))
-                })
-                .map(CliTerminalInput::Option),
+    /// What the user did on the mirrored terminal: it goes to the program
+    /// and the step shows what it answers. Only a refusal the user can
+    /// act on is said (the program is gone: the check runs).
+    async fn terminal_input(&mut self, choice: BrainChoice, s: CliSignIn, typed: &Value) -> Next {
+        let Some(input) = CliTerminalInput::from_event(typed) else {
+            return Next::Show;
         };
-        let notice = match input {
-            None => Some(tr!(self.lang, choose_brain::CHOOSE_AN_ACTION_SHOWN)),
-            Some(input) => {
-                let opens = input == CliTerminalInput::OpenLink;
-                let chooses = matches!(input, CliTerminalInput::Option(_));
-                let sent = self.host.terminal_send(&choice, input).await;
-                if chooses {
-                    self.term_unconfirmed = sent.is_err();
-                }
-                match sent {
-                    Ok(()) if opens => {
-                        Some(tr!(self.lang, choose_brain::SIGN_IN_TERMINAL_PAGE_OPENED))
-                    }
-                    Ok(()) => None,
-                    Err(e) => Some(e.message),
-                }
-            }
+        let (opens, sizes) = (
+            input == CliTerminalInput::OpenLink,
+            matches!(input, CliTerminalInput::Resize { .. }),
+        );
+        let notice = match self.host.terminal_send(&choice, input).await {
+            Ok(()) if opens => Some(tr!(self.lang, choose_brain::SIGN_IN_TERMINAL_PAGE_OPENED)),
+            Ok(()) => None,
+            // A size the terminal did not take changes nothing to say.
+            Err(_) if sizes => None,
+            Err(e) => Some(e.message),
         };
         self.after_send(choice, s, notice).await
     }
@@ -1785,7 +1699,7 @@ impl Chooser {
             Setup::CheckSignIn(choice) => self.check_sign_in(choice).await,
             Setup::StartTerminal(choice, s) => self.start_terminal(ctx, choice, s).await,
             Setup::CheckTerminal(choice, s) => self.check_terminal(choice, s).await,
-            Setup::TerminalSent(choice, s) => self.after_send(choice, s, None).await,
+
             Setup::CheckManual(choice, install) => match self.host.cli_check(&choice).await {
                 Ok(CliCheck::Install(now)) => {
                     let notice = self.still_missing(&now);
@@ -1873,29 +1787,12 @@ impl Chooser {
                 },
                 _ => Err(tr!(self.lang, choose_brain::CHOOSE_AN_ACTION_SHOWN)),
             },
-            (Setup::Terminal(choice, s), Input::Action(a)) if a == "check" => {
+            (Setup::Terminal(choice, s), Input::Action(a) | Input::Choice(a)) if a == CHECK => {
                 let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
                 Ok(self.working(label, Setup::CheckTerminal(choice, s)))
             }
-            (Setup::Terminal(choice, s), Input::Action(a)) => {
-                Ok(self.terminal_press(choice, s, &a).await)
-            }
-            (Setup::Terminal(choice, s), Input::Form(values)) => {
-                // What the user typed or pasted in the step's field (the
-                // code the vendor's page gave): typed into the program
-                // with Enter, and dropped. The step comes back through a
-                // working step, which empties the field. Nothing typed:
-                // nothing is sent.
-                let text = values.get("code").and_then(Value::as_str).unwrap_or("");
-                if text.trim().is_empty() {
-                    return Ok(Next::Show);
-                }
-                let input = CliTerminalInput::Text(text.to_string());
-                if let Err(e) = self.host.terminal_send(&choice, input).await {
-                    return Ok(self.after_send(choice, s, Some(e.message)).await);
-                }
-                let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
-                Ok(self.working(label, Setup::TerminalSent(choice, s)))
+            (Setup::Terminal(choice, s), Input::Terminal(typed)) => {
+                Ok(self.terminal_input(choice, s, &typed.0).await)
             }
             (Setup::SignIn(choice, s), Input::Choice(id)) if id == OPEN_TERMINAL => {
                 // The command the step shows: its one method's when that
@@ -2108,15 +2005,51 @@ impl Workflow for Chooser {
         };
         let (host, choice) = (self.host.clone(), choice.clone());
         let seen = self.term.as_ref().map(|v| v.revision);
+        let status = self.term_status.clone();
         Some(Box::pin(async move {
             tokio::time::sleep(TERMINAL_REFRESH).await;
-            let _ = host.terminal_view(&choice, seen, TERMINAL_WATCH).await;
+            // The vendor's status command, asked on a task of its own so
+            // that neither a key nor the screen waits for it (it is a
+            // process); signed in: the wait ends and `refresh` closes the
+            // screen.
+            use std::sync::atomic::Ordering::SeqCst;
+            let asked = *status.asked.lock().unwrap_or_else(|e| e.into_inner());
+            let due = TERMINAL_STATUS_EVERY.saturating_sub(asked.elapsed());
+            if due.is_zero() && !status.asking.swap(true, SeqCst) {
+                *status.asked.lock().unwrap_or_else(|e| e.into_inner()) =
+                    tokio::time::Instant::now();
+                let (host, choice, status) = (host.clone(), choice.clone(), status.clone());
+                tokio::spawn(async move {
+                    let yes = host.signed_in_now(&choice).await == Some(true);
+                    status.asking.store(false, SeqCst);
+                    if yes {
+                        status.signed_in.store(true, SeqCst);
+                        status.woke.notify_one();
+                    }
+                });
+            }
+            tokio::select! {
+                _ = host.terminal_view(&choice, seen, TERMINAL_WATCH) => {}
+                () = status.woke.notified() => {}
+                () = tokio::time::sleep(due.max(TERMINAL_REFRESH)) => {}
+            }
         }))
     }
     async fn refresh(&mut self, _: &Ctx<'_>) -> bool {
         let Setup::Terminal(choice, s) = self.setup_state.clone() else {
             return false;
         };
+        if self
+            .term_status
+            .signed_in
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            // Signed in while the program still runs (it went on to its
+            // own interface): what "Done, check" does, without a click.
+            let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
+            self.working(label, Setup::CheckTerminal(choice, s));
+            return true;
+        }
         let view = self
             .host
             .terminal_view(&choice, None, std::time::Duration::ZERO)

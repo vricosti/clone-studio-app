@@ -427,6 +427,9 @@ pub enum EventName {
     Play,
     /// A player's position moved by the user (seconds into its clip).
     Seek,
+    /// What the user typed, pressed or pasted on an interactive terminal
+    /// of a trusted scene (change 56). Never logged.
+    Input,
 }
 
 impl EventName {
@@ -441,6 +444,7 @@ impl EventName {
             Self::Record => "record",
             Self::Play => "play",
             Self::Seek => "seek",
+            Self::Input => "input",
         }
     }
 }

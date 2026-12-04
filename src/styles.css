@@ -1187,6 +1187,20 @@ progress.bar-thin::-webkit-progress-value {
 .assistant-step-choice.is-compact .mode-option {
   padding: 8px 14px;
 }
+/* Answered "yes": the two answers are short buttons at the start of the
+   row, as wide as their word, so the frame below gets the room. */
+.assistant-step-choice.is-compact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.assistant-step-choice.is-compact .mode-option {
+  flex: 0 0 auto;
+  min-width: 96px;
+  justify-content: center;
+  text-align: center;
+}
 
 .assistant-step-stage {
   display: flex;
@@ -1200,6 +1214,24 @@ progress.bar-thin::-webkit-progress-value {
 
 .assistant-step-stage[hidden] {
   display: none;
+}
+
+/* While the stage is framed, the page is wide (a terminal needs its
+   columns) and the frame takes the height left down to the footer, so it
+   has no scrollbar of its own for a step of ordinary size. The title, the
+   question and the footer's buttons keep the frame's edges. */
+.screen:has(.assistant-step-stage:not([hidden])) .screen-body {
+  display: flex;
+  flex-direction: column;
+  padding-inline: max(20px, calc((100% - 1200px) / 2));
+}
+.screen:has(.assistant-step-stage:not([hidden])) .actions-inner {
+  padding-inline: max(20px, calc((100% - 1200px) / 2));
+}
+.screen:has(.assistant-step-stage:not([hidden])) .assistant-step-stage {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 360px;
 }
 
 .elapsed {

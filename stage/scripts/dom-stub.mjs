@@ -401,7 +401,15 @@ export function installDom() {
     createElementNS: (_ns, tag) => new Element_(tag),
     createTextNode: (t) => new Text_(t),
     createDocumentFragment: () => new Fragment_(),
-    addEventListener() {},
+    // Only capture-phase listeners are kept (a block's guard on the
+    // page's keys); a check calls them through `captured`.
+    captured: [],
+    addEventListener(type, fn, capture) {
+      if (capture === true) document.captured.push({type, fn});
+    },
+    removeEventListener(type, fn) {
+      document.captured = document.captured.filter((l) => l.fn !== fn);
+    },
     hasFocus: () => true,
   });
   document.documentElement = document.createElement('html');

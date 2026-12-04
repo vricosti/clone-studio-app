@@ -220,12 +220,12 @@ export const nl: Strings = {
     title: 'De assistent gebruiken?',
     lead: 'De assistent is een spraakassistent: hij antwoordt hardop en kan de app voor u bedienen (stemmen, genereren, instellingen). Hij heeft een taalmodel nodig: een opdrachtregelagent zoals Claude Code of Codex met uw eigen abonnement, een API-sleutel of een model op deze computer.',
     label: 'De assistent gebruiken',
-    yes: 'Ja, de assistent gebruiken',
+    yes: 'Ja',
     yesHint: 'Kies nu zijn taalmodel.',
-    no: 'Nee, nu niet',
+    no: 'Nee',
     noHint: 'Stemmen, Genereren en Modellen werken zonder hem. Open Assistent wanneer u hem wilt instellen.',
     finish: 'Voltooien',
-    waiting: 'Kies hierboven een taalmodel, of antwoord „Nee, nu niet”.',
+    waiting: 'Kies hierboven een taalmodel, of antwoord „Nee”.',
   },
 
   audio: {

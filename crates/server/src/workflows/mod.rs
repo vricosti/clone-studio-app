@@ -415,6 +415,19 @@ pub enum Input {
     ConfirmAlt(Option<Consent>),
     /// A named action of the step ("record").
     Action(String),
+    /// What the user typed, pressed or pasted on the interactive terminal
+    /// of a mirrored step: only ever built from the page's `input` event
+    /// on the host's own scene. Its `Debug` prints nothing of it.
+    Terminal(Typed),
+}
+
+/// A value the user typed, kept out of every `Debug` output.
+pub struct Typed(pub Value);
+
+impl std::fmt::Debug for Typed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Typed(..)")
+    }
 }
 
 /// A model's answer as the workflow reads it ([`Workflow::model_answer`]).
@@ -1322,7 +1335,10 @@ pub fn render(step: &Step, lang: cs_lang::Lang) -> Node {
         let mut second = Node::trusted("wf-nav-2nd", "stack")
             .prop("direction", "row")
             .prop("gap", "md");
-        if step.can_back {
+        // A step that mirrors a program shows the program and one answer:
+        // going back is the stage's own arrow (and the spoken word), which
+        // take the same path as this button.
+        if step.can_back && !step.mirror {
             second = second.child(
                 Node::trusted("back", "button")
                     .prop("label", tr!(lang, voice::BACK))
@@ -4904,6 +4920,16 @@ fn click_input(step: &Step, a: Answer, stage: &Stage) -> Click {
         Answer::Event { id, name, value } => match (id.as_str(), name, &step.expects) {
             ("cancel", EventName::Press, _) => Click::Cancel,
             ("back", EventName::Press, _) => Click::Back,
+            // The stage checked the event (a trusted, interactive
+            // terminal; the value's shape and size). Only a step that
+            // mirrors a program takes it.
+            (_, EventName::Input, _) => {
+                if step.mirror {
+                    Click::Input(Input::Terminal(Typed(value)))
+                } else {
+                    Click::None
+                }
+            }
             ("answer", EventName::Select, Expect::Choice { .. }) => match value {
                 Value::String(v) => Click::Input(Input::Choice(v)),
                 // A step whose options are ticked: the ids ticked now.

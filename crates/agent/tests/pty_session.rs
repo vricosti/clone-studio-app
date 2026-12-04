@@ -308,6 +308,12 @@ mod fake {
             match key.code {
                 KeyCode::Up => selected = selected.saturating_sub(1),
                 KeyCode::Down => selected = (selected + 1).min(LABELS.len() - 1),
+                // Control with a letter arrives as a key of its own, not
+                // as an interrupt: shown apart from the letter typed.
+                KeyCode::Char(c) if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
+                    typed.push('^');
+                    typed.push(c.to_ascii_uppercase());
+                }
                 KeyCode::Char(c) => match c.to_digit(10) {
                     Some(d) if (1..=LABELS.len() as u32).contains(&d) => selected = d as usize - 1,
                     _ => typed.push(c),
@@ -742,6 +748,45 @@ async fn a_number_that_is_the_choice_gets_no_enter_after_it() {
     // The keys of the step still reach it.
     m.text("abc").await.expect("a text is sent");
     shows(&m, |v| has(v, "received 1: abc")).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_terminals_keys_text_and_paste_reach_the_program() {
+    use cs_agent::cli::mirror::MirrorInput;
+    let m = mirror("menu", SPEC).await;
+    shows(&m, |v| marked(v) == [1]).await;
+    // The arrows move the program's own selection.
+    m.input(MirrorInput::Key(Key::Down)).await.expect("Down");
+    shows(&m, |v| marked(v) == [2]).await;
+    m.input(MirrorInput::Key(Key::Down)).await.expect("Down");
+    shows(&m, |v| marked(v) == [3]).await;
+    m.input(MirrorInput::Key(Key::Up)).await.expect("Up");
+    shows(&m, |v| marked(v) == [2]).await;
+    // Typed text arrives as typed, outside ASCII too.
+    m.input(MirrorInput::Text("x\u{e9}".into()))
+        .await
+        .expect("text");
+    shows(&m, |v| has(v, "typed: x\u{e9}")).await;
+    m.input(MirrorInput::Key(Key::Backspace))
+        .await
+        .expect("Backspace");
+    shows(&m, |v| has(v, "typed: x")).await;
+    // A paste (the program did not ask for the markers): the same text.
+    m.input(MirrorInput::Paste("y\u{e9}z".into()))
+        .await
+        .expect("paste");
+    shows(&m, |v| has(v, "typed: xy\u{e9}z")).await;
+    // Control+C is a key for the program: it is not ended by it.
+    m.input(MirrorInput::Key(Key::Ctrl('c')))
+        .await
+        .expect("Ctrl+C");
+    let view = shows(&m, |v| has(v, "typed: xy\u{e9}z^C")).await;
+    assert!(view.running);
+    // A new size is taken while it runs.
+    m.resize(90, 24).expect("the size");
+    // Enter confirms what the arrows selected.
+    m.input(MirrorInput::Key(Key::Enter)).await.expect("Enter");
+    shows(&m, |v| has(v, "chosen: 2") || !v.running).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

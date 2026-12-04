@@ -325,6 +325,113 @@ test('terminal: literal text, non-live region, and rows retained across patches'
   assert.deepEqual(events, []);
 });
 
+test('terminal: the keys, the text and a paste of an interactive terminal are inputs for the host', () => {
+  const {r, scene, events} = mount();
+  const props = {lines: ['$ '], label: 'Example CLI', cursor: {row: 0, col: 2}, interactive: true,
+    link: [{row: 0, col: 0, len: 1}], linkLabel: 'Open the sign-in page'};
+  r.render(node('terminal', 'term', props));
+  const el = scene.querySelector('.b-terminal');
+  // A window: the title is the node's label, the discs are decoration,
+  // and the grid stays left to right.
+  assert.equal(el.querySelector('.b-terminal-title').textContent, 'Example CLI');
+  assert.equal(el.querySelector('.b-terminal-dots').getAttribute('aria-hidden'), 'true');
+  assert.equal(el.querySelector('.b-terminal-dots').querySelector('button'), null);
+  assert.equal(el.getAttribute('dir'), 'ltr');
+  const field = el.querySelector('.b-terminal-field');
+  assert.ok(field);
+  const sent = () => events.splice(0).map((e) => {
+    assert.equal(e.id, 'term');
+    assert.equal(e.name, 'input');
+    return e.value;
+  });
+  const key = (k, mods = {}) => {
+    const e = new Event('keydown', {key: k, ...mods});
+    field.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  // Every key the terminal takes is taken from the page: nothing scrolls.
+  for (const [k, name] of [['ArrowUp', 'Up'], ['ArrowDown', 'Down'], ['ArrowLeft', 'Left'], ['ArrowRight', 'Right'],
+    ['Enter', 'Enter'], ['Escape', 'Escape'], ['Backspace', 'Backspace'], ['Delete', 'Delete'], ['Tab', 'Tab'],
+    ['Home', 'Home'], ['End', 'End'], ['PageUp', 'PageUp'], ['PageDown', 'PageDown']]) {
+    assert.equal(key(k), true, k);
+    assert.deepEqual(sent(), [{key: name}], k);
+  }
+  assert.equal(key('Tab', {shiftKey: true}), true);
+  assert.deepEqual(sent(), [{key: 'BackTab'}]);
+  for (const c of ['c', 'd', 'u', 'w']) {
+    assert.equal(key(c, {ctrlKey: true}), true);
+    assert.deepEqual(sent(), [{ctrl: c}]);
+  }
+  // Left to the browser: a character (it comes as text), a paste, AltGr,
+  // the Command key.
+  for (const [k, mods] of [['a', {}], [' ', {}], ['v', {ctrlKey: true}], ['Insert', {shiftKey: true}],
+    ['e', {ctrlKey: true, altKey: true}], ['c', {metaKey: true}]]) {
+    assert.equal(key(k, mods), false, k);
+  }
+  assert.deepEqual(sent(), []);
+  // Text as the browser composed it: typed, then through an input method.
+  field.value = 'é';
+  field.dispatchEvent(new Event('input'));
+  assert.deepEqual(sent(), [{text: 'é'}]);
+  assert.equal(field.value, '');
+  field.dispatchEvent(new Event('compositionstart'));
+  field.value = 'に';
+  field.dispatchEvent(new Event('input'));
+  assert.deepEqual(sent(), [], 'nothing while composing');
+  field.value = '日本';
+  field.dispatchEvent(new Event('compositionend'));
+  assert.deepEqual(sent(), [{text: '日本'}]);
+  field.dispatchEvent(new Event('input'));
+  assert.deepEqual(sent(), [], 'sent once');
+  // A long text is cut on characters.
+  field.value = '\u{1F600}'.repeat(65);
+  field.dispatchEvent(new Event('input'));
+  assert.deepEqual(sent().map((v) => Array.from(v.text).length), [64, 1]);
+  // A paste: the clipboard's text, two lines as they are (the host sends
+  // the line end the program expects), and nothing typed into the field.
+  const paste = new Event('paste');
+  paste.clipboardData = {getData: (t) => (t === 'text/plain' ? 'one\ntwo' : '')};
+  field.dispatchEvent(paste);
+  assert.equal(paste.defaultPrevented, true);
+  assert.deepEqual(sent(), [{paste: 'one\ntwo'}]);
+  // A key pressed while the focus is elsewhere in the page (the scene's
+  // scrolling root has it after a swap) is the terminal's too, taken
+  // before the page scrolls on it.
+  const stray = new Event('keydown', {key: 'ArrowDown', bubbles: true});
+  stray.target = document.body;
+  for (const l of document.captured.filter((l) => l.type === 'keydown')) l.fn(stray);
+  assert.equal(stray.defaultPrevented, true);
+  assert.deepEqual(sent(), [{key: 'Down'}]);
+  // The link's cells are one control; a press asks the host, with no address.
+  const link = el.querySelector('.b-terminal-link');
+  assert.equal(link.getAttribute('aria-label'), 'Open the sign-in page');
+  link.click();
+  assert.deepEqual(sent(), [{link: true}]);
+  // The pure parts.
+  assert.deepEqual(S.terminalKey({key: 'c', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false}, true), 'copy');
+  assert.deepEqual(S.terminalKey({key: 'C', ctrlKey: true, shiftKey: true, altKey: false, metaKey: false}, false), 'copy');
+  assert.equal(S.terminalKey({key: 'ArrowUp', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, isComposing: true}, false), null);
+  // The grid that fits: never wider than the block, 80 columns kept by a
+  // smaller font before any is given up.
+  assert.deepEqual(S.terminalGrid(1000, 8, 17, 1080), {cols: 125, rows: 40, scale: 1});
+  assert.equal(S.terminalGrid(1000, 8, 17, 690).rows, 18);
+  const narrow = S.terminalGrid(560, 8, 17, 700);
+  assert.equal(narrow.cols, 80);
+  assert.ok(narrow.scale < 1 && narrow.scale >= 0.7 && narrow.cols * 8 * narrow.scale <= 560);
+  const tiny = S.terminalGrid(300, 8, 17, 700);
+  assert.ok(tiny.cols < 80 && tiny.cols * 8 * tiny.scale <= 300);
+  assert.equal(S.terminalGrid(0, 8, 17, 700), null);
+});
+
+test('terminal: without `interactive` it takes no key and sends nothing', () => {
+  const {r, scene, events} = mount();
+  r.render(node('terminal', 'term', {lines: ['$ '], link: [{row: 0, col: 0, len: 1}]}));
+  const el = scene.querySelector('.b-terminal');
+  assert.equal(el.querySelector('.b-terminal-field'), null);
+  assert.equal(el.querySelector('.b-terminal-link'), null);
+  assert.deepEqual(events, []);
+});
+
 test('button: iconOnly draws the icon alone and names it; any other button shows its label', () => {
   const {r, scene, events} = mount();
   const initial = node('stack', 'root', {}, [

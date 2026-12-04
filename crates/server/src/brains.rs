@@ -47,6 +47,7 @@ use async_trait::async_trait;
 use cs_lang::{Lang, mt, tr};
 use rmcp::schemars::{self, JsonSchema};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::studio::ApiResult;
 
@@ -322,6 +323,13 @@ pub trait BrainsHost: Send + Sync + 'static {
             brains::host::NO_TERMINAL
         )))
     }
+    /// Whether the program of `choice` is signed in, asked with the
+    /// vendor's own command that answers without a prompt and opens
+    /// nothing (`None`: the vendor has none, or it did not say). Cheap
+    /// enough to ask every few seconds while its sign-in screen is shown.
+    async fn signed_in_now(&self, _choice: &BrainChoice) -> Option<bool> {
+        None
+    }
     /// Opens a terminal on the user's shell, for the commands they run
     /// themselves (nothing typed for them).
     async fn open_terminal(&self) -> ApiResult<()> {
@@ -488,6 +496,9 @@ pub struct CliTerminalView {
     pub options: Vec<CliTerminalOption>,
     /// The screen shows a link the host may open (on the vendor's list).
     pub link: bool,
+    /// Where that link is written: (row, column, length in characters)
+    /// for each row it spans.
+    pub link_cells: Vec<(u16, u16, u16)>,
     /// It shows links, none of which the host may open.
     pub refused_link: bool,
     /// The program is still running.
@@ -516,35 +527,72 @@ impl std::fmt::Debug for CliTerminalView {
     }
 }
 
-/// What the user did on the mirrored screen's step.
+/// What the user did on the mirrored terminal, for the program. Built
+/// only from the page's own `input` event on the step's terminal; the
+/// `Debug` prints no content.
 #[derive(Clone, PartialEq, Eq)]
 pub enum CliTerminalInput {
-    /// The numbered choice of the screen with this number.
-    Option(u32),
-    Enter,
-    Up,
-    Down,
-    /// The key that goes back one screen in the program.
-    Escape,
-    /// A text typed or pasted in the step's field (the code the vendor's
-    /// page gave): typed into the program, then Enter.
-    Text(String),
+    /// A key by its name (one of `scene::TERMINAL_KEYS`).
+    Key(String),
+    /// Control with this letter.
+    Ctrl(char),
+    /// Characters typed.
+    Typed(String),
+    /// A pasted text.
+    Paste(String),
     /// Open the link the screen shows, if the host may.
     OpenLink,
+    /// The size the page shows the terminal at, in cells.
+    Resize { cols: u16, rows: u16 },
+}
+
+impl CliTerminalInput {
+    /// The value of a terminal's `input` event (checked by the stage:
+    /// `scene::check_event`) as an input; `None` for any other shape.
+    pub fn from_event(v: &Value) -> Option<Self> {
+        let o = v.as_object().filter(|o| o.len() == 1)?;
+        let (k, v) = o.iter().next()?;
+        match k.as_str() {
+            "key" => v
+                .as_str()
+                .filter(|k| crate::stage::scene::TERMINAL_KEYS.contains(k))
+                .map(|k| Self::Key(k.into())),
+            "ctrl" => v
+                .as_str()
+                .and_then(|s| s.chars().next())
+                .filter(char::is_ascii_lowercase)
+                .map(Self::Ctrl),
+            "text" => v.as_str().map(|t| Self::Typed(t.into())),
+            "paste" => v.as_str().map(|t| Self::Paste(t.into())),
+            "link" => (v == &Value::Bool(true)).then_some(Self::OpenLink),
+            "size" => {
+                let n = |key: &str| {
+                    v.get(key)
+                        .and_then(Value::as_u64)
+                        .and_then(|n| u16::try_from(n).ok())
+                };
+                Some(Self::Resize {
+                    cols: n("cols")?,
+                    rows: n("rows")?,
+                })
+            }
+            _ => None,
+        }
+    }
 }
 
 impl std::fmt::Debug for CliTerminalInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Option(n) => write!(f, "Option({n})"),
-            Self::Enter => f.write_str("Enter"),
-            Self::Up => f.write_str("Up"),
-            Self::Down => f.write_str("Down"),
-            Self::Escape => f.write_str("Escape"),
-            // What the user typed: not printed.
-            Self::Text(_) => f.write_str("Text(..)"),
-            Self::OpenLink => f.write_str("OpenLink"),
-        }
+        f.write_str(match self {
+            // Which key, letter or text is what the user typed: not
+            // printed.
+            Self::Key(_) => "Key(..)",
+            Self::Ctrl(_) => "Ctrl(..)",
+            Self::Typed(_) => "Typed(..)",
+            Self::Paste(_) => "Paste(..)",
+            Self::OpenLink => "OpenLink",
+            Self::Resize { .. } => "Resize",
+        })
     }
 }
 

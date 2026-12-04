@@ -198,7 +198,12 @@ fn player_clip(node: &Node) -> Option<HostClip> {
     })
 }
 
+/// Terminal `input` events taken in one second; the rest is dropped.
+pub const TERMINAL_INPUTS_PER_SECOND: u32 = 120;
+
 struct Inner {
+    /// The second being counted and the terminal inputs taken in it.
+    terminal_inputs: (std::time::Instant, u32),
     brain: Option<super::protocol::BrainBadge>,
     output_volume: Option<u8>,
     /// The active cloned voice's display name (`Stage::set_active_voice`).
@@ -452,6 +457,7 @@ impl Stage {
                 cards: Vec::new(),
                 next_card: 1,
                 recording: None,
+                terminal_inputs: (std::time::Instant::now(), 0),
                 player: None,
                 player_starting: None,
                 last_end: None,
@@ -2659,6 +2665,22 @@ impl Stage {
         let scene_rev = s.scene_rev;
         let s_trusted = s.trusted;
         let paste_scene = s.root.id == PASTE_ROOT;
+        if name == EventName::Input {
+            // Keys for a program: from the host's own scene only, and no
+            // faster than a person types (a paste is one message).
+            if !s_trusted {
+                return log::info!("stage: terminal input outside a trusted scene dropped");
+            }
+            let now = std::time::Instant::now();
+            let window = &mut g.terminal_inputs;
+            if now.duration_since(window.0) >= std::time::Duration::from_secs(1) {
+                *window = (now, 0);
+            }
+            window.1 += 1;
+            if window.1 > TERMINAL_INPUTS_PER_SECOND {
+                return log::info!("stage: terminal input over the rate dropped");
+            }
+        }
         match (node.kind.as_str(), name) {
             ("recorder", EventName::Record) => {
                 if value == "start" {

@@ -234,12 +234,12 @@ export const en = {
     title: 'Use the assistant?',
     lead: 'The assistant is a voice assistant: it answers aloud and can drive the app for you (voices, generation, settings). It needs a language model: a command-line agent such as Claude Code or Codex on your own subscription, an API key, or a model on this computer.',
     label: 'Use the assistant',
-    yes: 'Yes, use the assistant',
+    yes: 'Yes',
     yesHint: 'Choose its language model now.',
-    no: 'No, not now',
+    no: 'No',
     noHint: 'Voices, Generate and Models work without it. Open Assistant whenever you want to set it up.',
     finish: 'Finish',
-    waiting: 'Choose a language model above, or answer “No, not now”.',
+    waiting: 'Choose a language model above, or answer “No”.',
   },
 
   audio: {

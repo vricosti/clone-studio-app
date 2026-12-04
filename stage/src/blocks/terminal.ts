@@ -26,8 +26,96 @@
 **
 ****************************************************************************/
 import type {TerminalNode, TerminalRun} from '../protocol';
-import {h, setAttr, setText, strs} from './dom';
-import type {Block} from './types';
+import {h, setAttr, setText, str, strs} from './dom';
+import type {Block, BlockContext} from './types';
+
+/**
+ * What an interactive terminal sends for the program (the `input` event's
+ * value, change 56): a key by name, Control with a letter, typed text, a
+ * pasted text, a press on the link, or the size of the grid. The host
+ * turns them into the bytes a terminal sends (it knows the modes the
+ * program set); the page never builds an escape sequence.
+ */
+export type TerminalInput =
+  | {key: string}
+  | {ctrl: string}
+  | {text: string}
+  | {paste: string}
+  | {link: true}
+  | {size: {cols: number; rows: number}};
+
+const KEYS: Record<string, string> = {
+  Enter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Escape: 'Escape',
+  ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+  Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+};
+/** The longest typed text and the longest paste of one message, in characters. */
+const TEXT_CHARS = 64;
+const PASTE_CHARS = 4096;
+/** Messages a paste is cut into at most: the rest is dropped. */
+const PASTE_PARTS = 4;
+
+interface KeyLike {
+  key: string;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  isComposing?: boolean;
+}
+
+/**
+ * What a key press is. An input: the key goes to the program. `copy`: the
+ * selection is copied (Ctrl+C with a selection, Ctrl+Shift+C). `null`: not
+ * a key of ours: characters come through the field's `input` event (so a
+ * layout's dead keys, AltGr and an input method work), a paste through its
+ * `paste` event (Ctrl+V, Shift+Insert, the menu), and the Command key's
+ * shortcuts stay the browser's.
+ */
+export function keyInput(e: KeyLike, selected: boolean): TerminalInput | 'copy' | null {
+  if (e.isComposing || e.metaKey) return null;
+  if (e.key === 'Tab') return e.ctrlKey || e.altKey ? null : {key: e.shiftKey ? 'BackTab' : 'Tab'};
+  if (e.ctrlKey && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'c' && (selected || e.shiftKey)) return 'copy';
+    if (e.shiftKey || k === 'v') return null;
+    return k.length === 1 && k >= 'a' && k <= 'z' ? {ctrl: k} : null;
+  }
+  if (e.altKey || (e.shiftKey && e.key === 'Insert')) return null;
+  const key = KEYS[e.key];
+  return key ? {key} : null;
+}
+
+/** `text` as messages of at most `max` characters (not UTF-16 units). */
+export function parts(text: string, max: number): string[] {
+  const chars = Array.from(text);
+  const out: string[] = [];
+  for (let i = 0; i < chars.length; i += max) out.push(chars.slice(i, i + max).join(''));
+  return out;
+}
+
+/**
+ * The grid that fits a terminal `width` pixels wide whose cell is `cellW`
+ * by `cellH` at the full font size, in a window `viewH` tall: as many
+ * columns as fit (160 at most); under 80 the font shrinks (to 0.7 at
+ * most) before columns are given up, so no row ever needs to scroll
+ * sideways. Rows: what the window's height leaves, between 10 and 40.
+ */
+export function gridSize(width: number, cellW: number, cellH: number, viewH: number): {cols: number; rows: number; scale: number} | null {
+  if (!(width > 0) || !(cellW > 0) || !(cellH > 0)) return null;
+  const fit = (scale: number) => Math.floor(width / (cellW * scale));
+  let scale = 1;
+  if (fit(1) < 80) scale = Math.max(0.7, width / (80 * cellW));
+  // A hair under, so that rounding never leaves the last column outside.
+  scale = Math.floor(scale * 1000) / 1000;
+  const cols = Math.max(20, Math.min(COLS, fit(scale)));
+  // What a step keeps around its terminal (the stage's margins, the
+  // card's, the window's bar, the note and the answer): the rows are what
+  // is left, so that the step needs no vertical scrollbar.
+  const around = 380;
+  const rows = Math.max(10, Math.min(ROWS, Math.floor((viewH - around) / (cellH * scale))));
+  return {cols, rows, scale};
+}
 
 /**
  * The terminal's own colours, the same in the light and the dark theme: a
@@ -146,19 +234,203 @@ function span(text: string, run: TerminalRun, solid = false): HTMLElement {
   return el;
 }
 
-export function terminal(node: TerminalNode): Block<TerminalNode> {
+export function terminal(node: TerminalNode, ctx?: BlockContext): Block<TerminalNode> {
   const screen = h('span', {class: 'b-terminal-screen'});
   const caret = h('span', {class: 'b-terminal-cursor', 'aria-hidden': 'true', hidden: true});
   const pre = h('pre', {class: 'b-terminal-pre'}, screen);
-  const el = h('div', {class: 'b-terminal', role: 'region', 'aria-live': 'off'}, pre);
+  // A window around the screen: a bar with three decorative discs and the
+  // title, which is the node's `label` (the host's text; a title the
+  // program sets is dropped by the host's screen model).
+  const title = h('span', {class: 'b-terminal-title'});
+  const dots = h('span', {class: 'b-terminal-dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'));
+  const bar = h('div', {class: 'b-terminal-bar'}, dots, title);
+  // A terminal's grid is never mirrored, nor its window's buttons.
+  const el = h('div', {class: 'b-terminal', role: 'region', 'aria-live': 'off', dir: 'ltr'}, bar, pre);
   el.style.setProperty('--terminal-bg', BG);
   el.style.setProperty('--terminal-fg', FG);
   const rows: HTMLElement[] = [];
   /** What each row was drawn from: an unchanged row is left alone. */
   const drawn: string[] = [];
   screen.append(caret);
+  let current = node;
+  /** The rows of the grid the host was last told, when interactive. */
+  let gridRows = 0;
+  const send = (input: TerminalInput) => {
+    if (current.props?.interactive === true) ctx?.emit(current.id, 'input', input);
+  };
+
+  // ---- the keyboard (an interactive terminal only)
+  // A field the size of a cell, kept at the cursor: it has the focus, so
+  // text arrives as the browser composed it and a paste as a paste.
+  const field = h('textarea', {
+    class: 'b-terminal-field',
+    rows: '1',
+    autocapitalize: 'off',
+    autocomplete: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    'aria-hidden': 'true',
+    tabindex: '-1',
+  }) as HTMLTextAreaElement;
+  let composing = false;
+  const selection = () => {
+    const s = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    return s && !s.isCollapsed && s.anchorNode && pre.contains(s.anchorNode) ? s.toString() : '';
+  };
+  const flush = () => {
+    const typed = field.value || '';
+    field.value = '';
+    for (const text of parts(typed, TEXT_CHARS)) send({text});
+  };
+  field.addEventListener('keydown', (e) => {
+    const input = keyInput(e, !!selection());
+    if (!input) return;
+    e.preventDefault();
+    if (input === 'copy') void navigator.clipboard?.writeText(selection()).catch(() => {});
+    else send(input);
+  });
+  field.addEventListener('compositionstart', () => {
+    composing = true;
+  });
+  field.addEventListener('compositionend', () => {
+    composing = false;
+    flush();
+  });
+  field.addEventListener('input', (e) => {
+    if (!composing && !(e as InputEvent).isComposing) flush();
+  });
+  // A keyboard on glass sends no key event for these two.
+  field.addEventListener('beforeinput', (e) => {
+    const type = (e as InputEvent).inputType;
+    if (type === 'insertLineBreak' || type === 'insertParagraph') {
+      e.preventDefault();
+      send({key: 'Enter'});
+    } else if (type === 'deleteContentBackward' && !field.value) {
+      e.preventDefault();
+      send({key: 'Backspace'});
+    }
+  });
+  field.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const text = (e as ClipboardEvent).clipboardData?.getData('text/plain') ?? '';
+    for (const paste of parts(text, PASTE_CHARS).slice(0, PASTE_PARTS)) send({paste});
+  });
+  field.addEventListener('focus', () => el.classList.add('is-focused'));
+  field.addEventListener('blur', () => el.classList.remove('is-focused'));
+  const focus = () => field.focus({preventScroll: true});
+  // A click anywhere on the window that selected nothing gives the
+  // keyboard to the terminal; one that selected text leaves the
+  // selection to copy.
+  el.addEventListener('mouseup', (e) => {
+    if (current.props?.interactive === true && (e as MouseEvent).button === 0 && !selection()) {
+      window.focus?.();
+      focus();
+    }
+  });
+  // The menu's Paste needs an editable target under the pointer: the
+  // field is put there for the time of the menu.
+  el.addEventListener('contextmenu', (e) => {
+    if (current.props?.interactive !== true || selection()) return;
+    const at = screen.getBoundingClientRect();
+    const m = e as MouseEvent;
+    field.style.top = `${m.clientY - at.top - 8}px`;
+    field.style.left = `${m.clientX - at.left - 8}px`;
+    focus();
+  });
+
+  // ---- the link the host may open, over the cells it is written on
+  const links: HTMLElement[] = [];
+  let linkKey = '';
+  const drawLinks = (n: TerminalNode) => {
+    const cells = n.props?.interactive === true && Array.isArray(n.props.link) ? n.props.link.slice(0, 8) : [];
+    const ok = cells.filter((c) => c && [c.row, c.col, c.len].every(Number.isInteger) &&
+      c.row >= 0 && c.row < ROWS && c.col >= 0 && c.len >= 1 && c.col + c.len <= COLS);
+    const key = JSON.stringify([ok, n.props?.linkLabel]);
+    if (key === linkKey) return;
+    linkKey = key;
+    links.splice(0).forEach((l) => l.remove());
+    for (const c of ok) {
+      const b = h('button', {type: 'button', class: 'b-terminal-link'});
+      setAttr(b, 'aria-label', n.props?.linkLabel);
+      setAttr(b, 'title', n.props?.linkLabel);
+      setAttr(b, 'style', `top: ${c.row * LINE}em; top: ${c.row}lh; left: ${c.col}ch; width: ${c.len}ch`);
+      b.addEventListener('click', () => send({link: true}));
+      links.push(b);
+      screen.append(b);
+    }
+  };
+
+  // ---- the grid that fits: told to the host, which tells the program
+  const probe = h('span', {class: 'b-terminal-probe', 'aria-hidden': 'true'}, 'MMMMMMMMMM');
+  let told = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fit = () => {
+    if (current.props?.interactive !== true || !(pre.clientWidth > 0)) return;
+    pre.style.fontSize = '';
+    const box = probe.getBoundingClientRect();
+    // The screen's own padding (`styles.css`), on both sides.
+    const pad = 32;
+    const grid = gridSize(pre.clientWidth - pad, box.width / 10, box.height, window.innerHeight);
+    if (!grid) return;
+    pre.style.fontSize = grid.scale < 1 ? `${0.9 * grid.scale}em` : '';
+    gridRows = grid.rows;
+    const key = `${grid.cols}x${grid.rows}`;
+    if (key === told) return;
+    told = key;
+    send({size: {cols: grid.cols, rows: grid.rows}});
+    update(current);
+  };
+  const refit = () => {
+    clearTimeout(timer);
+    timer = setTimeout(fit, 150);
+  };
+  // The keys of a page whose focus is elsewhere (the scene's scrolling
+  // root has it when a step appears, and would scroll on an arrow): while
+  // this terminal is shown and the user is not in a field of their own,
+  // a key is the terminal's. Capture: before the page acts on it.
+  const typingElsewhere = () => {
+    const a = document.activeElement as HTMLElement | null;
+    return !!a && a !== field && (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) || a.isContentEditable === true);
+  };
+  const guard = (e: KeyboardEvent) => {
+    if (e.target === field || current.props?.interactive !== true || !el.isConnected || typingElsewhere()) return;
+    // The field first: a character typed now is composed there.
+    focus();
+    const input = keyInput(e, !!selection());
+    if (!input) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (input === 'copy') void navigator.clipboard?.writeText(selection()).catch(() => {});
+    else send(input);
+  };
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refit) : null;
+  let wired = false;
+  const wire = () => {
+    if (wired) return;
+    wired = true;
+    el.classList.add('is-interactive');
+    screen.append(field, probe);
+    observer?.observe(el);
+    document.addEventListener('keydown', guard, true);
+    // Shown: the keyboard goes to the terminal, unless the user is in a
+    // field of their own.
+    requestAnimationFrame(() => {
+      fit();
+      if (!typingElsewhere()) {
+        // Framed in the app's window, the keys reach this document only
+        // once the frame itself has the focus.
+        window.focus?.();
+        focus();
+      }
+    });
+  };
+
   const update = (n: TerminalNode) => {
+    current = n;
+    if (n.props?.interactive === true && ctx) wire();
+    drawLinks(n);
     setAttr(el, 'aria-label', n.props?.label);
+    setText(title, str(n.props?.label));
     const lines = strs(n.props?.lines).slice(0, ROWS);
     const styles: unknown[] = Array.isArray(n.props?.styles) ? n.props.styles : [];
     while (rows.length > lines.length) {
@@ -211,9 +483,20 @@ export function terminal(node: TerminalNode): Block<TerminalNode> {
     // In rows (`lh`), after the same in `em` for an engine without the unit.
     const tall = (rows: number, prop: string) => `${prop}: ${rows * LINE}em; ${prop}: ${rows}lh`;
     setAttr(caret, 'style', visible ? `${tall(cursor.row, 'top')}; left: ${cursor.col}ch` : null);
-    // Trimmed blank rows can still contain the cursor.
-    setAttr(screen, 'style', `${tall(Math.max(8, visible ? cursor.row + 1 : 0), 'min-height')}; min-width: ${visible ? cursor.col + 1 : 0}ch`);
+    // The composition window of an input method opens at the field.
+    if (wired && visible && !selection()) setAttr(field, 'style', `${tall(cursor.row, 'top')}; left: ${cursor.col}ch`);
+    // Trimmed blank rows can still contain the cursor; an interactive
+    // terminal keeps the height of its grid, so the step does not jump.
+    setAttr(screen, 'style', `${tall(Math.max(8, gridRows, visible ? cursor.row + 1 : 0), 'min-height')}; min-width: ${visible ? cursor.col + 1 : 0}ch`);
   };
   update(node);
-  return {el, update};
+  return {
+    el,
+    update,
+    destroy() {
+      clearTimeout(timer);
+      observer?.disconnect();
+      document.removeEventListener('keydown', guard, true);
+    },
+  };
 }

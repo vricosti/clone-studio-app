@@ -224,12 +224,12 @@ export const de: Strings = {
     title: 'Den Assistenten verwenden?',
     lead: 'Der Assistent ist ein Sprachassistent: Er antwortet laut und kann die App für Sie bedienen (Stimmen, Erzeugung, Einstellungen). Er braucht ein Sprachmodell: einen Kommandozeilen-Agenten wie Claude Code oder Codex mit Ihrem eigenen Abonnement, einen API-Schlüssel oder ein Modell auf diesem Computer.',
     label: 'Den Assistenten verwenden',
-    yes: 'Ja, den Assistenten verwenden',
+    yes: 'Ja',
     yesHint: 'Wählen Sie jetzt sein Sprachmodell.',
-    no: 'Nein, nicht jetzt',
+    no: 'Nein',
     noHint: 'Stimmen, Erzeugen und Modelle funktionieren ohne ihn. Öffnen Sie Assistent, wann immer Sie ihn einrichten möchten.',
     finish: 'Fertig',
-    waiting: 'Wählen Sie oben ein Sprachmodell oder antworten Sie „Nein, nicht jetzt“.',
+    waiting: 'Wählen Sie oben ein Sprachmodell oder antworten Sie „Nein“.',
   },
 
   audio: {

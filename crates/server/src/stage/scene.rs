@@ -118,6 +118,8 @@ enum P {
     TerminalLines,
     TerminalStyles,
     TerminalCursor,
+    /// At most 8 pieces `{row, col, len}` inside the grid.
+    TerminalLink,
     Doc,
     Clip,
     Source,
@@ -253,9 +255,15 @@ const CATALOGUE: &[Spec] = &[
             ("styles", P::TerminalStyles, false),
             ("label", P::Str(200), false),
             ("cursor", P::TerminalCursor, false),
+            // The terminal takes the keyboard (change 56): the host's
+            // own scenes only, see `check_event`.
+            ("interactive", P::Bool, false),
+            // The cells of the one link the host may open.
+            ("link", P::TerminalLink, false),
+            ("linkLabel", P::Str(120), false),
         ],
         children: false,
-        events: &[],
+        events: &[E::Input],
     },
     Spec {
         kind: "presence",
@@ -894,6 +902,12 @@ impl Checker<'_> {
                 }
                 Ok(())
             }
+            P::TerminalLink => objects(v, 8, |o| {
+                fields(o, &[("row", true), ("col", true), ("len", true)])?;
+                self.value(P::Int(0, 39), &o["row"])?;
+                self.value(P::Int(0, 159), &o["col"])?;
+                self.value(P::Int(1, 160), &o["len"])
+            }),
             P::TerminalCursor => {
                 let o = v.as_object().ok_or("expected {row, col}")?;
                 fields(o, &[("row", true), ("col", true)])?;
@@ -1412,6 +1426,78 @@ pub fn is_actionable(kind: &str) -> bool {
     spec(kind).is_some_and(|s| !s.events.is_empty())
 }
 
+/// The keys an interactive terminal names (change 56).
+pub const TERMINAL_KEYS: &[&str] = &[
+    "Enter",
+    "Backspace",
+    "Delete",
+    "Tab",
+    "BackTab",
+    "Escape",
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+];
+/// The longest text typed in one message, and the longest paste, in
+/// characters.
+pub const TERMINAL_TEXT_CHARS: usize = 64;
+pub const TERMINAL_PASTE_CHARS: usize = 4096;
+
+/// The value of a terminal's `input` event: exactly one of `key` (one of
+/// [`TERMINAL_KEYS`]), `ctrl` (one letter), `text`, `paste`, `link`
+/// (`true`, when the node shows one) and `size` (`{cols, rows}`). The
+/// errors never quote the value: it is what the user typed.
+fn terminal_input(node: &Node, v: &Value) -> Result<(), String> {
+    let o = v.as_object().filter(|o| o.len() == 1).ok_or("one input")?;
+    let text = |v: &Value, max: usize| match v.as_str() {
+        Some(s) if !s.is_empty() && s.chars().count() <= max => Ok(()),
+        _ => Err("a text within the bounds".to_string()),
+    };
+    match o.iter().next() {
+        Some((k, v)) if k == "key" => match v.as_str() {
+            Some(s) if TERMINAL_KEYS.contains(&s) => Ok(()),
+            _ => Err("an unknown key".into()),
+        },
+        Some((k, v)) if k == "ctrl" => match v.as_str().map(str::as_bytes) {
+            Some([c]) if c.is_ascii_lowercase() => Ok(()),
+            _ => Err("ctrl takes one letter".into()),
+        },
+        Some((k, v)) if k == "text" => text(v, TERMINAL_TEXT_CHARS),
+        Some((k, v)) if k == "paste" => text(v, TERMINAL_PASTE_CHARS),
+        Some((k, v)) if k == "link" => {
+            let shown = node
+                .props
+                .get("link")
+                .and_then(Value::as_array)
+                .is_some_and(|l| !l.is_empty());
+            if v == &Value::Bool(true) && shown {
+                Ok(())
+            } else {
+                Err("no link to open".into())
+            }
+        }
+        Some((k, v)) if k == "size" => {
+            let n = |key: &str, lo: u64, hi: u64| {
+                v.get(key)
+                    .and_then(Value::as_u64)
+                    .is_some_and(|n| (lo..=hi).contains(&n))
+            };
+            if v.as_object().is_some_and(|s| s.len() == 2) && n("cols", 20, 160) && n("rows", 5, 40)
+            {
+                Ok(())
+            } else {
+                Err("a size inside the grid".into())
+            }
+        }
+        _ => Err("an unknown input".into()),
+    }
+}
+
 /// Checks a page event against the node it names: the event is one this
 /// block emits and its value has the block's shape. Returns the value as
 /// it will be handed on (`null` when there is none).
@@ -1449,6 +1535,15 @@ pub fn check_event(node: &Node, name: EventName, value: Option<&Value>) -> Resul
         _ => Err("value is start or stop".to_string()),
     };
     match (node.kind.as_str(), name) {
+        ("terminal", E::Input) => {
+            // Keys reach a program only from a terminal the host itself
+            // put on the stage and made interactive: a scene of a model
+            // holds no trusted node.
+            if !node.trusted || p.get("interactive") != Some(&Value::Bool(true)) {
+                return Err("the terminal takes no input".into());
+            }
+            return terminal_input(node, &v).map(|()| v);
+        }
         ("button", E::Press) => {
             if p.get("disabled").and_then(Value::as_bool).unwrap_or(false) {
                 return Err("the button is disabled".into());
@@ -1773,7 +1868,38 @@ mod tests {
         ] {
             assert!(parse(node(json!({"lines": [""], "cursor": cursor}))).is_err());
         }
-        assert!(spec("terminal").unwrap().events.is_empty());
+        assert_eq!(spec("terminal").unwrap().events, [EventName::Input]);
+    }
+
+    #[test]
+    fn a_terminal_of_a_models_scene_takes_no_input() {
+        // A model may show a terminal, and may even call it interactive:
+        // its scene is untrusted, so no event of it is an input.
+        let shown = parse(json!({"id": "term", "type": "terminal",
+            "props": {"lines": ["$ "], "interactive": true}}))
+        .unwrap();
+        assert!(!shown.trusted);
+        let key = json!({"key": "Enter"});
+        let refused = check_event(&shown, EventName::Input, Some(&key));
+        assert_eq!(refused.unwrap_err(), "the terminal takes no input");
+        // The host's own, made interactive, does; not before.
+        let mut host = Node::trusted("term", "terminal").prop("lines", json!(["$ "]));
+        assert!(check_event(&host, EventName::Input, Some(&key)).is_err());
+        host = host.prop("interactive", true);
+        assert_eq!(
+            check_event(&host, EventName::Input, Some(&key)).unwrap(),
+            key
+        );
+        // The refusal of a value never repeats it.
+        let secret = json!({"text": "x".repeat(65)});
+        let why = check_event(&host, EventName::Input, Some(&secret)).unwrap_err();
+        assert!(!why.contains("xx"), "{why}");
+        // The link's cells stay inside the grid.
+        let link = |cells| json!({"id": "term", "type": "terminal", "props": {"lines": ["a"], "link": cells}});
+        assert!(parse(link(json!([{"row": 0, "col": 0, "len": 1}]))).is_ok());
+        assert!(parse(link(json!([{"row": 40, "col": 0, "len": 1}]))).is_err());
+        assert!(parse(link(json!([{"row": 0, "col": 0, "len": 0}]))).is_err());
+        assert!(parse(link(json!([{"row": 0, "col": 0, "len": 1, "href": "x"}]))).is_err());
     }
 
     #[test]

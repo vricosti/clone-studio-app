@@ -3275,13 +3275,56 @@ input::placeholder {
   background: var(--terminal-bg, #14161b);
   color: var(--terminal-fg, #d7dae0);
   color-scheme: dark;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
   overflow: hidden;
   direction: ltr;
 }
 
+/* The window's bar: a tone lighter than the screen, three discs that do
+   nothing (decoration: no pointer, no focus, no hover) and the title. */
+.b-terminal-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 76px;
+  background: #23262d;
+  border-bottom: 1px solid #0c0d10;
+  user-select: none;
+}
+.b-terminal-dots {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  display: flex;
+  gap: 8px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.b-terminal-dots i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.b-terminal-dots i:nth-child(2) {
+  background: #febc2e;
+}
+.b-terminal-dots i:nth-child(3) {
+  background: #28c840;
+}
+.b-terminal-title {
+  overflow: hidden;
+  color: #9aa0ab;
+  font-size: 0.8em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .b-terminal-pre {
   margin: 0;
-  padding: 12px;
+  padding: 14px 16px;
   overflow-x: auto;
   white-space: pre;
   overflow-wrap: normal;
@@ -3317,6 +3360,96 @@ input::placeholder {
 }
 .b-terminal-run.is-underline {
   text-decoration: underline;
+}
+
+/* An interactive terminal (change 56): it takes the keyboard through a
+   field of one cell kept at the cursor, never scrolls sideways (its grid
+   is the one that fits), and shows where the keys go. */
+.b-terminal.is-interactive {
+  cursor: text;
+}
+.b-terminal.is-interactive .b-terminal-pre {
+  overflow-x: hidden;
+}
+.b-terminal.is-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.b-terminal-field {
+  position: absolute;
+  z-index: 1;
+  width: 1ch;
+  height: 1.2em;
+  height: 1lh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  opacity: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font: inherit;
+  white-space: pre;
+}
+.b-terminal-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* The link the host may open, over the cells it is written on. */
+.b-terminal-link {
+  position: absolute;
+  height: 1.2em;
+  height: 1lh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid #92c6ff;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.b-terminal-link:hover,
+.b-terminal-link:focus-visible {
+  background: rgba(146, 198, 255, 0.2);
+}
+.b-terminal.is-focused .b-terminal-cursor {
+  opacity: 0.85;
+  animation: b-terminal-blink 1.1s steps(1) infinite;
+}
+@keyframes b-terminal-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-terminal.is-focused .b-terminal-cursor {
+    animation: none;
+  }
+}
+/* Its window's bar names the program: the card's own head (its title)
+   stays for assistive technology (the card is labelled by it) and is not
+   drawn. */
+.b-card:has(.b-terminal.is-interactive) .b-card-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* No tall margin under such a step: its rows are counted so that it fits
+   the window without a vertical scrollbar. */
+.stage-scene:has(.b-terminal.is-interactive) {
+  padding-bottom: 24px;
+}
+/* A step with a terminal to type in takes the width the stage offers. */
+.stage-scene > *:has(.b-terminal.is-interactive) {
+  max-width: 1400px;
 }
 
 .b-terminal-cursor {

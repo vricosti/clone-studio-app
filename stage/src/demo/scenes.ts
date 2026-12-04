@@ -899,10 +899,11 @@ const backend: Demo = (ctl) => {
  * (`choose_brain/en/4t_sign_in_terminal`) with a screen that uses what a
  * terminal can draw: a logo of block characters coloured cell by cell,
  * the sixteen named colours as text and as backgrounds, the attributes,
- * 24-bit colours too dark or too light to be read as given, and a row of
- * 160 columns.
+ * 24-bit colours too dark or too light to be read as given, a row as wide
+ * as the grid, and a link. The terminal takes the keyboard: what is typed
+ * shows as a toast (the demo has no program).
  */
-const terminalScreen = () => {
+const terminalScreen = (cols = 100, rows = 40) => {
   type Look = {fg?: number | string; bg?: number | string; bold?: boolean; dim?: boolean; italic?: boolean; underline?: boolean; inverse?: boolean};
   const lines: string[] = [];
   const styles: (Look & {len: number})[][] = [];
@@ -944,31 +945,44 @@ const terminalScreen = () => {
     ['inverse', {inverse: true}], [' '], ['red inverse', {fg: 1, inverse: true}]);
   row(['#000000', {fg: '#000000'}], [' '], ['#000080', {fg: '#000080'}], [' '], ['#400000', {fg: '#400000'}], [' '], ['#1a1a1a', {fg: '#1a1a1a'}],
     [' '], [' on white ', {bg: '#ffffff'}], [' on yellow ', {bg: '#ffff00'}], [' black on navy ', {fg: '#000000', bg: '#000080'}]);
-  row(...Array.from({length: 16}, (_, i): [string, Look] => ['0123456789', {fg: i % 2 ? 6 : 4}]));
+  // A ruler as wide as the grid the page asked for: the last column shows.
+  row(...Array.from({length: Math.ceil(cols / 10)}, (_, i): [string, Look] =>
+    ['0123456789'.slice(0, Math.min(10, cols - i * 10)), {fg: i % 2 ? 6 : 4}]));
+  const address = 'https://login.example.org/oauth?state=abc';
+  row(['Open '], [address, {underline: true}]);
   row(['> ']);
-  return {lines, styles, cursor: {row: lines.length - 1, col: 2}, label: 'Example CLI'};
+  // A grid shorter than the screen shows its last rows, as a terminal
+  // that scrolled.
+  const cut = Math.max(0, lines.length - rows);
+  const link = [{row: lines.length - 2 - cut, col: 5, len: address.length}];
+  return {lines: lines.slice(cut), styles: styles.slice(cut), cursor: {row: lines.length - 1 - cut, col: 2}, label: 'Example CLI',
+    interactive: true, link, linkLabel: 'Open the sign-in page'};
 };
 
 const terminalDemo: Demo = (ctl) => {
   const key = Object.keys(FIXTURES).find((k) => k.endsWith('/choose_brain/en/4t_sign_in_terminal.json'));
-  const options = [
-    {id: '1', label: '1. Google OAuth'},
-    {id: '2', label: '2. Use a Google Cloud project'},
-  ];
   if (!key) {
-    ctl.scene(stack('root', [n('terminal', 'screen', terminalScreen()), n('choice', 'act-choose', {layout: 'list', options, value: '1'})]));
+    ctl.scene(stack('root', [n('terminal', 'sign-in-screen', terminalScreen(), undefined, true)]));
     return;
   }
-  const msg = JSON.parse(JSON.stringify(FIXTURES[key])) as {root: StageNode};
-  const visit = (node: StageNode) => {
-    const any = node as {id: string; props?: Props; children?: StageNode[]};
-    if (any.id === 'sign-in-screen') any.props = terminalScreen();
-    if (any.id === 'act-choose') any.props = {...any.props, options, value: '1'};
-    any.children?.forEach(visit);
+  // The backend's own step, its screen replaced; drawn again at the size
+  // the page says fits, as a program does when its terminal is resized.
+  const show = (cols: number, rows = 40) => {
+    const msg = JSON.parse(JSON.stringify(FIXTURES[key])) as {root: StageNode};
+    const visit = (node: StageNode) => {
+      const any = node as {id: string; props?: Props; children?: StageNode[]};
+      if (any.id === 'sign-in-screen') any.props = terminalScreen(cols, rows);
+      any.children?.forEach(visit);
+    };
+    visit(msg.root);
+    ctl.raw(msg);
   };
-  visit(msg.root);
-  ctl.raw(msg);
-  ctl.onEvent((e) => ctl.toast(`${e.id} · ${e.name} → ${JSON.stringify(e.value ?? null)}`, 'neutral'));
+  show(100);
+  ctl.onEvent((e) => {
+    const size = (e.value as {size?: {cols: number; rows: number}} | null)?.size;
+    if (e.name === 'input' && size) show(size.cols, size.rows);
+    else ctl.toast(`${e.id} · ${e.name} → ${JSON.stringify(e.value ?? null)}`, 'neutral');
+  });
 };
 
 // ------------------------------------------------------------ file browser

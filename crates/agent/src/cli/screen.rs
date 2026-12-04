@@ -309,6 +309,34 @@ pub fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
 }
 
 impl Screen {
+    /// Changes the size (clamped by [`clamp_size`]): what fits stays
+    /// where it is, the rest is blank, the scroll region is the whole
+    /// screen again. The program draws again once told. False when the
+    /// size is the same.
+    pub fn resize(&mut self, cols: u16, rows: u16) -> bool {
+        let (cols, rows) = clamp_size(cols, rows);
+        let (cols, rows) = (usize::from(cols), usize::from(rows));
+        if cols == self.cols && rows == self.rows {
+            return false;
+        }
+        // `shadow` is taken from the grid again at the next write.
+        self.grid.resize(rows, Vec::new());
+        for row in &mut self.grid {
+            row.resize(cols, BLANK);
+        }
+        self.wrapped.resize(rows, false);
+        self.cols = cols;
+        self.rows = rows;
+        self.row = self.row.min(rows - 1);
+        self.col = self.col.min(cols - 1);
+        self.pending_wrap = false;
+        self.top = 0;
+        self.bottom = rows - 1;
+        self.saved = None;
+        self.changes += 1;
+        true
+    }
+
     /// An empty screen of `cols` by `rows`, clamped by [`clamp_size`].
     pub fn new(cols: u16, rows: u16) -> Self {
         let (cols, rows) = clamp_size(cols, rows);
@@ -1567,6 +1595,24 @@ mod tests {
         // not taken for attributes: `1` would be bold.
         assert_eq!(styles[5], [run(5, under), run(4, PLAIN), run(6, under)]);
         assert!(styles[6].is_empty());
+    }
+
+    #[test]
+    fn a_title_set_by_the_program_is_dropped_and_a_resize_keeps_what_fits() {
+        // OSC 0 and 2 (the window's title) leave nothing anywhere: what a
+        // window around the screen is called is never the program's.
+        let mut s = screen(
+            20,
+            4,
+            b"\x1b]0;evil title\x07\x1b]2;another\x07ok\r\nsecond row",
+        );
+        assert_eq!(s.lines(), ["ok", "second row"]);
+        assert!(s.urls().is_empty());
+        assert!(s.resize(6, 2));
+        assert_eq!(s.lines(), ["ok", "second"]);
+        assert!(!s.resize(6, 2));
+        s.feed(b"\x1b[2J\x1b[H\x1b[31mwider\x1b[0m");
+        assert_eq!(s.lines(), ["wider"]);
     }
 
     #[test]

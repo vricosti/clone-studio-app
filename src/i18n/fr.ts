@@ -226,12 +226,12 @@ export const fr: Strings = {
     title: 'Utiliser l’assistant ?',
     lead: 'L’assistant est un assistant vocal : il répond à voix haute et peut piloter l’application pour vous (voix, génération, réglages). Il lui faut un modèle de langage : un agent en ligne de commande comme Claude Code ou Codex avec votre abonnement, une clé d’API, ou un modèle sur cet ordinateur.',
     label: 'Utiliser l’assistant',
-    yes: 'Oui, utiliser l’assistant',
+    yes: 'Oui',
     yesHint: 'Choisissez son modèle de langage maintenant.',
-    no: 'Non, pas maintenant',
+    no: 'Non',
     noHint: 'Voix, Générer et Modèles fonctionnent sans lui. Ouvrez Assistant quand vous voudrez le configurer.',
     finish: 'Terminer',
-    waiting: 'Choisissez un modèle de langage ci-dessus, ou répondez « Non, pas maintenant ».',
+    waiting: 'Choisissez un modèle de langage ci-dessus, ou répondez « Non ».',
   },
 
   audio: {

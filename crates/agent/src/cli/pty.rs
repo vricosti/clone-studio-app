@@ -137,6 +137,15 @@ pub enum Key {
     Tab,
     Escape,
     Backspace,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    /// Shift+Tab.
+    BackTab,
+    /// Control with a letter (or one of `@ [ \ ] ^ _`): its C0 code.
+    Ctrl(char),
     /// A digit, a letter, any character.
     Char(char),
 }
@@ -152,7 +161,14 @@ impl std::fmt::Debug for Key {
             Key::Tab => "Tab",
             Key::Escape => "Escape",
             Key::Backspace => "Backspace",
+            Key::Delete => "Delete",
+            Key::Home => "Home",
+            Key::End => "End",
+            Key::PageUp => "PageUp",
+            Key::PageDown => "PageDown",
+            Key::BackTab => "BackTab",
             // Which character is what the user typed: not printed.
+            Key::Ctrl(_) => "Ctrl(..)",
             Key::Char(_) => "Char(..)",
         })
     }
@@ -172,8 +188,62 @@ impl Key {
             Key::Tab => vec![b'\t'],
             Key::Escape => vec![0x1B],
             Key::Backspace => vec![0x7F],
+            Key::Delete => b"\x1b[3~".to_vec(),
+            // Home and End follow the cursor keys' mode, as in xterm.
+            Key::Home => arrow(b'H'),
+            Key::End => arrow(b'F'),
+            Key::PageUp => b"\x1b[5~".to_vec(),
+            Key::PageDown => b"\x1b[6~".to_vec(),
+            Key::BackTab => b"\x1b[Z".to_vec(),
+            // The C0 code of the key: its low five bits. Anything that
+            // has none sends nothing.
+            Key::Ctrl(c) => match c.to_ascii_uppercase() {
+                c @ ('@'..='_') => vec![c as u8 & 0x1F],
+                _ => Vec::new(),
+            },
             Key::Char(c) => c.to_string().into_bytes(),
         }
+    }
+}
+
+/// The environment of a program shown in the pseudo-terminal: it is a
+/// terminal that draws colours, whatever the environment it was built
+/// from says. The environment of a piped run (`command`) sets `NO_COLOR`
+/// and `TERM=dumb`, with which a program draws its screen without any
+/// colour; the sequences the screen model reads are xterm's.
+fn terminal_environment(env: &mut Vec<(std::ffi::OsString, std::ffi::OsString)>) {
+    env.retain(|(k, _)| {
+        !["NO_COLOR", "TERM", "COLORTERM"]
+            .iter()
+            .any(|name| super::platform::same_key(k, name))
+    });
+    env.push(("TERM".into(), "xterm-256color".into()));
+    env.push(("COLORTERM".into(), "truecolor".into()));
+}
+
+/// What a terminal sends for a pasted `text` (see
+/// [`PtySession::send_paste`]).
+fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
+    let mut clean = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                clean.push('\r');
+            }
+            '\n' => clean.push('\r'),
+            '\t' => clean.push('\t'),
+            c if c.is_control() => {}
+            c => clean.push(c),
+        }
+    }
+    if bracketed {
+        format!("\x1b[200~{clean}\x1b[201~").into_bytes()
+    } else {
+        clean.into_bytes()
     }
 }
 
@@ -450,10 +520,7 @@ fn open(spawn: &Spawn, opts: PtyOptions) -> Result<Opened, PtyError> {
         program: program(),
         reason: e.to_string(),
     })?;
-    if super::platform::env_get(&env, "TERM").is_none() {
-        // The sequences the screen model reads are xterm's.
-        env.push(("TERM".into(), "xterm-256color".into()));
-    }
+    terminal_environment(&mut env);
     let (cols, rows) = screen::clamp_size(opts.cols, opts.rows);
     let pair = native_pty_system()
         .openpty(PtySize {
@@ -666,6 +733,41 @@ impl PtySession {
         self.write(text.as_bytes().to_vec()).await
     }
 
+    /// Pastes `text` as a terminal does: line ends become carriage
+    /// returns, control characters other than tab are dropped (an escape
+    /// character could end the bracket or be read as a key), and the text
+    /// is put between the paste markers when the program asked for them.
+    pub async fn send_paste(&self, text: &str) -> Result<(), PtyError> {
+        if text.len() > MAX_TEXT_BYTES {
+            return Err(PtyError::TooLong);
+        }
+        let bracketed = lock(&self.shared.screen).bracketed_paste();
+        self.write(paste_bytes(text, bracketed)).await
+    }
+
+    /// Gives the terminal a new size (clamped as at the start): the
+    /// program is told and draws again; the screen keeps what fits.
+    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), PtyError> {
+        let (cols, rows) = screen::clamp_size(cols, rows);
+        {
+            let master = lock(&self.shared.master);
+            let master = master.as_ref().ok_or(PtyError::Ended)?;
+            master
+                .resize(PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })
+                .map_err(|e| PtyError::Write(e.to_string()))?;
+        }
+        let mut screen = lock(&self.shared.screen);
+        if screen.resize(cols, rows) {
+            self.shared.bump();
+        }
+        Ok(())
+    }
+
     /// A write to the terminal blocks while the program does not read: on
     /// the blocking pool.
     async fn write(&self, bytes: Vec<u8>) -> Result<(), PtyError> {
@@ -702,6 +804,38 @@ mod tests {
         assert_eq!(Key::Left.bytes(false), b"\x1b[D");
         assert_eq!(Key::Tab.bytes(false), b"\t");
         assert_eq!(Key::Escape.bytes(false), b"\x1b");
+        // A terminal's environment: colours on, whatever came in.
+        let mut env = vec![
+            ("NO_COLOR".into(), "1".into()),
+            ("TERM".into(), "dumb".into()),
+            ("PATH".into(), "x".into()),
+        ];
+        terminal_environment(&mut env);
+        let get = |k: &str| {
+            crate::cli::platform::env_get(&env, k).map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(get("NO_COLOR"), None);
+        assert_eq!(get("TERM").as_deref(), Some("xterm-256color"));
+        assert_eq!(get("COLORTERM").as_deref(), Some("truecolor"));
+        assert_eq!(get("PATH").as_deref(), Some("x"));
+        assert_eq!(Key::Delete.bytes(false), b"\x1b[3~");
+        assert_eq!(Key::Home.bytes(false), b"\x1b[H");
+        assert_eq!(Key::End.bytes(true), b"\x1bOF");
+        assert_eq!(Key::PageUp.bytes(false), b"\x1b[5~");
+        assert_eq!(Key::PageDown.bytes(false), b"\x1b[6~");
+        assert_eq!(Key::BackTab.bytes(false), b"\x1b[Z");
+        assert_eq!(Key::Ctrl('c').bytes(false), [3]);
+        assert_eq!(Key::Ctrl('D').bytes(false), [4]);
+        assert_eq!(Key::Ctrl('u').bytes(false), [0x15]);
+        assert_eq!(Key::Ctrl('w').bytes(false), [0x17]);
+        assert_eq!(Key::Ctrl('1').bytes(false), b"");
+        // A paste: line ends as carriage returns, no control character
+        // but tab, the markers only when asked for.
+        assert_eq!(
+            paste_bytes("a\r\nb\nc\x1b[201~\td\u{e9}", false),
+            "a\rb\rc[201~\td\u{e9}".as_bytes()
+        );
+        assert_eq!(paste_bytes("x\ny", true), b"\x1b[200~x\ry\x1b[201~");
         assert_eq!(Key::Backspace.bytes(false), b"\x7f");
         assert_eq!(Key::Char('2').bytes(false), b"2");
         assert_eq!(Key::Char('\u{E9}').bytes(false), "\u{E9}".as_bytes());

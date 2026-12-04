@@ -147,7 +147,9 @@ export function AssistantStepScreen({
             // No hands-free here: the setup is answered by clicks.
             ready={false}
             handsFree={handsFree}
-            focusRequest={0}
+            // The frame's document takes the keyboard once shown: a step
+            // of the setup may hold a terminal the user types in.
+            focusRequest={choice === 'yes' ? 1 : 0}
             onShown={shown}
             onOpenSettings={() => finish('settings')}
           />

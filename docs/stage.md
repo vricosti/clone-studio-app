@@ -703,6 +703,91 @@ What changed since the first version of this document, for the page:
     and light, 1100 px and 400 px. Not verified: the running app's
     webview, a right-to-left interface, a screen reader.
 
+56. **An interactive terminal, drawn as a window** (2026-12-04, the
+    user's requests: "rather than buttons underneath, can't it work like
+    a terminal?", no horizontal scrollbar, a window around it). Additive,
+    `protocol` stays 1. It replaces, on the `sign-in-terminal` step, the
+    keys and the `act-choose` rows of changes 54 and 55, the code field
+    and the link button of change 52 (`iconOnly` and the arrow icons stay
+    in the catalogue).
+    - `terminal` gains `interactive` (boolean), `link` (at most 8 pieces
+      `{row, col, len}` inside the grid: the cells of the one link the
+      host may open) and `linkLabel` (its accessible name, 120
+      characters).
+    - New event `input`, emitted only by a `terminal` with `interactive`.
+      Its value is one object with exactly one of: `key` (one of `Enter`,
+      `Backspace`, `Delete`, `Tab`, `BackTab`, `Escape`, `Up`, `Down`,
+      `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`), `ctrl` (one
+      letter `a` to `z`), `text` (typed characters, 1 to 64), `paste` (1
+      to 4096 characters), `link` (`true`, only when the node shows a
+      link) and `size` (`{cols, rows}`, 20..160 by 5..40). The page names
+      what the user did; **the host builds the bytes** (it knows the
+      modes the program set: application cursor keys, bracketed paste),
+      so the page never sends an escape sequence.
+    - **Who may send it** (enforced by the host, `scene::check_event` and
+      the stage session): the node must be trusted (a scene of a model
+      holds no trusted node, whatever it declares) and `interactive`; the
+      scene must be the host's; the value must have one of the shapes
+      above within its bounds (a refusal never quotes the value); at most
+      120 `input` events are taken per second, the rest dropped; the
+      workflow takes it only on a step marked `mirror`. No tool, model
+      argument, workflow value or utterance builds one. The value is not
+      logged (`Input::Terminal` and `CliTerminalInput` print no content)
+      and is kept in no state.
+    - The page: a field of one cell kept at the cursor holds the focus,
+      so characters arrive as the browser composed them (`input`,
+      `compositionend`: dead keys, AltGr, an input method) and a paste as
+      a `paste` event (Ctrl+V, Shift+Insert, the menu: its plain text,
+      cut into messages of 4096 characters, four at most). `keydown`
+      gives the named keys and Control with a letter, each with
+      `preventDefault` (the page never scrolls on them); Ctrl+C with a
+      selection, or Ctrl+Shift+C, copies the selection instead. The
+      block takes the focus when it appears unless the user is in a field
+      of their own, and on a click that selected nothing; it shows a
+      focus ring around the window and a blinking cursor (static under
+      `prefers-reduced-motion`). Tab goes to the program: the keyboard
+      leaves the terminal with the pointer. A `keydown` listener on the
+      document, in the capture phase, gives the terminal the keys pressed
+      while the focus is elsewhere than a field (the scene's scrolling
+      root takes the focus when a scene is swapped, and scrolled on the
+      arrows: the defect this listener and the unconditional focus fix).
+    - The size: the page measures a cell and takes the columns that fit
+      the screen's width (160 at most); under 80 it shrinks the font
+      (to 0.7) before giving columns up; rows are what the window's
+      height leaves once the step's other parts are counted, 10 to 40,
+      so the step needs no vertical scrollbar. The card's head is not
+      drawn (its title stays the card's accessible name) and a step
+      marked `mirror` has no Back button of its own (the stage's arrow
+      and the spoken word take the same path). It tells the host (`size`) at first layout and when the
+      width changes (150 ms after the last change); the host resizes the
+      pseudo-terminal and the program draws again. An interactive
+      terminal never scrolls sideways; a step that holds one may be
+      1400 px wide.
+    - The window: every `terminal` is drawn as a window that stays dark
+      in both themes, with a bar a tone lighter holding three discs
+      (decoration: `aria-hidden`, no pointer events, not focusable) and
+      a centred title. The title is `label`, the host's text; a title
+      the program sets (OSC 0, OSC 2) is dropped by the host's screen
+      model. The block is `dir="ltr"` whatever the interface: a grid is
+      not mirrored, and the discs stay on the left.
+    - Development only: the `terminal` demo draws its screen again at the
+      size the page says fits.
+    Fixture: `server/choose_brain/en/4t_sign_in_terminal.json`. Checked:
+    `npm run stage:check` (each key to its input with `preventDefault`,
+    the keys left to the browser, typed text, a composition sent once, a
+    two-line paste, the link, the window's title and discs, the grid
+    that fits; a terminal without `interactive` sends nothing); the
+    host's tests (`a_terminal_of_a_models_scene_takes_no_input`, and
+    `crates/server/tests/cli_sign_in_terminal.rs`: shapes and sizes
+    refused, the rate, input after the step is left). Looked at in
+    headless Edge, dark and light, at 1920 by 1080 and 1100 by 700: no
+    horizontal scrollbar (the screen's scroll width equals its width), a
+    ruler row reaching the last column, the window. Not verified: the
+    running app's webviews (WebView2, WebKit: their key, composition and
+    paste events, the focus entering the frame, the `lh` unit), the focus
+    ring and the blinking cursor (a headless window has no focus), a
+    keyboard on glass, a screen reader, a right-to-left interface.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -898,6 +983,7 @@ Choosing and acting
   first, marked").
 - `choice` : `question?`, `options: [{id, label, description?, icon?, disabled?, reason?}]`,
   `multi?: boolean`, `layout: 'cards'|'chips'`, `value?`.
+- `terminal` (change 56, more) : `interactive?` (the host's own scenes only: the block takes the keyboard and emits `input`, see change 56 for the value's shapes), `link?` (at most 8 `{row, col, len}`: the cells of the link the host may open), `linkLabel?`. Drawn as a dark window whose title is `label`; `dir="ltr"`.
 - `button` : `label`, `tone: 'primary'|'secondary'|'danger'`, `disabled?`, `reason?`, `icon?`, `iconOnly?` (with an icon: the icon alone, `label` its accessible name and tooltip; change 55).
 - `confirm` : `title`, `body?`, `confirmLabel`, `cancelLabel`, `danger?`,
   `check?: {label}` (a checkbox that must be ticked before confirming:
@@ -1782,13 +1868,16 @@ the workflow without a step saying why and what to do next.
 A program that is installed but signed out leads straight to
 `sign-in-terminal` when the host can mirror it: the program's own sign-in
 screen, run by the host in a pseudo-terminal and shown with its colours
-(changes 52 and 54), its numbered choices as the `choice` `act-choose`
-(a tap chooses and confirms; Enter is a row of it only when the screen
-shows no numbered choice or a tap was not confirmed), the keys Up and
-Down as arrows and "Back" (Escape, to the program) under the screen
-(change 55), with the note, "Done, check" and the step's own Back; no
-step offers a choice of ways before it, and no external terminal is
-offered there. When the screen
+(changes 52 and 54) in a terminal that takes the keyboard (change 56:
+what the user types, presses or pastes there goes to the program; the
+link the host may open is pressed in place), with "Done, check" (the
+step's one answer) and nothing else under the terminal (a note only
+when the screen shows a link the host does not open; back is the
+stage's arrow or the spoken word), no step offers a choice of ways before it, and no
+external terminal is offered there. While it is shown, the host asks the
+vendor's status command every few seconds when it has one, and the step
+ends as "Done, check" does as soon as the program is signed in. When the
+screen
 cannot be shown, `sign-in-method` lists the vendor's methods from the
 host's table, then "Open a terminal" (the command shown, with Copy) and
 "Done, check"; a vendor with one method gets `sign-in` instead ("Sign in
