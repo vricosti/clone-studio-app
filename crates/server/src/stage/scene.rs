@@ -1445,6 +1445,29 @@ pub const TERMINAL_KEYS: &[&str] = &[
     "PageUp",
     "PageDown",
 ];
+/// An arrow with modifiers held, as an interactive terminal names it
+/// (change 59): `Ctrl+`, `Alt+` and `Shift+`, in that order, each at most
+/// once and one at least, before `Up`, `Down`, `Left` or `Right`. Gives
+/// the arrow and (shift, alt, ctrl).
+pub fn terminal_modified_arrow(name: &str) -> Option<(&str, (bool, bool, bool))> {
+    let (ctrl, rest) = name
+        .strip_prefix("Ctrl+")
+        .map_or((false, name), |r| (true, r));
+    let (alt, rest) = rest
+        .strip_prefix("Alt+")
+        .map_or((false, rest), |r| (true, r));
+    let (shift, rest) = rest
+        .strip_prefix("Shift+")
+        .map_or((false, rest), |r| (true, r));
+    ((ctrl || alt || shift) && ["Up", "Down", "Left", "Right"].contains(&rest))
+        .then_some((rest, (shift, alt, ctrl)))
+}
+
+/// A key an interactive terminal may name.
+pub fn terminal_key(name: &str) -> bool {
+    TERMINAL_KEYS.contains(&name) || terminal_modified_arrow(name).is_some()
+}
+
 /// The longest text typed in one message, and the longest paste, in
 /// characters.
 pub const TERMINAL_TEXT_CHARS: usize = 64;
@@ -1462,7 +1485,7 @@ fn terminal_input(node: &Node, v: &Value) -> Result<(), String> {
     };
     match o.iter().next() {
         Some((k, v)) if k == "key" => match v.as_str() {
-            Some(s) if TERMINAL_KEYS.contains(&s) => Ok(()),
+            Some(s) if terminal_key(s) => Ok(()),
             _ => Err("an unknown key".into()),
         },
         Some((k, v)) if k == "ctrl" => match v.as_str().map(str::as_bytes) {

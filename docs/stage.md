@@ -842,6 +842,59 @@ What changed since the first version of this document, for the page:
     the `lh` unit), a touch screen, a screen reader, the look of the
     scrollbar on macOS and Linux, a real vendor program.
 
+59. **The program's rows no longer follow the window's; arrows with
+    modifiers** (2026-12-04, the user's test with the real Antigravity CLI
+    on the build of change 56's follow-up: in the wizard's frame the
+    program had been told about 16 rows, so it paged its own output,
+    "(1-16 of 25 lines)", "shift+up/down Navigate"; the prompt for the
+    code was never drawn, and no scrolling of ours can show what a
+    program did not draw). Additive, `protocol` stays 1. It replaces the
+    row rule of changes 56 and 57 ("the rows told to the program are the
+    rows shown").
+    - **The size told is the columns that fit and always 40 rows** (the
+      block's rows; the host starts the program at 40 rows too). The
+      `size` input still carries `rows`; the page sends 40.
+    - **The window takes the height the step has.** The screen area's
+      height is a whole number of rows, between 4 and 60: a first count
+      from the page's height, corrected by measure (what the step's
+      scrolling element would scroll by is taken off; the room its own
+      height leaves around its content is added), again whenever the
+      width or the page's height changes. So the terminal grows with its
+      frame instead of being a small box in an empty card.
+    - **It scrolls inside the window when the program's screen is
+      taller.** The screen is as tall as what the program wrote: the rows
+      of `lines` (trailing blank rows are already removed by the host) and
+      the cursor's row; forty rows of which twelve are used show no
+      scrollbar and no empty band to scroll into. The scrollbar is the
+      system's, always given its place, in colours that show on the dark
+      screen. The view follows the cursor's row as in change 57.
+    - **Keys.** `input`'s `key` also takes an arrow with modifiers held,
+      named `Ctrl+`, `Alt+`, `Shift+` (in that order, each at most once,
+      one at least) before `Up`, `Down`, `Left` or `Right`: `Shift+Up`,
+      `Ctrl+Alt+Left`. The host sends xterm's form, `CSI 1 ; m A..D` with
+      m = 1 + Shift (1) + Alt (2) + Control (4), in both cursor-key modes.
+      The page takes these presses from the browser (Shift with an arrow
+      would select text in the field). The Command key's combinations stay
+      the browser's.
+    Checked: `npm run stage:check` (the names of the modified arrows, the
+    first count's bounds); the host's key bytes
+    (`cs-agent` `cli/pty.rs` tests) and, with Node, the ignored
+    `a_program_that_pages_a_short_terminal_writes_everything_in_the_mirror`
+    (a stand-in that pages under 25 rows: in the mirror's 100 by 40 it
+    writes everything, the prompt and the cursor are on the screen, a
+    paste is written there, Shift+Up and Shift+Down reach it; in 16 rows
+    the same program pages). Measured in headless Edge with the
+    `terminal-code` demo: 1200 by 690, 22 rows shown of a 40-row screen
+    with 8 rows of history, the step's card ending 28 px above the page's
+    bottom and the page not scrolling; 1300 by 900, 41 rows shown; 900 by
+    420, 6 rows shown; at each, the prompt's row and the cursor in view,
+    the top reached by scrolling the area, a key bringing the view back.
+    Not verified: a real vendor program at 40 rows (whether the
+    Antigravity CLI then writes its whole sign-in screen is the point of
+    the change and was not run here); the running app's webviews; whether
+    a program that draws a full-screen interface is comfortable in a
+    window that shows part of its 40 rows (the view follows its cursor).
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -1003,7 +1056,7 @@ Layout and text
 - `heading` : `text`, `level: 1|2|3`.
 - `text` : `text`, `tone?: 'normal'|'muted'`, `size?: 'sm'|'md'|'lg'`, `mono?` (fixed-width), `clamp?` (lines shown before "Show all"), `copy?` (the page's own "Copy" button, copying exactly the text: a command to paste in a terminal). Plain text only, no markup.
 - `divider`.
-- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `styles?` (per row of `lines`, its runs in order: `{len, fg?, bg?, bold?, dim?, italic?, underline?, inverse?}`, `len` 1..160 and at most 160 characters a row, a colour a whole number 0..15 or `#rrggbb`, nothing else; change 54), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells), `history?` and `historyStyles?` (the rows that scrolled off the top, at most 500, as `lines` and `styles`; change 57), `interactive?`, `link?`, `linkLabel?` and the `input` event (change 56). Otherwise display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height; its own dark background in both themes, the colours set by the page from the validated values. Changes 51 and 54.
+- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `styles?` (per row of `lines`, its runs in order: `{len, fg?, bg?, bold?, dim?, italic?, underline?, inverse?}`, `len` 1..160 and at most 160 characters a row, a colour a whole number 0..15 or `#rrggbb`, nothing else; change 54), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells), `history?` and `historyStyles?` (the rows that scrolled off the top, at most 500, as `lines` and `styles`; change 57), `interactive?`, `link?`, `linkLabel?` and the `input` event (change 56; the size told is the columns that fit and 40 rows, modified arrows are keys: change 59). Otherwise display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height; its own dark background in both themes, the colours set by the page from the validated values. Changes 51 and 54.
 
 The assistant
 - `presence` : `size: 'sm'|'md'|'lg'|'fill'`. The voice animation. A scene

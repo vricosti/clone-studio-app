@@ -537,7 +537,8 @@ impl std::fmt::Debug for CliTerminalView {
 /// `Debug` prints no content.
 #[derive(Clone, PartialEq, Eq)]
 pub enum CliTerminalInput {
-    /// A key by its name (one of `scene::TERMINAL_KEYS`).
+    /// A key by its name (one of `scene::TERMINAL_KEYS`, or an arrow
+    /// with its modifiers: `scene::terminal_modified_arrow`).
     Key(String),
     /// Control with this letter.
     Ctrl(char),
@@ -560,7 +561,7 @@ impl CliTerminalInput {
         match k.as_str() {
             "key" => v
                 .as_str()
-                .filter(|k| crate::stage::scene::TERMINAL_KEYS.contains(k))
+                .filter(|k| crate::stage::scene::terminal_key(k))
                 .map(|k| Self::Key(k.into())),
             "ctrl" => v
                 .as_str()

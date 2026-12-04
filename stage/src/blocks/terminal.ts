@@ -49,6 +49,7 @@ const KEYS: Record<string, string> = {
   ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
   Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
 };
+const ARROWS: Record<string, string> = {ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right'};
 /** The longest typed text and the longest paste of one message, in characters. */
 const TEXT_CHARS = 64;
 const PASTE_CHARS = 4096;
@@ -75,6 +76,12 @@ interface KeyLike {
 export function keyInput(e: KeyLike, selected: boolean): TerminalInput | 'copy' | null {
   if (e.isComposing || e.metaKey) return null;
   if (e.key === 'Tab') return e.ctrlKey || e.altKey ? null : {key: e.shiftKey ? 'BackTab' : 'Tab'};
+  // An arrow with Shift, Alt or Control held is the program's (its pager
+  // moves with them): named with its modifiers, in this order.
+  const arrow = ARROWS[e.key];
+  if (arrow && (e.shiftKey || e.altKey || e.ctrlKey)) {
+    return {key: `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${arrow}`};
+  }
   if (e.ctrlKey && !e.altKey) {
     const k = e.key.toLowerCase();
     if (k === 'c' && (selected || e.shiftKey)) return 'copy';
@@ -99,7 +106,9 @@ export function parts(text: string, max: number): string[] {
  * by `cellH` at the full font size, in a window `viewH` tall: as many
  * columns as fit (160 at most); under 80 the font shrinks (to 0.7 at
  * most) before columns are given up, so no row ever needs to scroll
- * sideways. Rows: what the window's height leaves, between 10 and 40.
+ * sideways. Rows: a first count of those the window's height leaves for
+ * the screen area (the block then measures), between 4 and 60. They are
+ * the rows *shown*: the program always gets `ROWS` of them (change 59).
  */
 export function gridSize(width: number, cellW: number, cellH: number, viewH: number): {cols: number; rows: number; scale: number} | null {
   if (!(width > 0) || !(cellW > 0) || !(cellH > 0)) return null;
@@ -113,7 +122,7 @@ export function gridSize(width: number, cellW: number, cellH: number, viewH: num
   // card's, the window's bar, the note and the answer): the rows are what
   // is left, so that the step needs no vertical scrollbar.
   const around = 380;
-  const rows = Math.max(10, Math.min(ROWS, Math.floor((viewH - around) / (cellH * scale))));
+  const rows = Math.max(VIEW_ROWS, Math.min(VIEW_MAX, Math.floor((viewH - around) / (cellH * scale))));
   return {cols, rows, scale};
 }
 
@@ -146,8 +155,9 @@ const ROWS = 40;
 const COLS = 160;
 /** The rows that scrolled off the top of the screen, kept above it. */
 const HISTORY = 500;
-/** The fewest rows the window shows, however short the page is. */
+/** The fewest and the most rows the window shows, whatever the page's height. */
 const VIEW_ROWS = 4;
+const VIEW_MAX = 60;
 /** The least contrast a run's text keeps with its background. */
 const LEGIBLE = 4.5;
 
@@ -307,7 +317,13 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
   const dots = h('span', {class: 'b-terminal-dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'));
   const bar = h('div', {class: 'b-terminal-bar'}, dots, title);
   // A terminal's grid is never mirrored, nor its window's buttons.
-  const el = h('div', {class: 'b-terminal', role: 'region', 'aria-live': 'off', dir: 'ltr'}, bar, pre);
+  // Shown over the screen area while the program starts (`busy`, change
+  // 58): a spinner and the host's text, so that the window is there, at
+  // its size, before the first screen.
+  const busyText = h('span', {class: 'b-terminal-busy-text'});
+  const busy = h('div', {class: 'b-terminal-busy', role: 'status', hidden: true},
+    h('span', {class: 'b-terminal-spinner', 'aria-hidden': 'true'}), busyText);
+  const el = h('div', {class: 'b-terminal', role: 'region', 'aria-live': 'off', dir: 'ltr'}, bar, pre, busy);
   el.style.setProperty('--terminal-bg', BG);
   el.style.setProperty('--terminal-fg', FG);
   const rows: HTMLElement[] = [];
@@ -450,33 +466,56 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     }
     return document.scrollingElement ?? null;
   };
+  /**
+   * The height the step could still give the terminal, in pixels:
+   * negative, what its scrolling element would have to scroll by; else
+   * what that element's own height leaves around its content.
+   */
+  const spare = (): number => {
+    const sc = scroller();
+    if (!sc || typeof getComputedStyle !== 'function') return 0;
+    if (sc.scrollHeight > sc.clientHeight + 0.5) return sc.clientHeight - sc.scrollHeight;
+    const kids = Array.from(sc.children).map((k) => k.getBoundingClientRect()).filter((r) => r.height > 0);
+    if (!kids.length) return 0;
+    const cs = getComputedStyle(sc);
+    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const used = Math.max(...kids.map((r) => r.bottom)) - Math.min(...kids.map((r) => r.top));
+    return sc.clientHeight - pad - used;
+  };
   /** The window's height for `rows` rows: the scrolling area is exactly that. */
   const tallAs = (rows: number) => {
     viewRows = rows;
     setAttr(pre, 'style', `${pre.style.fontSize ? `font-size: ${pre.style.fontSize}; ` : ''}height: calc(${rows * LINE}em + ${PAD_Y}px); height: calc(${rows}lh + ${PAD_Y}px)`);
   };
+  /** A terminal of a step: it takes the keyboard, or its program starts. */
+  const framed = (n: TerminalNode) => n.props?.interactive === true || (typeof n.props?.busy === 'string' && !!n.props.busy);
   const fit = () => {
-    if (current.props?.interactive !== true || !(pre.clientWidth > 0)) return;
+    if (!framed(current) || !(pre.clientWidth > 0)) return;
     pre.style.fontSize = '';
     const box = probe.getBoundingClientRect();
     const grid = gridSize(pre.clientWidth - PAD_X, box.width / 10, box.height, window.innerHeight);
     if (!grid) return;
     pre.style.fontSize = grid.scale < 1 ? `${0.9 * grid.scale}em` : '';
-    // The rows counted from the page's height are an estimate of what is
-    // around the terminal: measured now, with the window that tall. What
-    // the step would have to scroll by is taken off the rows, so that the
-    // rows told to the program are the rows shown.
+    // The window takes the height the step has: the rows counted from the
+    // page's height are a first count, corrected by measure with the
+    // window that tall (what the step would scroll by is taken off, the
+    // room left under it is added), so that the step fills its frame and
+    // never scrolls itself.
     tallAs(grid.rows);
-    const sc = scroller();
-    const over = sc ? sc.scrollHeight - sc.clientHeight : 0;
     const cell = box.height * grid.scale;
-    const rows = over > 0 && cell > 0 ? Math.max(VIEW_ROWS, grid.rows - Math.ceil(over / cell)) : grid.rows;
+    const room = spare();
+    const by = cell > 0 ? (room < 0 ? -Math.ceil(-room / cell) : Math.floor(room / cell)) : 0;
+    const rows = Math.max(VIEW_ROWS, Math.min(VIEW_MAX, grid.rows + by));
     if (rows !== grid.rows) tallAs(rows);
-    // A program gets ten rows at least; a window shorter than that shows
-    // the cursor's part of them and scrolls to the rest.
-    gridRows = Math.max(10, rows);
+    // The program's rows do not follow the window's (change 59): told a
+    // short terminal, a program pages its own output, and what it never
+    // drew cannot be scrolled to. It gets the block's rows; the window
+    // shows those that fit and scrolls to the others.
+    gridRows = ROWS;
     const key = `${grid.cols}x${gridRows}`;
-    if (key !== told) {
+    // Told once the terminal takes input: a starting one only takes its
+    // size on the page.
+    if (key !== told && current.props?.interactive === true) {
       told = key;
       send({size: {cols: grid.cols, rows: gridRows}});
     }
@@ -511,7 +550,7 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
   const wire = () => {
     if (wired) return;
     wired = true;
-    el.classList.add('is-interactive');
+    el.classList.add('is-step');
     screen.append(field, probe);
     observer?.observe(el);
     // The page's height counts the rows: a taller or shorter page (the
@@ -522,7 +561,7 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     // field of their own.
     requestAnimationFrame(() => {
       fit();
-      if (!typingElsewhere()) {
+      if (current.props?.interactive === true && !typingElsewhere()) {
         // Framed in the app's window, the keys reach this document only
         // once the frame itself has the focus.
         window.focus?.();
@@ -531,9 +570,31 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     });
   };
 
+  let interactive = false;
   const update = (n: TerminalNode) => {
     current = n;
-    if (n.props?.interactive === true && ctx) wire();
+    const starting = typeof n.props?.busy === 'string' ? n.props.busy : '';
+    setText(busyText, starting);
+    busy.hidden = !starting;
+    el.classList.toggle('is-busy', !!starting);
+    const takes = n.props?.interactive === true && !!ctx;
+    el.classList.toggle('is-interactive', takes);
+    if (framed(n) && ctx) {
+      const first = !wired;
+      wire();
+      // The program is there: its size is told now, and the keyboard is
+      // the terminal's.
+      if (takes && !interactive && !first) {
+        requestAnimationFrame(() => {
+          fit();
+          if (!typingElsewhere()) {
+            window.focus?.();
+            focus();
+          }
+        });
+      }
+    }
+    interactive = takes;
     drawLinks(n);
     setAttr(el, 'aria-label', n.props?.label);
     setText(title, str(n.props?.label));
@@ -574,9 +635,10 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     setAttr(caret, 'style', visible ? `${tall(cursor.row, 'top')}; left: ${cursor.col}ch` : null);
     // The composition window of an input method opens at the field.
     if (wired && visible && !selection()) setAttr(field, 'style', `${tall(cursor.row, 'top')}; left: ${cursor.col}ch`);
-    // Trimmed blank rows can still contain the cursor; an interactive
-    // terminal keeps the height of its grid, so the step does not jump.
-    setAttr(screen, 'style', `${tall(Math.max(8, gridRows, visible ? cursor.row + 1 : 0), 'min-height')}; min-width: ${visible ? cursor.col + 1 : 0}ch`);
+    // Trimmed blank rows can still contain the cursor. In a step's
+    // window the screen is as tall as what the program wrote (the blank
+    // rows under it are not scrolled to); elsewhere eight rows at least.
+    setAttr(screen, 'style', `${tall(Math.max(wired ? 1 : 8, lines.length, visible ? cursor.row + 1 : 0), 'min-height')}; min-width: ${visible ? cursor.col + 1 : 0}ch`);
     // The view goes to the cursor's row when what the program shows
     // changed; a patch that changes nothing of it leaves the user where
     // they scrolled to.

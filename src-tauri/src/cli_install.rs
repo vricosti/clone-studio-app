@@ -891,8 +891,22 @@ pub async fn terminal_send(
                 "End" => Key::End,
                 "PageUp" => Key::PageUp,
                 "PageDown" => Key::PageDown,
-                // Not a key of the stage's list: nothing is sent.
-                _ => return Ok(()),
+                // An arrow with modifiers held, or not a key of the
+                // stage's list: nothing is sent.
+                other => match cs_server::stage::scene::terminal_modified_arrow(other) {
+                    Some((arrow, (shift, alt, ctrl))) => Key::Modified {
+                        arrow: match arrow {
+                            "Up" => cs_agent::cli::pty::Arrow::Up,
+                            "Down" => cs_agent::cli::pty::Arrow::Down,
+                            "Left" => cs_agent::cli::pty::Arrow::Left,
+                            _ => cs_agent::cli::pty::Arrow::Right,
+                        },
+                        shift,
+                        alt,
+                        ctrl,
+                    },
+                    None => return Ok(()),
+                },
             };
             mirror.input(MirrorInput::Key(key)).await
         }

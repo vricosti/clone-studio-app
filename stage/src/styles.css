@@ -3340,8 +3340,6 @@ input::placeholder {
   display: block;
   position: relative;
   width: max-content;
-  min-height: 9.6em;
-  min-height: 8lh;
 }
 
 .b-terminal-row {
@@ -3369,7 +3367,7 @@ input::placeholder {
 .b-terminal.is-interactive {
   cursor: text;
 }
-.b-terminal.is-interactive .b-terminal-pre {
+.b-terminal.is-step .b-terminal-pre {
   overflow-x: hidden;
   /* The screen area scrolls by itself (change 57): the rows that left the
      top are above, the wheel moves it and never the page. Its height is
@@ -3379,8 +3377,7 @@ input::placeholder {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: #4a4f5a transparent;
+  scrollbar-color: #6b7280 #1b1e24;
 }
 .b-terminal.is-focused {
   outline: 2px solid var(--accent);
@@ -3446,7 +3443,7 @@ input::placeholder {
 /* Its window's bar names the program: the card's own head (its title)
    stays for assistive technology (the card is labelled by it) and is not
    drawn. */
-.b-card:has(.b-terminal.is-interactive) .b-card-head {
+.b-card:has(.b-terminal.is-step) .b-card-head {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -3455,12 +3452,60 @@ input::placeholder {
 }
 /* No tall margin under such a step: its rows are counted so that it fits
    the window without a vertical scrollbar. */
-.stage-scene:has(.b-terminal.is-interactive) {
+.stage-scene:has(.b-terminal.is-step) {
   padding-bottom: 24px;
 }
 /* A step with a terminal to type in takes the width the stage offers. */
-.stage-scene > *:has(.b-terminal.is-interactive) {
+.stage-scene > *:has(.b-terminal.is-step) {
   max-width: 1400px;
+}
+
+/* A program that is starting (change 58): the window is drawn at the size
+   of the terminal to come, a spinner and the host's text in the middle of
+   its screen area. The step's own progress line and bar would say the
+   same twice: only its Cancel stays, where the step's answer will be. */
+.b-terminal {
+  position: relative;
+}
+.b-terminal-busy {
+  position: absolute;
+  inset: 35px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #b8bdc7;
+  font-size: 0.95em;
+  pointer-events: none;
+}
+.b-terminal-busy[hidden] {
+  display: none;
+}
+.b-terminal-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(215, 218, 224, 0.25);
+  border-top-color: #d7dae0;
+  border-radius: 50%;
+  animation: b-terminal-spin 0.9s linear infinite;
+}
+@keyframes b-terminal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-terminal-spinner {
+    animation: none;
+  }
+}
+.b-card:has(.b-terminal.is-busy) .b-progress-head,
+.b-card:has(.b-terminal.is-busy) .b-progress-bar {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .b-terminal-cursor {

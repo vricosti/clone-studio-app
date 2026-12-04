@@ -153,6 +153,12 @@ export interface TerminalProps {
   history?: string[];
   historyStyles?: TerminalRun[][];
   /**
+   * The program is starting (change 58): the host's text, shown with a
+   * spinner over the screen area of the window, which already has the
+   * size of the terminal to come.
+   */
+  busy?: string;
+  /**
    * The terminal takes the keyboard and sends `input` events (change 56):
    * only on the host's own scenes.
    */

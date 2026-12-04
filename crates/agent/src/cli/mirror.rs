@@ -54,7 +54,11 @@ use cs_engine::children::ChildRegistry;
 
 /// The terminal given to the program: inside the stage block's bounds.
 pub const COLS: u16 = 100;
-pub const ROWS: u16 = 30;
+/// As many rows as the block takes, whatever height the step shows: a
+/// program told a short terminal pages its own output, and what it never
+/// drew cannot be scrolled to. The step shows the rows that fit and
+/// scrolls to the others.
+pub const ROWS: u16 = 40;
 /// The stage's terminal block takes this much; a screen is cropped to it.
 pub const MAX_ROWS: usize = 40;
 pub const MAX_COLS: usize = 160;

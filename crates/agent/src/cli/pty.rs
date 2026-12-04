@@ -144,10 +144,28 @@ pub enum Key {
     PageDown,
     /// Shift+Tab.
     BackTab,
+    /// An arrow with Shift, Alt or Control held (a program's pager moves
+    /// with them): `arrow` is one of [`Key::Up`], [`Key::Down`],
+    /// [`Key::Left`], [`Key::Right`]; anything else sends nothing.
+    Modified {
+        arrow: Arrow,
+        shift: bool,
+        alt: bool,
+        ctrl: bool,
+    },
     /// Control with a letter (or one of `@ [ \ ] ^ _`): its C0 code.
     Ctrl(char),
     /// A digit, a letter, any character.
     Char(char),
+}
+
+/// The four arrows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrow {
+    Up,
+    Down,
+    Left,
+    Right,
 }
 
 impl std::fmt::Debug for Key {
@@ -169,6 +187,7 @@ impl std::fmt::Debug for Key {
             Key::BackTab => "BackTab",
             // Which character is what the user typed: not printed.
             Key::Ctrl(_) => "Ctrl(..)",
+            Key::Modified { .. } => "Modified(..)",
             Key::Char(_) => "Char(..)",
         })
     }
@@ -195,6 +214,27 @@ impl Key {
             Key::PageUp => b"\x1b[5~".to_vec(),
             Key::PageDown => b"\x1b[6~".to_vec(),
             Key::BackTab => b"\x1b[Z".to_vec(),
+            // xterm's form for a modified cursor key, in both cursor-key
+            // modes: `CSI 1 ; m X`, m being 1 plus Shift (1), Alt (2) and
+            // Control (4).
+            Key::Modified {
+                arrow,
+                shift,
+                alt,
+                ctrl,
+            } => {
+                let m = 1 + u8::from(shift) + 2 * u8::from(alt) + 4 * u8::from(ctrl);
+                let letter = match arrow {
+                    Arrow::Up => 'A',
+                    Arrow::Down => 'B',
+                    Arrow::Right => 'C',
+                    Arrow::Left => 'D',
+                };
+                if m == 1 {
+                    return arrow_key(arrow).bytes(app_cursor_keys);
+                }
+                format!("\x1b[1;{m}{letter}").into_bytes()
+            }
             // The C0 code of the key: its low five bits. Anything that
             // has none sends nothing.
             Key::Ctrl(c) => match c.to_ascii_uppercase() {
@@ -203,6 +243,16 @@ impl Key {
             },
             Key::Char(c) => c.to_string().into_bytes(),
         }
+    }
+}
+
+/// The plain key of an arrow.
+fn arrow_key(arrow: Arrow) -> Key {
+    match arrow {
+        Arrow::Up => Key::Up,
+        Arrow::Down => Key::Down,
+        Arrow::Left => Key::Left,
+        Arrow::Right => Key::Right,
     }
 }
 
@@ -831,6 +881,31 @@ mod tests {
         assert_eq!(Key::PageUp.bytes(false), b"\x1b[5~");
         assert_eq!(Key::PageDown.bytes(false), b"\x1b[6~");
         assert_eq!(Key::BackTab.bytes(false), b"\x1b[Z");
+        // Modified arrows: the same form whatever the cursor-key mode.
+        let held = |arrow, shift, alt, ctrl| Key::Modified {
+            arrow,
+            shift,
+            alt,
+            ctrl,
+        };
+        assert_eq!(
+            held(Arrow::Up, true, false, false).bytes(false),
+            b"\x1b[1;2A"
+        );
+        assert_eq!(
+            held(Arrow::Down, true, false, false).bytes(true),
+            b"\x1b[1;2B"
+        );
+        assert_eq!(
+            held(Arrow::Right, false, true, false).bytes(false),
+            b"\x1b[1;3C"
+        );
+        assert_eq!(
+            held(Arrow::Left, false, false, true).bytes(false),
+            b"\x1b[1;5D"
+        );
+        assert_eq!(held(Arrow::Up, true, true, true).bytes(false), b"\x1b[1;8A");
+        assert_eq!(held(Arrow::Up, false, false, false).bytes(true), b"\x1bOA");
         assert_eq!(Key::Ctrl('c').bytes(false), [3]);
         assert_eq!(Key::Ctrl('D').bytes(false), [4]);
         assert_eq!(Key::Ctrl('u').bytes(false), [0x15]);

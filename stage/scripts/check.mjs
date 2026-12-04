@@ -413,7 +413,17 @@ test('terminal: the keys, the text and a paste of an interactive terminal are in
   assert.equal(S.terminalKey({key: 'ArrowUp', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, isComposing: true}, false), null);
   // The grid that fits: never wider than the block, 80 columns kept by a
   // smaller font before any is given up.
-  assert.deepEqual(S.terminalGrid(1000, 8, 17, 1080), {cols: 125, rows: 40, scale: 1});
+  assert.deepEqual(S.terminalGrid(1000, 8, 17, 1080), {cols: 125, rows: 41, scale: 1});
+  assert.equal(S.terminalGrid(1000, 8, 17, 2400).rows, 60);
+  assert.equal(S.terminalGrid(1000, 8, 17, 300).rows, 4);
+  // An arrow with modifiers held is the program's, named with them.
+  const held = (key, mods) => S.terminalKey({key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods}, false);
+  assert.deepEqual(held('ArrowUp', {shiftKey: true}), {key: 'Shift+Up'});
+  assert.deepEqual(held('ArrowDown', {shiftKey: true}), {key: 'Shift+Down'});
+  assert.deepEqual(held('ArrowLeft', {ctrlKey: true}), {key: 'Ctrl+Left'});
+  assert.deepEqual(held('ArrowRight', {altKey: true}), {key: 'Alt+Right'});
+  assert.deepEqual(held('ArrowUp', {ctrlKey: true, altKey: true, shiftKey: true}), {key: 'Ctrl+Alt+Shift+Up'});
+  assert.equal(held('ArrowUp', {shiftKey: true, metaKey: true}), null);
   assert.equal(S.terminalGrid(1000, 8, 17, 690).rows, 18);
   const narrow = S.terminalGrid(560, 8, 17, 700);
   assert.equal(narrow.cols, 80);

@@ -878,6 +878,70 @@ async fn a_copied_code_of_the_declared_shape_is_pasted_without_enter() {
         .expect("no panic");
 }
 
+/// Needs Node on the PATH: a program that pages its own output under 25
+/// rows. In the mirror's pseudo-terminal (its own rows, whatever height
+/// the step shows) it writes everything: the prompt is on the screen with
+/// the cursor, a paste is written there, and Shift with an arrow reaches
+/// it. Told a short terminal, the same program pages: what the step
+/// could then never show.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Node"]
+async fn a_program_that_pages_a_short_terminal_writes_everything_in_the_mirror() {
+    use cs_agent::cli::mirror::{MirrorInput, ROWS};
+    use cs_agent::cli::pty::Arrow;
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake_pager.mjs");
+    let spawn = Spawn {
+        program: "node".into(),
+        args: vec![script.into_os_string()],
+        env: std::env::vars_os().collect(),
+        cwd: std::env::temp_dir(),
+        stdin: None,
+    };
+    let paged = |v: &MirrorView| v.lines.iter().any(|l| l.contains("of 25 lines"));
+    // The size the step tells: its columns, and the block's rows.
+    assert!(ROWS >= 40);
+    let m = Mirror::start(&spawn, SPEC, Some((100, ROWS)), None)
+        .await
+        .expect("node starts in a pseudo-terminal");
+    let view = shows(&m, |v| has(v, "Paste the code:")).await;
+    assert!(!paged(&view), "the program wrote everything");
+    assert!(has(&view, "line 24"));
+    let (row, col) = view.cursor.expect("the cursor is shown");
+    assert_eq!(view.lines[usize::from(row)], "Paste the code:");
+    assert_eq!(col, 16);
+    m.input(MirrorInput::Paste("4/0Abc-dEf_123".into()))
+        .await
+        .expect("paste");
+    shows(&m, |v| has(v, "Paste the code: 4/0Abc-dEf_123")).await;
+    m.input(MirrorInput::Key(Key::Modified {
+        arrow: Arrow::Up,
+        shift: true,
+        alt: false,
+        ctrl: false,
+    }))
+    .await
+    .expect("Shift+Up");
+    shows(&m, |v| has(v, "key: shift-up")).await;
+    m.input(MirrorInput::Key(Key::Modified {
+        arrow: Arrow::Down,
+        shift: true,
+        alt: false,
+        ctrl: false,
+    }))
+    .await
+    .expect("Shift+Down");
+    shows(&m, |v| has(v, "key: shift-down")).await;
+    m.stop();
+
+    // The same program in sixteen rows pages its output.
+    let short = Mirror::start(&spawn, SPEC, Some((100, 16)), None)
+        .await
+        .expect("node starts in a pseudo-terminal");
+    let view = shows(&short, paged).await;
+    assert!(!has(&view, "Paste the code:"));
+    short.stop();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_coloured_screen_is_mirrored_with_its_runs() {
     use cs_agent::cli::screen::{Color, Style, StyleRun};
