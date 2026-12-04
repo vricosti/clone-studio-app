@@ -92,11 +92,6 @@ export default function App() {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [sttModels, setSttModels] = useState<SttModelInfo[]>([]);
-  /**
-   * Counts the dictations started in Generate. Models records its test take
-   * in the same clip slot, so a dictation replaces it.
-   */
-  const [dictationEpoch, setDictationEpoch] = useState(0);
   const [view, setView] = useState<View>({name: 'loading'});
   useUiLanguageReload();
   const [destination, setDestination] = useState<Destination>('voices');
@@ -271,8 +266,6 @@ export default function App() {
     setBusy((prev) => (prev[d] === reason ? prev : {...prev, [d]: reason}));
   const reportVoicesBusy = useCallback((r: BusyReason | null) => reportBusy('voices', r), []);
   const reportGenerateBusy = useCallback((r: BusyReason | null) => reportBusy('generate', r), []);
-  const reportModelsBusy = useCallback((r: BusyReason | null) => reportBusy('models', r), []);
-  const dictationStarted = useCallback(() => setDictationEpoch((n) => n + 1), []);
 
   /** Leaving mid-operation would lose a take or hide work: say why not. */
   const guard = (go: () => void) => {
@@ -486,7 +479,6 @@ export default function App() {
             onSelectVoice={setSelectedVoiceId}
             active={destination === 'generate'}
             onBusy={reportGenerateBusy}
-            onDictationStarted={dictationStarted}
             onGoToVoices={() => setDestination('voices')}
           />
         </div>
@@ -500,12 +492,10 @@ export default function App() {
             lastModelId={state.settings.lastModelId}
             voices={voices}
             assistantVoiceId={state.settings.assistantVoiceId ?? null}
-            dictationEpoch={dictationEpoch}
             onModelsChanged={setModels}
             reloadModels={reloadModels}
             onSttModelsChanged={setSttModels}
             onSettingsChanged={refresh}
-            onBusy={reportModelsBusy}
             onOpenAssistantSettings={() =>
               guard(() => {
                 setAssistantSettingsRequest((n) => n + 1);

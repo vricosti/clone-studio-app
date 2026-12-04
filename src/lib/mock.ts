@@ -16,9 +16,8 @@
  *   clone, reclone, rename-voice, delete-voice, transcribe, generate, export,
  *   list-generated, delete-generated, import, install-model (the model
  *   download breaks off part way), install-stt-model (same, for a
- *   speech-to-text model), remove-stt-model, select-stt-model, compare-stt
- *   (the second model of a comparison gets an error row; the others still
- *   run), list-artifacts, reveal. `reference-empty` is different: the
+ *   speech-to-text model), remove-stt-model, select-stt-model,
+ *   list-artifacts, reveal. `reference-empty` is different: the
  *   first `transcribeReference` resolves with an empty text (nothing
  *   recognised); it is not part of `all`.
  * - `speed=4`: run every simulated delay 4x faster.
@@ -185,8 +184,6 @@ import type {
   ReferenceText,
   SetupProgress,
   SetupStep,
-  SttCompareProgress,
-  SttComparison,
   SttModelId,
   SttModelInfo,
   SttModelProgress,
@@ -1496,82 +1493,6 @@ const transcribeWithActive = async (spoken: string, audioSecs: number): Promise<
   const modelId = state.sttActive;
   const r = await runStt(modelId, spoken, audioSecs, true);
   return {modelId, audioSecs, ...r};
-};
-
-let compareRunning = false;
-let compareCancelled = false;
-
-const compareSttModels = async (
-  slot: unknown,
-  language: unknown,
-  modelIds: unknown,
-): Promise<SttComparison[]> => {
-  const ids = (modelIds as SttModelId[] | undefined) ?? [];
-  if (ids.length === 0) throw 'Invalid argument: no model to compare';
-  const dup = ids.find((id, i) => ids.indexOf(id) !== i);
-  if (dup) throw `Invalid argument: model "${dup}" listed twice`;
-  if (compareRunning) throw 'A speech-to-text comparison is already running.';
-  const clip = state.clips[slot as ClipSlot];
-  if (clip === undefined) {
-    throw slot === 'reference'
-      ? 'Nothing has been recorded for the reference yet.'
-      : 'Nothing has been dictated yet.';
-  }
-  if (slot === 'reference' && clip.durationSecs < 3) {
-    throw `The recording is too short (${clip.durationSecs.toFixed(1)} s). Record at least 3 seconds.`;
-  }
-  const lang = language as string;
-  const spoken =
-    slot === 'reference' ? (FREE_SPEECH[lang] ?? FREE_SPEECH.en) : (DICTATIONS[lang] ?? DICTATIONS.en);
-  const failIndex = shouldFail('compare-stt') ? 1 : -1;
-  compareRunning = true;
-  compareCancelled = false;
-  const rows: SttComparison[] = [];
-  try {
-    for (const [index, modelId] of ids.entries()) {
-      if (compareCancelled) throw 'cancelled';
-      const event = (p: Partial<SttCompareProgress>) =>
-        emit('stt-compare://progress', {
-          index,
-          total: ids.length,
-          modelId,
-          status: 'running',
-          result: null,
-          ...p,
-        } satisfies SttCompareProgress);
-      event({});
-      const row: SttComparison = {
-        modelId,
-        audioSecs: clip.durationSecs,
-        text: null,
-        loadSecs: null,
-        transcribeSecs: null,
-        error: null,
-      };
-      try {
-        const model = findSttModel(modelId);
-        if (index === failIndex && state.sttInstalled.has(modelId)) {
-          // Fails after loading, as an inference error would.
-          state.sttLoaded = null;
-          row.loadSecs = simulatedLoadSecs(model);
-          await sleep((row.loadSecs * 1000) / 3);
-          throw 'Transcription failed: failed to encode';
-        }
-        Object.assign(row, await runStt(modelId, spoken, clip.durationSecs, modelId === state.sttActive));
-      } catch (e) {
-        row.error = String(e);
-      }
-      if (compareCancelled) {
-        if (state.sttLoaded !== state.sttActive) state.sttLoaded = null;
-        throw 'cancelled';
-      }
-      event({status: 'done', result: structuredClone(row)});
-      rows.push(row);
-    }
-    return rows;
-  } finally {
-    compareRunning = false;
-  }
 };
 
 // ---------------------------------------------------------------- artifacts
@@ -4804,13 +4725,6 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   remove_stt_model: ({id}) => removeSttModel(id),
 
   select_stt_model: ({id}) => selectSttModel(id),
-
-  compare_stt_models: ({slot, language, modelIds}) =>
-    compareSttModels(slot, language, modelIds),
-
-  cancel_stt_comparison: () => {
-    if (compareRunning) compareCancelled = true;
-  },
 
   get_output_volume: async () => systemVolume,
   set_output_volume: async ({percent}) => {

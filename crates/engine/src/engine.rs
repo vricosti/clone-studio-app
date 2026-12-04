@@ -21,13 +21,13 @@ use crate::media::{ImportProgressFn, ImportedAudio, MediaImporter, MediaOptions}
 use crate::models::{CHATTERBOX, DownloadProgress, ModelSpec, ModelStore, OMNIVOICE, ZONOS3_MINI};
 use crate::progress::{
     LlmModelProgress, ModelProgress, ResidencyEvent, SetupProgress, SetupStep, StepStatus,
-    SttCompareProgress, SttModelProgress, UnloadReason, VoiceProgress, VoiceStage,
+    SttModelProgress, UnloadReason, VoiceProgress, VoiceStage,
 };
 use crate::pyenv::PythonEnv;
 use crate::registry::{ModelId, ModelInfo};
 use crate::sidecar::{DevicePreference, LoadInfo, LogSink, Sidecar, SidecarConfig};
 use crate::stt::WHISPER_SAMPLE_RATE;
-use crate::stt::{SttComparison, SttModelInfo, Transcriber, Transcription};
+use crate::stt::{SttModelInfo, Transcriber, Transcription};
 use crate::tts::{
     CreateVoiceRequest, DesignRequest, GenerateInfo, GenerateOptions, GenerateRequest, ProgressFn,
     TtsEngine, VoiceInfo,
@@ -1798,30 +1798,6 @@ impl Engine {
         tokio::task::spawn_blocking(move || stt.select(&id))
             .await
             .map_err(|e| EngineError::Internal(e.to_string()))?
-    }
-
-    /// `compareSttModels` in api.ts: transcribes the same 16 kHz samples
-    /// with each model of `ids`, in order (see [`crate::stt::compare`]).
-    /// Only Whisper models are loaded and unloaded: a TTS model in memory
-    /// stays there. Transcriptions requested meanwhile wait for the model
-    /// being compared to finish.
-    pub async fn compare_stt(
-        &self,
-        samples_16k: Vec<f32>,
-        language: Option<String>,
-        ids: Vec<String>,
-        progress: &(dyn Fn(SttCompareProgress) + Send + Sync),
-        cancel: &CancellationToken,
-    ) -> Result<Vec<SttComparison>> {
-        crate::stt::compare(
-            self.stt.clone(),
-            Arc::new(samples_16k),
-            language,
-            ids,
-            progress,
-            cancel,
-        )
-        .await
     }
 
     // ------------------------------------------------------------ models

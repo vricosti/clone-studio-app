@@ -530,7 +530,7 @@ export interface SttModelInfo {
   /**
    * ggml quantisation of the file, e.g. "q5_0", "q5_1", "q8_0"; null for
    * full precision (f16). A quantised file is smaller; whether it is faster
-   * or less accurate on this machine is what `compareSttModels` measures.
+   * or less accurate on this machine is not claimed here.
    */
   quantization: string | null;
   /** The file is on disk, complete. */
@@ -544,7 +544,7 @@ export interface SttModelInfo {
 /**
  * Every speech-to-text model the app knows, installed or not, in display
  * order (by size, then precision). The UI shows no accuracy or speed claim:
- * the backend has none; `compareSttModels` measures them.
+ * the backend has none.
  */
 export const listSttModels = () => invoke<SttModelInfo[]>('list_stt_models');
 
@@ -618,68 +618,6 @@ export interface Transcription {
   /** Inference time, model load excluded. */
   transcribeSecs: number;
 }
-
-/** One model's row of `compareSttModels`. */
-export interface SttComparison {
-  /** As requested, even if unknown (then `error` says so). */
-  modelId: SttModelId;
-  /** The same for every row: all models get identical samples. */
-  audioSecs: number;
-  /** As `Transcription.text`; null when the model failed. */
-  text: string | null;
-  /**
-   * Model load time. null when the model was already in memory (the active
-   * model, loaded by an earlier transcription) or could not be loaded.
-   */
-  loadSecs: number | null;
-  /** Inference time; null when the model failed. */
-  transcribeSecs: number | null;
-  /** Why this model failed (not installed, load or inference error); English. */
-  error: string | null;
-}
-
-export type SttCompareStatus = 'running' | 'done';
-
-/**
- * Event `stt-compare://progress` while `compareSttModels` runs: for each
- * model in order, `running` when it starts (loading, then transcribing), then
- * `done` with its row in `result`.
- */
-export interface SttCompareProgress {
-  /** Position of the model in `modelIds`, from 0. */
-  index: number;
-  total: number;
-  modelId: SttModelId;
-  status: SttCompareStatus;
-  /** The row, when `status` is `done`; null otherwise. */
-  result: SttComparison | null;
-}
-
-/**
- * Transcribes the clip in `slot` with each model of `modelIds`, in that
- * order, in `language`, and resolves with one row per model. The clip is
- * prepared as the matching transcription command would (`reference`: as
- * `transcribeReference`, so shorter than 3 s is refused) and every model gets
- * the same samples. Models run one at a time, each loaded and freed in turn
- * (the active one stays loaded if it was compared); a voice model in memory
- * is left alone. A failing model gets an `error` row and the others still
- * run. The active model does not change. Rejects at once if `modelIds` is
- * empty or has a duplicate, or if a comparison is already running. After
- * `cancelSttComparison` it rejects with exactly `'cancelled'`; the rows done
- * so far were in the events. Transcriptions requested meanwhile wait for the
- * current model to finish.
- */
-export const compareSttModels = (
-  slot: ClipSlot,
-  language: LanguageId,
-  modelIds: SttModelId[],
-) =>
-  invoke<SttComparison[]>('compare_stt_models', {slot, language, modelIds});
-
-export const cancelSttComparison = () => invoke<void>('cancel_stt_comparison');
-
-export const onSttCompareProgress = (cb: (p: SttCompareProgress) => void) =>
-  listen<SttCompareProgress>('stt-compare://progress', (e) => cb(e.payload));
 
 // ---------------------------------------------------------------- setup
 

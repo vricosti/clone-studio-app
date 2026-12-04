@@ -90,9 +90,6 @@ export const en = {
       transcribing: 'Speech recognition is running. It will be done in a moment.',
       cloning: 'A voice is being created. Leave this page once it is ready.',
       generating: 'Audio is being generated. Leave this page once it is ready.',
-      comparing:
-        'Speech-to-text models are being compared. Wait for the comparison ' +
-        'to finish or cancel it before leaving this page.',
       answering:
         'The assistant is answering. Wait for it to finish, or press Stop ' +
         'before leaving this page.',
@@ -777,7 +774,7 @@ export const en = {
     sttTitle: 'Speech to text',
     sttLead:
       'Writes down your dictation and the takes you speak freely. One model ' +
-      'is in use at a time; install a few to compare them below.',
+      'is in use at a time.',
     installedTitle: 'Installed',
     availableTitle: (n: number) => `Available to install (${n})`,
     inUse: 'In use',
@@ -800,8 +797,6 @@ export const en = {
     /** A model that cannot be forced to the language asked for (Parakeet). */
     detectsLanguage:
       'detects the language itself; very short clips may come out in another language',
-    /** Short tag for such a model in the comparison; `detectsLanguage` as tooltip. */
-    detectsLanguageTag: 'detects the language',
     listError: 'Could not load the speech-to-text models.',
     actionError: 'The change could not be made.',
     /** After a transcription, discreetly. */
@@ -809,43 +804,6 @@ export const en = {
       load === null
         ? `Transcribed in ${secs} by ${model}`
         : `Transcribed in ${secs} by ${model}, after loading it in ${load}`,
-
-    compareTitle: 'Compare',
-    compareLead:
-      'Record a short test take, then let several models transcribe it. Read ' +
-      'their texts one under another to judge fidelity; the times show the ' +
-      'speed on this computer.',
-    takeRecord: 'Record a test take',
-    takeHint: 'Say a sentence or two as you would dictate them, up to 30 seconds.',
-    takeLength: (d: string) => `Test take: ${d}`,
-    takeLost:
-      'A dictation in Generate replaced the test take. Record a new one.',
-    languageLabel: 'Language spoken',
-    languageChoose: 'Choose…',
-    modelsLabel: 'Models to compare',
-    modelsNone: 'Install a model above to compare it.',
-    run: (n: number) => (n === 1 ? 'Transcribe with 1 model' : `Compare ${n} models`),
-    needTake: 'Record a test take first.',
-    needLanguage: 'Choose the language spoken in the take.',
-    needModel: 'Tick at least one model.',
-    cancelling: 'Cancelling…',
-    progress: (n: number, total: number, model: string) =>
-      `Model ${n} of ${total}: ${model}`,
-    resultsTitle: 'Results',
-    resultsOf: (d: string, language: string) => `Test take of ${d}, in ${language}`,
-    diffHint: (model: string) =>
-      `Words that differ from the text of ${model}, the model in use, are highlighted.`,
-    waiting: 'Waiting',
-    running: 'Transcribing…',
-    cancelled: 'Cancelled',
-    failed: 'Failed',
-    nothingRecognised: 'Nothing was recognised.',
-    fastest: 'Fastest',
-    speed: (secs: string, audio: string, ratio: string) =>
-      `${secs} for ${audio} of audio, ${ratio} real time`,
-    load: (secs: string) => `model loaded in ${secs}`,
-    useThis: 'Use this model',
-    compareError: 'The comparison could not run.',
 
     ttsTitle: 'Voice models (text to speech)',
     ttsLead:

@@ -149,30 +149,6 @@ pub enum ResidencyEvent {
     },
 }
 
-/// `SttCompareStatus` in api.ts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum SttCompareStatus {
-    /// The model is loading or transcribing.
-    Running,
-    /// Its row is in `result`, success or error.
-    Done,
-}
-
-/// Payload of the `stt-compare://progress` event: two per model (running,
-/// then done), in the order of the request.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SttCompareProgress {
-    /// Position of the model in the request, from 0.
-    pub index: usize,
-    pub total: usize,
-    pub model_id: String,
-    pub status: SttCompareStatus,
-    /// The finished row when `status` is `Done`.
-    pub result: Option<crate::stt::SttComparison>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ImportStage {
@@ -271,21 +247,6 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&s).unwrap(),
             r#"{"model":"whisper-base","downloadedBytes":1,"totalBytes":2,"message":null}"#
-        );
-        let c = SttCompareProgress {
-            index: 0,
-            total: 2,
-            model_id: "whisper-base".into(),
-            status: SttCompareStatus::Running,
-            result: None,
-        };
-        assert_eq!(
-            serde_json::to_string(&c).unwrap(),
-            r#"{"index":0,"total":2,"modelId":"whisper-base","status":"running","result":null}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&SttCompareStatus::Done).unwrap(),
-            r#""done""#
         );
         for (stage, name) in [
             (ImportStage::Preparing, "\"preparing\""),

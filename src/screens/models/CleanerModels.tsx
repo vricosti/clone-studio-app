@@ -22,7 +22,6 @@ export function CleanerModels({
   capability,
   install,
   installBusy,
-  locked,
   onInstall,
   onCancelInstall,
   onChanged,
@@ -32,8 +31,6 @@ export function CleanerModels({
   install: CleanerInstall | null;
   /** A download of any kind runs: the backend takes one at a time. */
   installBusy: boolean;
-  /** Something else uses the install slot or the cleaner: no removal. */
-  locked: boolean;
   onInstall: (id: string) => void;
   onCancelInstall: () => void;
   onChanged: (capability: CleaningCapability) => void;
@@ -86,11 +83,11 @@ export function CleanerModels({
                     type="button"
                     className="button button-ghost button-icon button-delete"
                     onClick={() => {
-                      if (locked || installBusy) return;
+                      if (installBusy) return;
                       setRemoveError(null);
                       setRemoving(c);
                     }}
-                    aria-disabled={locked || installBusy}
+                    aria-disabled={installBusy}
                     aria-label={`${t.remove}: ${c.name}`}
                     title={t.remove}>
                     <Icon name="trash" />

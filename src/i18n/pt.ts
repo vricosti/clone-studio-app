@@ -85,9 +85,6 @@ export const pt: Strings = {
       generating:
         'Um áudio está sendo gerado. Você poderá sair desta página quando ele ' +
         'estiver pronto.',
-      comparing:
-        'Modelos de reconhecimento de voz estão a ser comparados. Aguarde o ' +
-        'fim da comparação ou cancele-a antes de sair desta página.',
       answering:
         'O assistente está respondendo. Espere ele terminar, ou clique em ' +
         'Parar antes de sair desta página.',
@@ -777,7 +774,7 @@ export const pt: Strings = {
     sttTitle: 'Reconhecimento de voz',
     sttLead:
       'Transcreve os seus ditados e as gravações em que fala livremente. Só um ' +
-      'modelo está ativo de cada vez; instale vários para os comparar abaixo.',
+      'modelo está ativo de cada vez.',
     installedTitle: 'Instalados',
     availableTitle: (n) => `Disponíveis para instalar (${n})`,
     inUse: 'Ativo',
@@ -797,50 +794,12 @@ export const pt: Strings = {
     languagesCount: (n) => `${n} idiomas`,
     detectsLanguage:
       'detecta o idioma sozinho; um clipe muito curto pode sair em outro idioma',
-    detectsLanguageTag: 'detecta o idioma',
     listError: 'Não foi possível carregar os modelos de reconhecimento de voz.',
     actionError: 'Não foi possível fazer a alteração.',
     timing: (secs, model, load) =>
       load === null
         ? `Transcrito em ${secs} por ${model}`
         : `Transcrito em ${secs} por ${model}, depois de o carregar em ${load}`,
-
-    compareTitle: 'Comparar',
-    compareLead:
-      'Grave um teste curto e deixe vários modelos transcrevê-lo. Leia os ' +
-      'textos um por baixo do outro para avaliar a fidelidade; os tempos ' +
-      'mostram a rapidez neste computador.',
-    takeRecord: 'Gravar um teste',
-    takeHint: 'Diga uma ou duas frases como as ditaria, até 30 segundos.',
-    takeLength: (d) => `Teste: ${d}`,
-    takeLost:
-      'Um ditado em Gerar substituiu o teste. Grave um novo.',
-    languageLabel: 'Língua falada',
-    languageChoose: 'Escolher…',
-    modelsLabel: 'Modelos a comparar',
-    modelsNone: 'Instale um modelo acima para o comparar.',
-    run: (n) => (n === 1 ? 'Transcrever com 1 modelo' : `Comparar ${n} modelos`),
-    needTake: 'Grave primeiro um teste.',
-    needLanguage: 'Escolha a língua falada no teste.',
-    needModel: 'Selecione pelo menos um modelo.',
-    cancelling: 'A cancelar…',
-    progress: (n, total, model) => `Modelo ${n} de ${total}: ${model}`,
-    resultsTitle: 'Resultados',
-    resultsOf: (d, language) =>
-      `Teste de ${d}, em ${language.toLocaleLowerCase('pt')}`,
-    diffHint: (model) =>
-      `As palavras que diferem do texto de ${model}, o modelo ativo, estão destacadas.`,
-    waiting: 'Em espera',
-    running: 'A transcrever…',
-    cancelled: 'Cancelado',
-    failed: 'Falhou',
-    nothingRecognised: 'Nada foi reconhecido.',
-    fastest: 'O mais rápido',
-    speed: (secs, audio, ratio) =>
-      `${secs} para ${audio} de áudio, ${ratio} o tempo real`,
-    load: (secs) => `modelo carregado em ${secs}`,
-    useThis: 'Usar este modelo',
-    compareError: 'Não foi possível fazer a comparação.',
 
     ttsTitle: 'Modelos de voz (síntese)',
     ttsLead:

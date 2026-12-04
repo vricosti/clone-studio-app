@@ -84,9 +84,6 @@ export const fr: Strings = {
       generating:
         'Un audio est en cours de génération. Vous pourrez quitter cette page ' +
         'une fois qu’il sera prêt.',
-      comparing:
-        'Des modèles de reconnaissance vocale sont en cours de comparaison. ' +
-        'Attendez la fin ou annulez avant de quitter cette page.',
       answering:
         'L’assistant est en train de répondre. Attendez la fin, ou appuyez sur ' +
         'Arrêter avant de quitter cette page.',
@@ -791,8 +788,7 @@ export const fr: Strings = {
     sttTitle: 'Reconnaissance vocale',
     sttLead:
       'Elle transcrit vos dictées et les prises où vous parlez librement. Un ' +
-      'seul modèle est actif à la fois ; installez-en quelques-uns pour les ' +
-      'comparer ci-dessous.',
+      'seul modèle est actif à la fois.',
     installedTitle: 'Installés',
     availableTitle: (n) => `Disponibles à l’installation (${n})`,
     inUse: 'Actif',
@@ -812,50 +808,12 @@ export const fr: Strings = {
     languagesCount: (n) => `${n} langues`,
     detectsLanguage:
       'détecte lui-même la langue, un clip très court peut ressortir dans une autre langue',
-    detectsLanguageTag: 'détecte la langue',
     listError: 'Impossible de charger les modèles de reconnaissance vocale.',
     actionError: 'La modification n’a pas pu être faite.',
     timing: (secs, model, load) =>
       load === null
         ? `Transcrit en ${secs} par ${model}`
         : `Transcrit en ${secs} par ${model}, après l’avoir chargé en ${load}`,
-
-    compareTitle: 'Comparer',
-    compareLead:
-      'Enregistrez une courte prise de test, puis faites-la transcrire par ' +
-      'plusieurs modèles. Lisez leurs textes l’un sous l’autre pour juger de la ' +
-      'fidélité ; les temps indiquent la rapidité sur cet ordinateur.',
-    takeRecord: 'Enregistrer une prise de test',
-    takeHint: 'Dites une phrase ou deux comme vous les dicteriez, jusqu’à 30 secondes.',
-    takeLength: (d) => `Prise de test : ${d}`,
-    takeLost:
-      'Une dictée dans Générer a remplacé la prise de test. Enregistrez-en une nouvelle.',
-    languageLabel: 'Langue parlée',
-    languageChoose: 'Choisir…',
-    modelsLabel: 'Modèles à comparer',
-    modelsNone: 'Installez un modèle ci-dessus pour le comparer.',
-    run: (n) => (n === 1 ? 'Transcrire avec 1 modèle' : `Comparer ${n} modèles`),
-    needTake: 'Enregistrez d’abord une prise de test.',
-    needLanguage: 'Choisissez la langue parlée dans la prise.',
-    needModel: 'Cochez au moins un modèle.',
-    cancelling: 'Annulation…',
-    progress: (n, total, model) => `Modèle ${n} sur ${total} : ${model}`,
-    resultsTitle: 'Résultats',
-    resultsOf: (d, language) =>
-      `Prise de test de ${d}, en ${language.toLocaleLowerCase('fr')}`,
-    diffHint: (model) =>
-      `Les mots qui diffèrent du texte de ${model}, le modèle actif, sont surlignés.`,
-    waiting: 'En attente',
-    running: 'Transcription…',
-    cancelled: 'Annulé',
-    failed: 'Échec',
-    nothingRecognised: 'Rien n’a été reconnu.',
-    fastest: 'Le plus rapide',
-    speed: (secs, audio, ratio) =>
-      `${secs} pour ${audio} d’audio, soit ${ratio} le temps réel`,
-    load: (secs) => `modèle chargé en ${secs}`,
-    useThis: 'Utiliser ce modèle',
-    compareError: 'La comparaison n’a pas pu avoir lieu.',
 
     ttsTitle: 'Modèles de voix (synthèse vocale)',
     ttsLead:

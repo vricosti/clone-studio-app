@@ -82,10 +82,6 @@ export const de: Strings = {
       generating:
         'Gerade wird ein Audio erzeugt. Sie können diese Seite verlassen, ' +
         'sobald es fertig ist.',
-      comparing:
-        'Spracherkennungsmodelle werden gerade verglichen. Warten Sie, bis ' +
-        'der Vergleich fertig ist, oder brechen Sie ihn ab, bevor Sie diese ' +
-        'Seite verlassen.',
       answering:
         'Der Assistent antwortet gerade. Warten Sie, bis er fertig ist, oder ' +
         'drücken Sie Stopp, bevor Sie diese Seite verlassen.',
@@ -793,7 +789,7 @@ export const de: Strings = {
     sttTitle: 'Spracherkennung',
     sttLead:
       'Sie schreibt Ihre Diktate und frei gesprochenen Aufnahmen mit. Es ist ' +
-      'immer ein Modell aktiv; installieren Sie mehrere, um sie unten zu vergleichen.',
+      'immer ein Modell aktiv.',
     installedTitle: 'Installiert',
     availableTitle: (n) => `Zur Installation verfügbar (${n})`,
     inUse: 'Aktiv',
@@ -813,49 +809,12 @@ export const de: Strings = {
     languagesCount: (n) => `${n} Sprachen`,
     detectsLanguage:
       'erkennt die Sprache selbst; sehr kurze Clips können in einer anderen Sprache herauskommen',
-    detectsLanguageTag: 'erkennt die Sprache',
     listError: 'Die Spracherkennungsmodelle konnten nicht geladen werden.',
     actionError: 'Die Änderung konnte nicht vorgenommen werden.',
     timing: (secs, model, load) =>
       load === null
         ? `In ${secs} von ${model} erkannt`
         : `In ${secs} von ${model} erkannt, nach ${load} Ladezeit`,
-
-    compareTitle: 'Vergleichen',
-    compareLead:
-      'Nehmen Sie eine kurze Testaufnahme auf und lassen Sie sie von mehreren ' +
-      'Modellen erkennen. Lesen Sie die Texte untereinander, um die Genauigkeit ' +
-      'zu beurteilen; die Zeiten zeigen die Geschwindigkeit auf diesem Computer.',
-    takeRecord: 'Testaufnahme starten',
-    takeHint: 'Sprechen Sie ein, zwei Sätze wie beim Diktieren, bis zu 30 Sekunden.',
-    takeLength: (d) => `Testaufnahme: ${d}`,
-    takeLost:
-      'Ein Diktat unter „Erzeugen“ hat die Testaufnahme ersetzt. Nehmen Sie eine neue auf.',
-    languageLabel: 'Gesprochene Sprache',
-    languageChoose: 'Auswählen…',
-    modelsLabel: 'Zu vergleichende Modelle',
-    modelsNone: 'Installieren Sie oben ein Modell, um es zu vergleichen.',
-    run: (n) => (n === 1 ? 'Mit 1 Modell erkennen' : `${n} Modelle vergleichen`),
-    needTake: 'Nehmen Sie zuerst eine Testaufnahme auf.',
-    needLanguage: 'Wählen Sie die Sprache der Aufnahme.',
-    needModel: 'Wählen Sie mindestens ein Modell.',
-    cancelling: 'Wird abgebrochen…',
-    progress: (n, total, model) => `Modell ${n} von ${total}: ${model}`,
-    resultsTitle: 'Ergebnisse',
-    resultsOf: (d, language) => `Testaufnahme von ${d}, auf ${language}`,
-    diffHint: (model) =>
-      `Wörter, die vom Text von ${model} (dem aktiven Modell) abweichen, sind markiert.`,
-    waiting: 'Wartet',
-    running: 'Wird erkannt…',
-    cancelled: 'Abgebrochen',
-    failed: 'Fehlgeschlagen',
-    nothingRecognised: 'Es wurde nichts erkannt.',
-    fastest: 'Am schnellsten',
-    speed: (secs, audio, ratio) =>
-      `${secs} für ${audio} Audio, ${ratio} Echtzeit`,
-    load: (secs) => `Modell in ${secs} geladen`,
-    useThis: 'Dieses Modell verwenden',
-    compareError: 'Der Vergleich konnte nicht ausgeführt werden.',
 
     ttsTitle: 'Stimmmodelle (Sprachsynthese)',
     ttsLead:

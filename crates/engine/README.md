@@ -86,9 +86,6 @@ impl Engine {
     pub async fn select_stt_model(&self, id: &str) -> Result<&'static SttModel>;
     pub fn restore_stt_model(&self, saved: Option<&str>) -> &'static SttModel;  // blocking; at app start
     pub fn active_stt_model(&self) -> &'static SttModel;
-    pub async fn compare_stt(&self, samples_16k: Vec<f32>, language: Option<String>, ids: Vec<String>,
-        progress: &(dyn Fn(SttCompareProgress) + Send + Sync), cancel: &CancellationToken)
-        -> Result<Vec<SttComparison>>;
     pub async fn unload_stt(&self);
     pub async fn shutdown(&self);                          // stops both TTS engines AND frees the STT model
     pub fn load_info(&self) -> Option<LoadInfo>;          // OmniVoice: device actually used, timings
@@ -310,15 +307,13 @@ Then, CC-BY-4.0, 25 European languages, `forces_language: false`, in
   which falls back to an installed model when the saved one is gone.
 - Every transcription returns and logs `Transcription { model_id, text,
   audio_secs, load_secs (when it loaded the model), transcribe_secs }`.
-- `compare_stt` runs the same samples through several models in order: each
-  is loaded in place of whatever is loaded and freed after, except the
-  active one, which stays loaded. A model's failure is its row's `error`; a
-  cancel returns `Cancelled`. It raises transcribe.cpp's abort flag (a
+- `SttEngine::transcribe` takes an optional cancel token (no caller gives one
+  today). It raises transcribe.cpp's abort flag (a
   watcher thread copies the app's token into the library's, polled every
   10 ms): Whisper stops between decode steps (a 60 s run cancelled 150 ms in
   returned after about 0.75 s in a debug build); Parakeet only looks before a
   run and between long-form segments, so a run already started completes (it
-  takes about 0.4 s for 30 s of audio). TTS models are not touched.
+  takes about 0.4 s for 30 s of audio).
 
 ### TtsEngine
 
@@ -455,7 +450,6 @@ speaker embedding).
 | `deleteVoice(id)` | `engine.remove_voice(id)` |
 | `transcribeDictation`, `transcribeReference` | `engine.transcribe(samples_16k, Some(lang))` -> `Transcription` |
 | `listSttModels`, `installSttModel`, `removeSttModel`, `selectSttModel` | `engine.list_stt_models()`, `install_stt_model(id, &\|p\| emit("stt-model://progress", p), &token)`, `remove_stt_model(id)`, `select_stt_model(id)` (then save the id) |
-| `compareSttModels(slot, lang, ids)` | `engine.compare_stt(samples_16k, Some(lang), ids, &\|p\| emit("stt-compare://progress", p), &token)` |
 | `generateSpeech(voiceId, text)` | `engine.generate_speech(voice_id, text, &generated_wav, GenerateOptions::default(), &cb)`; `GenerateInfo::model` is `GeneratedClip.model` |
 | studio opens on a voice | `engine.preload_voice(voice_id, &\|_\| {})` (or `preload_tts(model, ..)`) |
 | `importReferenceFromVideo(url, start, end)` | `engine.import_video_audio(url, start, end, &\|p\| emit("import://progress", p), &token)` -> mono samples; build a `Clip`, `trim_silence` as for a recording, store in `reference` |

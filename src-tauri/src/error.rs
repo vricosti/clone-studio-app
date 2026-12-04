@@ -27,9 +27,6 @@ pub enum Error {
     #[error("The reference has not been cleaned, so there is no other version to choose.")]
     NoCleanedReference,
 
-    #[error("A speech-to-text comparison is already running.")]
-    SttComparisonRunning,
-
     #[error("Unknown language: {0:?}.")]
     InvalidLanguage(String),
 

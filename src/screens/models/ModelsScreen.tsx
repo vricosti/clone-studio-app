@@ -27,7 +27,7 @@ import {
 } from '../../lib/api';
 import {errorMessage} from '../../lib/format';
 import {assistantPreset, currentModelId} from '../../lib/models';
-import {useBackendEvent, type BusyReason} from '../../lib/hooks';
+import {useBackendEvent} from '../../lib/hooks';
 import {Icon} from '../../components/Icon';
 import type {ModelsSection} from '../../components/Rail';
 import {isInstalling, useInstallationStatus} from '../../components/InstallationProgress';
@@ -37,7 +37,6 @@ import {strings} from '../../i18n';
 import {pickModel, useModelInstall, type ModelInstall} from '../newVoice/ModelPicker';
 import {useCleanerInstall} from '../newVoice/useCleanerInstall';
 import {CleanerModels} from './CleanerModels';
-import {CompareSection} from './CompareSection';
 import {IsolationModels, SpeakerModel} from './SeparationModels';
 import {SttModels} from './SttModels';
 import {TtsModels} from './TtsModels';
@@ -62,8 +61,8 @@ const SECTION_TITLES: Record<ModelsSection, string> = {
  * The Models destination, one category at a time (the rail's entries under
  * it): speech synthesis (the voice models with the one "New voice" proposes,
  * and what prepares a recording to clone), speech recognition (the
- * speech-to-text model in use and the others, a comparison of them on a take
- * recorded here, and the model that recognises who speaks), and the brain
+ * speech-to-text model in use and the others, and the model that recognises
+ * who speaks), and the brain
  * (what the assistant can think with). Model lists are shared with the rest of the
  * app through the parent, so an install here shows in "New voice" and back.
  */
@@ -75,12 +74,10 @@ export function ModelsScreen({
   lastModelId,
   voices,
   assistantVoiceId,
-  dictationEpoch,
   onModelsChanged,
   reloadModels,
   onSttModelsChanged,
   onSettingsChanged,
-  onBusy,
   onOpenAssistantSettings,
 }: {
   /** False while the destination is hidden. */
@@ -94,14 +91,11 @@ export function ModelsScreen({
   /** The voices and the assistant's: its model is listed first. */
   voices: Voice[];
   assistantVoiceId: string | null;
-  /** Bumped by every dictation in Generate, which shares the clip slot. */
-  dictationEpoch: number;
   onModelsChanged: (models: ModelInfo[]) => void;
   reloadModels: () => Promise<void>;
   onSttModelsChanged: (models: SttModelInfo[]) => void;
   /** The default voice model changed: reload the settings. */
   onSettingsChanged: () => Promise<unknown>;
-  onBusy: (reason: BusyReason | null) => void;
   /** The assistant's language models are managed in its own settings. */
   onOpenAssistantSettings: () => void;
 }) {
@@ -109,7 +103,6 @@ export function ModelsScreen({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<SttModelId | null>(null);
   const [savingDefault, setSavingDefault] = useState<ModelId | null>(null);
-  const [comparing, setComparing] = useState(false);
   const [llmModels, setLlmModels] = useState<LlmModelInfo[] | null>(null);
   /** Null while asked, or when the list could not be read. */
   const [brains, setBrains] = useState<BrainLine[] | null>(null);
@@ -294,7 +287,6 @@ export function ModelsScreen({
           models={sttModels}
           install={stt.install}
           installBusy={installBusy}
-          locked={comparing}
           selecting={selecting}
           onInstall={startStt}
           onCancelInstall={stt.cancel}
@@ -302,16 +294,6 @@ export function ModelsScreen({
           onChanged={onSttModelsChanged}
         />
       </section>
-
-      <CompareSection
-        models={sttModels}
-        active={active}
-        dictationEpoch={dictationEpoch}
-        selecting={selecting}
-        onUse={use}
-        onBusy={onBusy}
-        onComparing={setComparing}
-      />
 
       <section className="models-section" aria-labelledby={`${id}-tts`} hidden={section !== 'tts'}>
         <h2 id={`${id}-tts`} className="section-title">
@@ -350,7 +332,6 @@ export function ModelsScreen({
             capability={cleaning}
             install={cleaner.install}
             installBusy={installBusy}
-            locked={comparing}
             onInstall={(cleanerId) => {
               setActionError(null);
               void cleaner.start(cleanerId);
@@ -371,7 +352,6 @@ export function ModelsScreen({
             models={isolation}
             install={isolationInstall.install}
             installBusy={slotBusy}
-            locked={comparing}
             onInstall={(modelId) => {
               setActionError(null);
               isolationInstall.start(modelId);
@@ -392,7 +372,6 @@ export function ModelsScreen({
             model={speaker}
             install={speakerInstall.install}
             installBusy={slotBusy}
-            locked={comparing}
             onInstall={(modelId) => {
               setActionError(null);
               speakerInstall.start(modelId);

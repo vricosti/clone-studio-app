@@ -194,7 +194,6 @@ export function GenerateScreen({
   onSelectVoice,
   active,
   onBusy,
-  onDictationStarted,
   onGoToVoices,
 }: {
   voices: Voice[];
@@ -207,8 +206,6 @@ export function GenerateScreen({
   /** False while the destination is hidden. */
   active: boolean;
   onBusy: (reason: BusyReason | null) => void;
-  /** A dictation is recorded: it replaces what the dictation slot held. */
-  onDictationStarted: () => void;
   onGoToVoices: () => void;
 }) {
   const language = voice?.language ?? null;
@@ -377,7 +374,6 @@ export function GenerateScreen({
     try {
       if (playingRef.current !== null) await stopPlayback();
       await startRecording('dictation', DICTATION_MAX_SECS);
-      onDictationStarted();
     } catch (e) {
       fail(e);
       setDictation('idle');

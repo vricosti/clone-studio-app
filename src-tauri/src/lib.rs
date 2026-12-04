@@ -316,8 +316,6 @@ pub fn run() {
             commands::install_stt_model,
             commands::remove_stt_model,
             commands::select_stt_model,
-            commands::compare_stt_models,
-            commands::cancel_stt_comparison,
             commands::list_audio_devices,
             device_fallback::get_device_fallbacks,
             device_fallback::retry_chosen_device,

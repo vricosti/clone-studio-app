@@ -18,7 +18,6 @@ pub use registry::{
 };
 
 use crate::error::{EngineError, Result};
-use crate::progress::{SttCompareProgress, SttCompareStatus};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -71,22 +70,6 @@ pub struct Transcription {
     pub load_secs: Option<f64>,
     /// Inference time, model load excluded.
     pub transcribe_secs: f64,
-}
-
-/// `SttComparison` in api.ts: one model's row of a comparison.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SttComparison {
-    pub model_id: String,
-    pub audio_secs: f64,
-    /// `None` when the model failed (see `error`).
-    pub text: Option<String>,
-    /// `None` when the model was already loaded (the active one) or could
-    /// not be loaded.
-    pub load_secs: Option<f64>,
-    pub transcribe_secs: Option<f64>,
-    /// English, for the user. `None` on success.
-    pub error: Option<String>,
 }
 
 struct Loaded {
@@ -275,64 +258,6 @@ impl Transcriber {
         })
     }
 
-    /// One row of a comparison: loads `id` in place of whatever is loaded
-    /// (never two models at once), transcribes, and frees it again unless it
-    /// is the active model. The model's own failures (unknown, not
-    /// installed, load or inference error) are in the row; only a cancel is
-    /// an `Err`.
-    pub fn compare_one(
-        &self,
-        id: &str,
-        samples_16k: &[f32],
-        language: Option<&str>,
-        cancel: &CancellationToken,
-    ) -> Result<SttComparison> {
-        let audio_secs = samples_16k.len() as f64 / WHISPER_SAMPLE_RATE as f64;
-        let mut row = SttComparison {
-            model_id: id.to_string(),
-            audio_secs,
-            text: None,
-            load_secs: None,
-            transcribe_secs: None,
-            error: None,
-        };
-        let Some(model) = self.lookup(id) else {
-            row.error = Some(EngineError::UnknownSttModel(id.to_string()).to_string());
-            return Ok(row);
-        };
-        let mut slot = self.lock_loaded()?;
-        if cancel.is_cancelled() {
-            return Err(EngineError::Cancelled);
-        }
-        let outcome = self.ensure_loaded(&mut slot, &model).and_then(|load| {
-            row.load_secs = load;
-            let engine = loaded_engine(&slot)?;
-            let t = Instant::now();
-            let text = engine.transcribe(
-                samples_16k,
-                model.inference_language(language),
-                Some(cancel),
-            )?;
-            Ok((text, t.elapsed().as_secs_f64()))
-        });
-        if model.id != self.active().id {
-            *slot = None;
-        }
-        match outcome {
-            Ok((text, secs)) => {
-                log_timing(&model.id, audio_secs, row.load_secs, secs);
-                row.text = Some(text);
-                row.transcribe_secs = Some(secs);
-            }
-            Err(EngineError::Cancelled) => return Err(EngineError::Cancelled),
-            Err(e) => {
-                log::warn!("comparison: {} failed: {e}", model.id);
-                row.error = Some(e.to_string());
-            }
-        }
-        Ok(row)
-    }
-
     pub fn verify_online(&self, model: &SttModelInfo) -> Result<()> {
         let mut slot = self.lock_loaded()?;
         *slot = None;
@@ -389,55 +314,6 @@ fn log_timing(model: &str, audio_secs: f64, load_secs: Option<f64>, transcribe_s
     }
 }
 
-/// Transcribes the same samples with each model of `ids`, in order, one
-/// model in memory at a time (see [`Transcriber::compare_one`]). Emits a
-/// `Running` then a `Done` event per model. A failing model gets an error
-/// row and the others still run; a cancel stops at once with `Cancelled`
-/// (rows already done were in the events). The active model is unchanged;
-/// it is left loaded only if it was compared.
-pub async fn compare(
-    transcriber: Arc<Transcriber>,
-    samples_16k: Arc<Vec<f32>>,
-    language: Option<String>,
-    ids: Vec<String>,
-    progress: &(dyn Fn(SttCompareProgress) + Send + Sync),
-    cancel: &CancellationToken,
-) -> Result<Vec<SttComparison>> {
-    let total = ids.len();
-    let mut rows = Vec::with_capacity(total);
-    for (index, id) in ids.into_iter().enumerate() {
-        if cancel.is_cancelled() {
-            return Err(EngineError::Cancelled);
-        }
-        progress(SttCompareProgress {
-            index,
-            total,
-            model_id: id.clone(),
-            status: SttCompareStatus::Running,
-            result: None,
-        });
-        let (t, s, l, c, i) = (
-            transcriber.clone(),
-            samples_16k.clone(),
-            language.clone(),
-            cancel.clone(),
-            id.clone(),
-        );
-        let row = tokio::task::spawn_blocking(move || t.compare_one(&i, &s, l.as_deref(), &c))
-            .await
-            .map_err(|e| EngineError::Internal(format!("comparison task: {e}")))??;
-        progress(SttCompareProgress {
-            index,
-            total,
-            model_id: id,
-            status: SttCompareStatus::Done,
-            result: Some(row.clone()),
-        });
-        rows.push(row);
-    }
-    Ok(rows)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,16 +327,11 @@ mod tests {
         live: Arc<AtomicUsize>,
         max_live: Arc<AtomicUsize>,
         loads: Mutex<Vec<String>>,
-        fail_load: Option<&'static str>,
-        fail_transcribe: Option<&'static str>,
-        cancel_on: Option<(&'static str, CancellationToken)>,
     }
 
     struct FakeEngine {
         id: String,
         live: Arc<AtomicUsize>,
-        fail: bool,
-        cancel: Option<CancellationToken>,
         seen: Mutex<Vec<usize>>,
     }
 
@@ -478,14 +349,8 @@ mod tests {
             cancel: Option<&CancellationToken>,
         ) -> Result<String> {
             self.seen.lock().unwrap().push(samples.len());
-            if let Some(t) = &self.cancel {
-                t.cancel();
-            }
             if cancel.is_some_and(|c| c.is_cancelled()) {
                 return Err(EngineError::Cancelled);
-            }
-            if self.fail {
-                return Err(EngineError::Stt("boom".into()));
             }
             Ok(format!(
                 "{} heard {} samples in {}",
@@ -500,20 +365,11 @@ mod tests {
         fn load(&self, model: &SttModelInfo, path: &Path) -> Result<Box<dyn SttEngine>> {
             assert!(path.ends_with(model.path_in(Path::new(""))));
             self.loads.lock().unwrap().push(model.id.clone());
-            if self.fail_load == Some(model.id.as_str()) {
-                return Err(EngineError::Stt("could not load the model: bad".into()));
-            }
             let now = self.live.fetch_add(1, Ordering::SeqCst) + 1;
             self.max_live.fetch_max(now, Ordering::SeqCst);
             Ok(Box::new(FakeEngine {
                 id: model.id.clone(),
                 live: self.live.clone(),
-                fail: self.fail_transcribe == Some(model.id.as_str()),
-                cancel: self
-                    .cancel_on
-                    .as_ref()
-                    .filter(|(id, _)| *id == model.id)
-                    .map(|(_, t)| t.clone()),
                 seen: Mutex::default(),
             }))
         }
@@ -620,202 +476,8 @@ mod tests {
         assert_eq!(empty.restore(Some("whisper-base")).id, DEFAULT);
     }
 
-    fn ids(v: &[&str]) -> Vec<String> {
-        v.iter().map(|s| s.to_string()).collect()
-    }
-
-    type Events = Arc<Mutex<Vec<SttCompareProgress>>>;
-
-    fn recorder() -> (Events, impl Fn(SttCompareProgress) + Send + Sync) {
-        let ev: Events = Arc::default();
-        let e2 = ev.clone();
-        (ev, move |p| e2.lock().unwrap().push(p))
-    }
-
-    #[tokio::test]
-    async fn comparison_runs_in_order_one_model_at_a_time_and_isolates_errors() {
-        let installed = [
-            DEFAULT,
-            "whisper-base",
-            "whisper-small",
-            "whisper-medium-q5_0",
-        ];
-        let (_tmp, fake, t) = setup(
-            &installed,
-            Fake {
-                fail_load: Some("whisper-small"),
-                fail_transcribe: Some("whisper-medium-q5_0"),
-                ..Fake::default()
-            },
-        );
-        // The active model is in memory before the comparison.
-        t.load().unwrap();
-        let samples = Arc::new(vec![0.0f32; 48_000]);
-        let (events, cb) = recorder();
-        let rows = compare(
-            t.clone(),
-            samples,
-            Some("fr".into()),
-            ids(&[
-                "whisper-base",
-                "whisper-small",
-                "whisper-large-v3", // not installed
-                "whisper-nope",     // unknown
-                DEFAULT,
-                "whisper-medium-q5_0",
-            ]),
-            &cb,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-        let order: Vec<_> = rows.iter().map(|r| r.model_id.as_str()).collect();
-        assert_eq!(
-            order,
-            [
-                "whisper-base",
-                "whisper-small",
-                "whisper-large-v3",
-                "whisper-nope",
-                DEFAULT,
-                "whisper-medium-q5_0"
-            ]
-        );
-        assert!(rows.iter().all(|r| r.audio_secs == 3.0));
-        let ok = &rows[0];
-        assert_eq!(
-            ok.text.as_deref(),
-            Some("whisper-base heard 48000 samples in fr")
-        );
-        assert!(ok.load_secs.is_some() && ok.transcribe_secs.is_some() && ok.error.is_none());
-        let bad_load = &rows[1];
-        assert!(bad_load.text.is_none() && bad_load.transcribe_secs.is_none());
-        assert!(
-            bad_load
-                .error
-                .as_deref()
-                .unwrap()
-                .contains("could not load")
-        );
-        assert!(rows[2].error.as_deref().unwrap().contains("not installed"));
-        assert!(rows[3].error.as_deref().unwrap().contains("whisper-nope"));
-        assert!(rows[4].text.is_some() && rows[4].load_secs.is_some());
-        let bad_run = &rows[5];
-        assert!(bad_run.load_secs.is_some() && bad_run.text.is_none());
-        assert!(bad_run.error.as_deref().unwrap().contains("boom"));
-
-        // Never two models at once, the active one included.
-        assert_eq!(fake.max_live.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            *fake.loads.lock().unwrap(),
-            [
-                DEFAULT, // t.load() above
-                "whisper-base",
-                "whisper-small",
-                DEFAULT,
-                "whisper-medium-q5_0"
-            ]
-        );
-        // The active model is unchanged, and nothing else stays in memory.
-        assert_eq!(t.active().id, DEFAULT);
-        assert_eq!(t.loaded_model(), None);
-        assert_eq!(fake.live.load(Ordering::SeqCst), 0);
-
-        // Two events per model, in order, the second with the row.
-        let ev = events.lock().unwrap();
-        assert_eq!(ev.len(), 12);
-        for (i, pair) in ev.chunks(2).enumerate() {
-            assert_eq!(pair[0].index, i);
-            assert_eq!(pair[0].total, 6);
-            assert_eq!(pair[0].status, SttCompareStatus::Running);
-            assert!(pair[0].result.is_none());
-            assert_eq!(pair[1].status, SttCompareStatus::Done);
-            assert_eq!(pair[1].result.as_ref(), Some(&rows[i]));
-        }
-    }
-
-    #[tokio::test]
-    async fn comparison_keeps_the_active_model_loaded_when_it_ran_last() {
-        let (_tmp, fake, t) = setup(&[DEFAULT, "whisper-base"], Fake::default());
-        let (_, cb) = recorder();
-        compare(
-            t.clone(),
-            Arc::new(vec![0.0; 16_000]),
-            None,
-            ids(&["whisper-base", DEFAULT]),
-            &cb,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-        assert_eq!(t.loaded_model().as_deref(), Some(DEFAULT));
-        assert_eq!(fake.live.load(Ordering::SeqCst), 1);
-        // The next transcription reuses it.
-        assert_eq!(
-            t.transcribe(&vec![0.0; 16_000], None).unwrap().load_secs,
-            None
-        );
-    }
-
-    #[tokio::test]
-    async fn comparison_cancel_stops_and_frees_memory() {
-        let cancel = CancellationToken::new();
-        let (_tmp, fake, t) = setup(
-            &[DEFAULT, "whisper-base", "whisper-small"],
-            Fake {
-                cancel_on: Some(("whisper-small", cancel.clone())),
-                ..Fake::default()
-            },
-        );
-        let (events, cb) = recorder();
-        let err = compare(
-            t.clone(),
-            Arc::new(vec![0.0; 16_000]),
-            Some("en".into()),
-            ids(&["whisper-base", "whisper-small", DEFAULT]),
-            &cb,
-            &cancel,
-        )
-        .await
-        .unwrap_err();
-        assert!(matches!(err, EngineError::Cancelled), "{err:?}");
-        // The default never ran; the cancelled model was freed.
-        assert_eq!(
-            *fake.loads.lock().unwrap(),
-            ["whisper-base", "whisper-small"]
-        );
-        assert_eq!(fake.live.load(Ordering::SeqCst), 0);
-        assert_eq!(t.active().id, DEFAULT);
-        let done: Vec<_> = events
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|e| e.status == SttCompareStatus::Done)
-            .map(|e| e.model_id.clone())
-            .collect();
-        assert_eq!(done, ["whisper-base"]);
-
-        // Cancelled before it starts: no model is touched.
-        let fresh = CancellationToken::new();
-        fresh.cancel();
-        let before = fake.loads.lock().unwrap().len();
-        assert!(matches!(
-            compare(
-                t.clone(),
-                Arc::new(vec![0.0; 16_000]),
-                None,
-                ids(&["whisper-base"]),
-                &cb,
-                &fresh
-            )
-            .await,
-            Err(EngineError::Cancelled)
-        ));
-        assert_eq!(fake.loads.lock().unwrap().len(), before);
-    }
-
-    #[tokio::test]
-    async fn parakeet_takes_its_turn_like_any_model() {
+    #[test]
+    fn parakeet_is_a_model_like_any_other() {
         const PARAKEET: &str = "parakeet-tdt-0.6b-v3-q8_0";
         let (tmp, fake, t) = setup(&[DEFAULT, PARAKEET], Fake::default());
         // Its file is in its own family folder, not in Whisper's.
@@ -826,20 +488,6 @@ mod tests {
         t.select(PARAKEET).unwrap();
         let r = t.transcribe(&vec![0.0; 16_000], Some("fr")).unwrap();
         assert_eq!(r.model_id, PARAKEET);
-        // A comparison across families still holds one model at a time and
-        // leaves the active one (Parakeet) loaded when it ran last.
-        let (_, cb) = recorder();
-        let rows = compare(
-            t.clone(),
-            Arc::new(vec![0.0; 16_000]),
-            Some("fr".into()),
-            ids(&[DEFAULT, PARAKEET]),
-            &cb,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-        assert!(rows.iter().all(|r| r.error.is_none()), "{rows:?}");
         assert_eq!(fake.max_live.load(Ordering::SeqCst), 1);
         assert_eq!(t.loaded_model().as_deref(), Some(PARAKEET));
         let info = t.list();
@@ -853,20 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_serialise_like_api_ts() {
-        let row = SttComparison {
-            model_id: "whisper-base".into(),
-            audio_secs: 3.5,
-            text: None,
-            load_secs: Some(0.5),
-            transcribe_secs: None,
-            error: Some("x".into()),
-        };
-        assert_eq!(
-            serde_json::to_value(&row).unwrap(),
-            serde_json::json!({"modelId":"whisper-base","audioSecs":3.5,"text":null,
-                "loadSecs":0.5,"transcribeSecs":null,"error":"x"})
-        );
+    fn transcription_serialises_like_api_ts() {
         let t = Transcription {
             model_id: "m".into(),
             text: "t".into(),
