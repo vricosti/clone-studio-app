@@ -1076,6 +1076,7 @@ export const he: Strings = {
       custom: 'נקודת קצה מותאמת',
       'claude-cli': 'Claude Code (החשבון שלך)',
       'codex-cli': 'Codex (החשבון שלך)',
+      'agy-cli': 'Antigravity (החשבון שלך)',
     },
     onThisComputer: 'במחשב הזה',
     use: (name) => `להשתמש ב-${name}`,
@@ -1134,6 +1135,7 @@ export const he: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint:
       'נשמר בהגדרות במחשב הזה ונשלח רק לשירות הזה. הוא לעולם לא יוצג שוב במלואו.',
@@ -1170,10 +1172,12 @@ export const he: Strings = {
         'Claude Code הוא סוכן התכנות של Anthropic. כאן הוא פועל כשכל הכלים המובנים שלו כבויים (ללא פקודות, ללא גישה לקבצים, ללא אינטרנט) ורשאי להשתמש רק בכלים של Clone Studio.',
       codex:
         'Codex הוא סוכן התכנות של OpenAI. כאן הוא פועל כשכל הכלים המובנים שלו כבויים (ללא פקודות, ללא גישה לקבצים, ללא אינטרנט), בארגז החול לקריאה בלבד שלו, ורשאי להשתמש רק בכלים של Clone Studio.',
+      antigravity:
+        'Antigravity CLI הוא סוכן התכנות של Google. כאן הוא פועל כשכל הכלים המובנים שלו כבויים (ללא פקודות, ללא גישה לקבצים, ללא אינטרנט) ורשאי להשתמש רק בכלים של Clone Studio.',
     },
     privacyCliTerms: 'המידע נשלח לפי התנאים ומדיניות הנתונים של המינוי שלך.',
     privacyCliHistory:
-      'התוכנה גם שומרת רישום משלה של השיחות האלה במחשב הזה, בתיקייה משלה (~/.claude או ~/.codex).',
+      'התוכנה גם שומרת רישום משלה של השיחות האלה במחשב הזה, בתיקייה משלה (~/.claude, ~/.codex או ~/.gemini).',
     apiKeySaved: (hint) => `המפתח נשמר: ${hint}`,
     apiKeyReplace: 'להחליף',
     apiKeyClear: 'להסיר את המפתח',

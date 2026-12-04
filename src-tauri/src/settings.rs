@@ -423,6 +423,8 @@ pub struct ProviderEntries {
     pub claude_cli: ProviderEntry,
     #[serde(deserialize_with = "lenient_entry")]
     pub codex_cli: ProviderEntry,
+    #[serde(deserialize_with = "lenient_entry")]
+    pub agy_cli: ProviderEntry,
 }
 
 impl ProviderEntries {
@@ -435,6 +437,7 @@ impl ProviderEntries {
             ProviderKind::Custom => &self.custom,
             ProviderKind::ClaudeCli => &self.claude_cli,
             ProviderKind::CodexCli => &self.codex_cli,
+            ProviderKind::AgyCli => &self.agy_cli,
         }
     }
 
@@ -447,6 +450,7 @@ impl ProviderEntries {
             ProviderKind::Custom => &mut self.custom,
             ProviderKind::ClaudeCli => &mut self.claude_cli,
             ProviderKind::CodexCli => &mut self.codex_cli,
+            ProviderKind::AgyCli => &mut self.agy_cli,
         }
     }
 }

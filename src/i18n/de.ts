@@ -1184,6 +1184,7 @@ export const de: Strings = {
       custom: 'Eigener Endpunkt',
       'claude-cli': "Claude Code (Ihre Anmeldung)",
       'codex-cli': "Codex (Ihre Anmeldung)",
+      'agy-cli': "Antigravity (Ihre Anmeldung)",
     },
     onThisComputer: 'auf diesem Computer',
     use: (name) => `${name} verwenden`,
@@ -1256,6 +1257,7 @@ export const de: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint:
       'Wird in den Einstellungen auf diesem Computer gespeichert und nur an ' +
@@ -1295,10 +1297,12 @@ export const de: Strings = {
         "Claude Code ist der Programmier-Agent von Anthropic. Hier läuft er mit allen eingebauten Werkzeugen ausgeschaltet (keine Befehle, kein Dateizugriff, kein Web) und darf nur die Werkzeuge von Clone Studio nutzen.",
       codex:
         "Codex ist der Programmier-Agent von OpenAI. Hier läuft er mit allen eingebauten Werkzeugen ausgeschaltet (keine Befehle, kein Dateizugriff, kein Web), in seiner schreibgeschützten Sandbox, und darf nur die Werkzeuge von Clone Studio nutzen.",
+      antigravity:
+        "Antigravity CLI ist der Programmier-Agent von Google. Hier läuft er mit allen eingebauten Werkzeugen ausgeschaltet (keine Befehle, kein Dateizugriff, kein Web) und darf nur die Werkzeuge von Clone Studio nutzen.",
     },
     privacyCliTerms: "Die Übermittlung erfolgt nach den Bedingungen und der Datenrichtlinie Ihres Abonnements.",
     privacyCliHistory:
-      "Das Programm speichert außerdem einen eigenen Verlauf dieser Gespräche auf diesem Computer, in seinem Ordner (~/.claude oder ~/.codex).",
+      "Das Programm speichert außerdem einen eigenen Verlauf dieser Gespräche auf diesem Computer, in seinem Ordner (~/.claude, ~/.codex oder ~/.gemini).",
     apiKeySaved: (hint) => `Schlüssel gespeichert: ${hint}`,
     apiKeyReplace: 'Ersetzen',
     apiKeyClear: 'Schlüssel entfernen',

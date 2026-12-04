@@ -81,10 +81,13 @@ pub enum ProviderKind {
     /// OpenAI Codex (`codex exec`), a delegated agent.
     #[serde(rename = "codex-cli")]
     CodexCli,
+    /// Antigravity CLI (`agy acp`), a delegated agent.
+    #[serde(rename = "agy-cli")]
+    AgyCli,
 }
 
 impl ProviderKind {
-    pub const ALL: [ProviderKind; 7] = [
+    pub const ALL: [ProviderKind; 8] = [
         Self::Local,
         Self::Anthropic,
         Self::Openai,
@@ -92,6 +95,7 @@ impl ProviderKind {
         Self::Custom,
         Self::ClaudeCli,
         Self::CodexCli,
+        Self::AgyCli,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -103,6 +107,7 @@ impl ProviderKind {
             Self::Custom => "custom",
             Self::ClaudeCli => "claude-cli",
             Self::CodexCli => "codex-cli",
+            Self::AgyCli => "agy-cli",
         }
     }
 
@@ -115,6 +120,7 @@ impl ProviderKind {
             Self::Custom => "Custom endpoint",
             Self::ClaudeCli => "Claude Code (CLI)",
             Self::CodexCli => "Codex (CLI)",
+            Self::AgyCli => "Antigravity (CLI)",
         }
     }
 
@@ -123,14 +129,19 @@ impl ProviderKind {
     pub fn is_hosted(self) -> bool {
         matches!(
             self,
-            Self::Anthropic | Self::Openai | Self::Google | Self::ClaudeCli | Self::CodexCli
+            Self::Anthropic
+                | Self::Openai
+                | Self::Google
+                | Self::ClaudeCli
+                | Self::CodexCli
+                | Self::AgyCli
         )
     }
 
     /// A vendor CLI that runs its own agent loop (see `crate::cli`), not a
     /// chat API.
     pub fn is_cli(self) -> bool {
-        matches!(self, Self::ClaudeCli | Self::CodexCli)
+        matches!(self, Self::ClaudeCli | Self::CodexCli | Self::AgyCli)
     }
 }
 

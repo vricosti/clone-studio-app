@@ -247,15 +247,19 @@ pub enum SignedIn {
 }
 
 impl StatusCheck {
-    /// `None`: a brain (read elsewhere) or a program with no such command.
+    /// `agy usage --json`, 1.5.24: a JSON quota and exit 0 when signed in;
+    /// exit 1 and this sentence when signed out. Discovery reads the
+    /// brain's state with it too.
+    pub const AGY: Self = Self {
+        args: &["usage", "--json"],
+        signed_out: "please sign in",
+    };
+
+    /// `None`: a program whose state discovery reads with a command of its
+    /// own, or one with no such command.
     pub fn of(vendor: Vendor) -> Option<Self> {
         match vendor {
-            // `agy usage --json`, 1.5.24: a JSON quota and exit 0 when
-            // signed in; exit 1 and this sentence when signed out.
-            Vendor::Agy => Some(Self {
-                args: &["usage", "--json"],
-                signed_out: "please sign in",
-            }),
+            Vendor::Agy => Some(Self::AGY),
             _ => None,
         }
     }

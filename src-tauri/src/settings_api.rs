@@ -170,8 +170,9 @@ pub async fn context(app: &AppHandle) -> Ctx {
         cli_status: app
             .try_state::<crate::cli_brain::CliBrains>()
             .map(|c| {
-                [ProviderKind::ClaudeCli, ProviderKind::CodexCli]
+                ProviderKind::ALL
                     .into_iter()
+                    .filter(|k| k.is_cli())
                     .filter_map(|k| c.cached_status(k).map(|st| (k, st)))
                     .collect()
             })

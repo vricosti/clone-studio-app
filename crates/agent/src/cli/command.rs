@@ -113,6 +113,9 @@ use crate::provider::ProviderError;
 /// left out: it delegates to sub-agents).
 pub const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 pub const CODEX_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+/// Antigravity CLI names the effort in the model's id (`agy models`:
+/// `gemini-4-neon-low`): there is no separate level to pass.
+pub const AGY_EFFORTS: [&str; 0] = [];
 
 /// Codex features that bring tools. All verified to exist in 0.163.0
 /// (`codex features list`).
@@ -238,6 +241,7 @@ fn check_effort(kind: CliKind, e: &str) -> Result<(), ProviderError> {
     let allowed: &[&str] = match kind {
         CliKind::Claude => &CLAUDE_EFFORTS,
         CliKind::Codex => &CODEX_EFFORTS,
+        CliKind::Agy => &AGY_EFFORTS,
     };
     if allowed.contains(&e) {
         Ok(())
@@ -498,6 +502,10 @@ pub fn args(t: &TurnArgs<'_>) -> Result<Vec<OsString>, ProviderError> {
     match t.kind {
         CliKind::Claude => claude_args(t),
         CliKind::Codex => codex_args(t, false),
+        // Not a turn per command line: `acp::args`.
+        CliKind::Agy => Err(ProviderError::Local(
+            "Antigravity CLI runs through its protocol server.".into(),
+        )),
     }
 }
 
@@ -621,11 +629,13 @@ pub fn environment(
         ));
     }
     let own = match kind {
-        CliKind::Claude => "CLAUDE_CONFIG_DIR",
-        CliKind::Codex => "CODEX_HOME",
+        CliKind::Claude => Some("CLAUDE_CONFIG_DIR"),
+        CliKind::Codex => Some("CODEX_HOME"),
+        // Its folder is under the home folder; no variable moves it.
+        CliKind::Agy => None,
     };
     let windows: &[&str] = if cfg!(windows) { &WINDOWS_PASSED } else { &[] };
-    for k in PASSED.iter().chain(windows).copied().chain([own]) {
+    for k in PASSED.iter().chain(windows).copied().chain(own) {
         if let Some(v) = get(k) {
             env.push((k.into(), v));
         }
@@ -705,6 +715,8 @@ fn test_api(kind: CliKind, get: &dyn Fn(&str) -> Option<OsString>) -> Vec<(OsStr
             ("NO_PROXY", "127.0.0.1,localhost"),
             ("no_proxy", "127.0.0.1,localhost"),
         ],
+        // No fake API for it: the self-tests do not run it.
+        CliKind::Agy => &[],
     };
     let mut env: Vec<(OsString, OsString)> = pairs
         .iter()

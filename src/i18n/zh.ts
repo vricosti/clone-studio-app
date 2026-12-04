@@ -981,6 +981,7 @@ export const zh: Strings = {
       custom: '自定义端点',
       'claude-cli': 'Claude Code（你的登录账户）',
       'codex-cli': 'Codex（你的登录账户）',
+      'agy-cli': 'Antigravity（你的登录账户）',
     },
     onThisComputer: '在这台电脑上',
     use: (name) => `使用 ${name}`,
@@ -1035,6 +1036,7 @@ export const zh: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint: '保存在这台电脑的设置中，只发送给此服务。之后不会再完整显示。',
     cliTitle: '程序',
@@ -1068,9 +1070,11 @@ export const zh: Strings = {
         'Claude Code 是 Anthropic 的编程智能体。在这里，它的所有内置工具均已关闭（不能执行命令、不能访问文件、不能上网），只能使用 Clone Studio 的工具。',
       codex:
         'Codex 是 OpenAI 的编程智能体。在这里，它的所有内置工具均已关闭（不能执行命令、不能访问文件、不能上网），在只读沙盒中运行，只能使用 Clone Studio 的工具。',
+      antigravity:
+        'Antigravity CLI 是 Google 的编程智能体。在这里，它的所有内置工具均已关闭（不能执行命令、不能访问文件、不能上网），只能使用 Clone Studio 的工具。',
     },
     privacyCliTerms: '发送内容受你的订阅条款和数据政策约束。',
-    privacyCliHistory: '该程序还会在这台电脑上自己的文件夹（~/.claude 或 ~/.codex）中保存这些对话的记录。',
+    privacyCliHistory: '该程序还会在这台电脑上自己的文件夹（~/.claude, ~/.codex 或 ~/.gemini）中保存这些对话的记录。',
     apiKeySaved: (hint) => `已保存密钥：${hint}`,
     apiKeyReplace: '替换',
     apiKeyClear: '移除密钥',

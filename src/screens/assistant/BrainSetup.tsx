@@ -56,7 +56,7 @@ import type {Brain} from './useBrain';
 
 const t = strings.brain;
 
-const HOSTED: LlmProviderKind[] = ['anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli'];
+const HOSTED: LlmProviderKind[] = ['anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli', 'agy-cli'];
 const OTHER = '__other__';
 
 /** The error reasons a model listing or a connection test can give, in words. */

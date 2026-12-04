@@ -77,7 +77,7 @@ pub const MAX_THREAD_BYTES: usize = 64 * 1024;
 
 /// The providers a spoken name may designate, as the brains listing names
 /// them.
-pub const PROVIDERS: [&str; 7] = [
+pub const PROVIDERS: [&str; 8] = [
     "local",
     "anthropic",
     "openai",
@@ -85,6 +85,7 @@ pub const PROVIDERS: [&str; 7] = [
     "custom",
     "claude-cli",
     "codex-cli",
+    "agy-cli",
 ];
 
 static PARAMS: &[Param] = &[
@@ -107,7 +108,7 @@ pub fn icon_of(provider: &str) -> &'static str {
     match provider {
         "anthropic" | "claude-cli" => "claude",
         "openai" | "codex-cli" => "chatgpt",
-        "google" => "sparkle",
+        "google" | "agy-cli" => "sparkle",
         "local" => "model",
         "custom" => "globe",
         _ => "bolt",

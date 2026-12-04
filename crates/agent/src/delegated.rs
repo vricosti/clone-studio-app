@@ -145,6 +145,8 @@ pub struct DelegatedSession {
     pub session: String,
     /// Codex resumes with the base instructions from the start of its thread.
     /// Keep the app prompt (without the conversation recap) used to create it.
+    /// Antigravity CLI too: a resumed session answered under the prompt it
+    /// was opened with, not the one of the turn's agent file.
     codex_prompt: Option<String>,
     /// Codex: the session's token count after the last turn, to give each
     /// turn its own.
@@ -160,7 +162,8 @@ impl DelegatedSession {
         Self {
             kind,
             session,
-            codex_prompt: (kind == ProviderKind::CodexCli).then(|| system_prompt.to_string()),
+            codex_prompt: matches!(kind, ProviderKind::CodexCli | ProviderKind::AgyCli)
+                .then(|| system_prompt.to_string()),
             total: None,
         }
     }
@@ -494,7 +497,7 @@ pub async fn run_delegated_turn(
     let kind = brain.kind();
     let session = conv.delegated.as_ref().filter(|d| {
         d.kind == kind
-            && (kind != ProviderKind::CodexCli
+            && (!matches!(kind, ProviderKind::CodexCli | ProviderKind::AgyCli)
                 || d.codex_prompt.as_deref() == Some(input.system_prompt.as_str()))
     });
     let system = match &session {
@@ -725,7 +728,8 @@ pub async fn run_delegated_turn(
     conv.delegated = session_id.map(|session| DelegatedSession {
         kind,
         session,
-        codex_prompt: (kind == ProviderKind::CodexCli).then_some(input.system_prompt),
+        codex_prompt: matches!(kind, ProviderKind::CodexCli | ProviderKind::AgyCli)
+            .then_some(input.system_prompt),
         total,
     });
     if let Some(msg) = fixed.as_deref() {

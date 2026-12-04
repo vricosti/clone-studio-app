@@ -55,7 +55,8 @@ pub struct AppPaste {
 
 /// Whether `kind` sees images: the hosted APIs and the CLIs do; a custom
 /// endpoint when the user declared it; the local model does not (Gemma's
-/// multimodal projector is not installed, and llama-server needs one).
+/// multimodal projector is not installed, and llama-server needs one), nor
+/// Antigravity CLI (images in its protocol's prompts were not tried).
 pub fn sees_images(kind: ProviderKind, custom_vision: bool) -> bool {
     match kind {
         ProviderKind::Anthropic
@@ -64,7 +65,7 @@ pub fn sees_images(kind: ProviderKind, custom_vision: bool) -> bool {
         | ProviderKind::ClaudeCli
         | ProviderKind::CodexCli => true,
         ProviderKind::Custom => custom_vision,
-        ProviderKind::Local => false,
+        ProviderKind::Local | ProviderKind::AgyCli => false,
     }
 }
 
@@ -205,6 +206,7 @@ mod tests {
             assert!(sees_images(k, false));
         }
         assert!(!sees_images(ProviderKind::Local, true));
+        assert!(!sees_images(ProviderKind::AgyCli, true));
         assert!(!sees_images(ProviderKind::Custom, false));
         assert!(sees_images(ProviderKind::Custom, true));
     }

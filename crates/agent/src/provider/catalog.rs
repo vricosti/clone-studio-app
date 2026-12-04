@@ -346,7 +346,8 @@ pub fn effort_options(
             source: EffortSource::Documented,
             parameter: Some("chat_template_kwargs.enable_thinking"),
         },
-        ProviderKind::Custom => EffortOptions {
+        // Antigravity CLI: the level is part of the model's id.
+        ProviderKind::Custom | ProviderKind::AgyCli => EffortOptions {
             levels: vec![],
             default: None,
             source: EffortSource::NotApplicable,
@@ -460,8 +461,9 @@ pub fn suggested_models(kind: ProviderKind) -> Vec<&'static str> {
             .iter()
             .map(|m| m.id)
             .collect(),
-        // Listed from Codex itself (`codex debug models`).
-        ProviderKind::CodexCli => vec![],
+        // Listed from Codex itself (`codex debug models`), and from
+        // Antigravity CLI (`agy models`).
+        ProviderKind::CodexCli | ProviderKind::AgyCli => vec![],
         // Claude 5 family, per the models overview (2026-11-20).
         ProviderKind::Anthropic => vec![
             "claude-opus-5-5",
@@ -632,7 +634,10 @@ pub async fn list_models_at(
             out.sort_by(|a, b| a.id.cmp(&b.id));
         }
         // Listed by the host through the CLI (`crate::cli::models`).
-        ProviderKind::Local | ProviderKind::ClaudeCli | ProviderKind::CodexCli => {}
+        ProviderKind::Local
+        | ProviderKind::ClaudeCli
+        | ProviderKind::CodexCli
+        | ProviderKind::AgyCli => {}
     }
     Ok(out)
 }
@@ -683,12 +688,13 @@ pub fn api_base(cfg: &ProviderConfig) -> Result<String, ProviderError> {
         ProviderKind::Custom => {
             super::config::validate_custom_base_url(cfg.base_url.as_deref().unwrap_or_default())
         }
-        ProviderKind::Local | ProviderKind::ClaudeCli | ProviderKind::CodexCli => {
-            Err(ProviderError::NotConfigured(format!(
-                "{} has no API to call.",
-                cfg.kind.display_name()
-            )))
-        }
+        ProviderKind::Local
+        | ProviderKind::ClaudeCli
+        | ProviderKind::CodexCli
+        | ProviderKind::AgyCli => Err(ProviderError::NotConfigured(format!(
+            "{} has no API to call.",
+            cfg.kind.display_name()
+        ))),
     }
 }
 

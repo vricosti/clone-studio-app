@@ -297,6 +297,7 @@ impl Vendor {
         match self {
             Self::Claude => Some(super::CliKind::Claude),
             Self::Codex => Some(super::CliKind::Codex),
+            Self::Agy => Some(super::CliKind::Agy),
             _ => None,
         }
     }

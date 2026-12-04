@@ -114,6 +114,7 @@ fn locations(kind: CliKind, home: &Path, scope: Scope) -> Vec<PathBuf> {
     let vendor = match kind {
         CliKind::Claude => super::install::Vendor::Claude,
         CliKind::Codex => super::install::Vendor::Codex,
+        CliKind::Agy => super::install::Vendor::Agy,
     };
     let mut dirs = super::catalog::install_dirs(vendor, home, scope);
     let mut push_unique = |p: PathBuf| {
@@ -567,6 +568,18 @@ async fn probe_one(kind: CliKind, path: &Path, home: &Path, cwd: &Path) -> CliSt
             Ok((code, out, err)) => parse_codex_login(code, &out, &err),
             Err(_) => (None, None),
         },
+        // `agy usage --json`: prompt-free, opens nothing (`signin`).
+        CliKind::Agy => {
+            let check = super::signin::StatusCheck::AGY;
+            match output(&run(check.args), Duration::from_secs(20), 256 * 1024).await {
+                Ok((code, out, err)) => match check.read(code, &out, &err) {
+                    super::signin::SignedIn::Yes => (Some(true), None),
+                    super::signin::SignedIn::No => (Some(false), None),
+                    super::signin::SignedIn::Unknown => (None, None),
+                },
+                Err(_) => (None, None),
+            }
+        }
     };
     st.logged_in = logged;
     st.account = account;

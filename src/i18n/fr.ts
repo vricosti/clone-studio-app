@@ -1186,6 +1186,7 @@ export const fr: Strings = {
       custom: 'Point d’accès personnalisé',
       'claude-cli': "Claude Code (votre compte)",
       'codex-cli': "Codex (votre compte)",
+      'agy-cli': "Antigravity (votre compte)",
     },
     onThisComputer: 'sur cet ordinateur',
     use: (name: string) => `Utiliser ${name}`,
@@ -1258,6 +1259,7 @@ export const fr: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint:
       'Gardée dans les réglages de cet ordinateur et envoyée uniquement à ce ' +
@@ -1297,10 +1299,12 @@ export const fr: Strings = {
         "Claude Code est l’agent de programmation d’Anthropic. Ici, il tourne avec tous ses outils intégrés désactivés (pas de commandes, pas d’accès aux fichiers, pas de web) et ne peut utiliser que les outils de Clone Studio.",
       codex:
         "Codex est l’agent de programmation d’OpenAI. Ici, il tourne avec tous ses outils intégrés désactivés (pas de commandes, pas d’accès aux fichiers, pas de web), dans son bac à sable en lecture seule, et ne peut utiliser que les outils de Clone Studio.",
+      antigravity:
+        "Antigravity CLI est l’agent de programmation de Google. Ici, il tourne avec tous ses outils intégrés désactivés (pas de commandes, pas d’accès aux fichiers, pas de web) et ne peut utiliser que les outils de Clone Studio.",
     },
     privacyCliTerms: "L’envoi se fait selon les conditions et la politique de données de votre abonnement.",
     privacyCliHistory:
-      "Le programme garde aussi sa propre trace de ces conversations sur cet ordinateur, dans son dossier (~/.claude ou ~/.codex).",
+      "Le programme garde aussi sa propre trace de ces conversations sur cet ordinateur, dans son dossier (~/.claude, ~/.codex ou ~/.gemini).",
     apiKeySaved: (hint: string) => `Clé enregistrée : ${hint}`,
     apiKeyReplace: 'Remplacer',
     apiKeyClear: 'Supprimer la clé',

@@ -34,6 +34,10 @@
 //! the plain shim shape `cli::launch` runs through its target (Python);
 //! on Windows the tests skip themselves when no `python.exe` is found
 //! (`CLONE_STUDIO_TEST_PYTHON` names one).
+//!
+//! Antigravity CLI is not a stream to replay but a two-way protocol: its
+//! stand-in (tests/fake_acp.py) is a small Agent Client Protocol server
+//! that follows a plan and speaks the shapes recorded from the real one.
 
 use async_trait::async_trait;
 use cs_agent::cli::CliKind;
@@ -224,6 +228,7 @@ impl Speaker for FakeSpeaker {
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cli");
 const FAKE_CLI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_cli.py");
+const FAKE_ACP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_acp.py");
 const SYSTEM: &str = "Tu es l'assistant vocal de Clone Studio.";
 
 struct Fx {
@@ -286,6 +291,12 @@ impl Fx {
         let mode = match kind {
             CliKind::Claude => "claude",
             CliKind::Codex => "codex",
+            CliKind::Agy => "agy",
+        };
+        let fake = if kind == CliKind::Agy {
+            FAKE_ACP
+        } else {
+            FAKE_CLI
         };
         #[cfg(windows)]
         {
@@ -294,7 +305,7 @@ impl Fx {
             std::fs::write(
                 &exe,
                 format!(
-                    "@\"{}\" -I \"{FAKE_CLI}\" {mode} {version} \"{}\" \"{}\" \"{FIXTURES}/codex_models.json\" %*\r\n",
+                    "@\"{}\" -I \"{fake}\" {mode} {version} \"{}\" \"{}\" \"{FIXTURES}/codex_models.json\" %*\r\n",
                     python.display(),
                     script.display(),
                     self.record_path().display()
@@ -309,7 +320,7 @@ impl Fx {
             std::fs::write(
             &exe,
             format!(
-                "#!/bin/sh\nexec python3 -I '{FAKE_CLI}' {mode} {version} '{}' '{}' '{FIXTURES}/codex_models.json' \"$@\"\n",
+                "#!/bin/sh\nexec python3 -I '{fake}' {mode} {version} '{}' '{}' '{FIXTURES}/codex_models.json' \"$@\"\n",
                 script.display(),
                 self.record_path().display()
             ),
@@ -335,6 +346,7 @@ impl Fx {
             model: Some(match kind {
                 CliKind::Claude => "sonnet".into(),
                 CliKind::Codex => "gpt-6-luna".into(),
+                CliKind::Agy => "gemini-4-neon-low".into(),
             }),
             effort: Some("low".into()),
             home: self.dir.path().to_path_buf(),
@@ -1213,5 +1225,404 @@ async fn codex_lets_the_deletion_request_through() {
     let call = &rec["mcp_calls"][0];
     assert!(call.get("refused").is_none(), "{call}");
     assert_eq!(call["result"]["status"], 200, "{call}");
+    fx.stop().await;
+}
+
+// ------------------------------------------------- Antigravity CLI (ACP)
+
+const AGY_SESSION: &str = "33333333-4444-4555-8666-777777777777";
+
+/// A plan for the fake `agy acp` (tests/fake_acp.py).
+fn agy_plan(dir: &Path, name: &str, plan: Value) -> PathBuf {
+    let p = dir.join(name);
+    std::fs::write(&p, plan.to_string()).unwrap();
+    p
+}
+
+async fn agy_turn(
+    fx: &Fx,
+    plan: &Path,
+    conv: &mut Conversation,
+    text: &str,
+) -> cs_agent::TurnReport {
+    let brain = fx.brain(CliKind::Agy, plan);
+    let (_, emit) = sink();
+    run_delegated_turn(
+        &brain,
+        &fx.bridge,
+        &fx.mcp,
+        &AgentConfig::default(),
+        conv,
+        input(text, None),
+        emit,
+        &CancellationToken::new(),
+    )
+    .await
+}
+
+fn agy_requests(rec: &Value, method: &str) -> Vec<Value> {
+    rec["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["method"] == method)
+        .map(|r| r["params"].clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn agy_turn_end_to_end_restricted_and_resumed() {
+    if !can_fake() {
+        return;
+    }
+    let fx = Fx::new().await;
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_tool.json",
+        json!({
+            "session": AGY_SESSION,
+            "turn": [
+                {"thought": "The voices are asked for."},
+                {"text": "Tu as "},
+                {"mcp": "list_voices", "args": {}},
+                {"raw": "not a message"},
+                {"raw": "{\"jsonrpc\": \"2.0\", \"method\": \"other/notice\"}"},
+                {"request": "fs/read_text_file"},
+                {"text": "deux voix."},
+            ],
+            "usage": {"inputTokens": 900, "outputTokens": 12, "cachedReadTokens": 300,
+                      "thoughtTokens": 4, "totalTokens": 1216},
+        }),
+    );
+    let brain = fx.brain(CliKind::Agy, &plan);
+    let mut conv = Conversation::new();
+    let (ev, emit) = sink();
+    let r = run_delegated_turn(
+        &brain,
+        &fx.bridge,
+        &fx.mcp,
+        &AgentConfig::default(),
+        &mut conv,
+        input("Quelles voix ai-je ?", None),
+        emit,
+        &CancellationToken::new(),
+    )
+    .await;
+    assert_eq!(r.outcome, TurnOutcome::Complete, "{:?}", r.error);
+    assert_eq!(r.answer, "Tu as deux voix.");
+    assert_eq!(deltas(&ev), r.answer);
+    assert_eq!(r.tool_calls.len(), 1);
+    assert_eq!(
+        (r.tool_calls[0].name.as_str(), r.tool_calls[0].ok),
+        ("list_voices", true)
+    );
+    let usage = r.usage.unwrap();
+    assert_eq!((usage.input_tokens, usage.output_tokens), (1200, 12));
+    assert_eq!(
+        conv.delegated
+            .as_ref()
+            .map(|d| (d.kind, d.session.as_str())),
+        Some((ProviderKind::AgyCli, AGY_SESSION))
+    );
+
+    let rec = fx.record();
+    let args: Vec<String> = serde_json::from_value(rec["args"].clone()).unwrap();
+    assert_eq!(args[..3], ["acp", "--agent", "clone-studio-brain"]);
+    assert!(args.contains(&"--include-default-customizations=false".into()));
+    assert!(!args.iter().any(|a| a == "--login" || a.contains("skip")));
+    assert_eq!(
+        rec["cwd"].as_str().unwrap(),
+        plain(&fx.dir.path().join("cwd").canonicalize().unwrap())
+    );
+    // The agent of the session: restricted, the prompt as its body, no
+    // address and no token in it.
+    let agent = rec["agent_file"].as_str().unwrap();
+    assert!(
+        agent.starts_with("---\nname: clone-studio-brain\n"),
+        "{agent}"
+    );
+    assert!(agent.contains("excludeDefaultComponents: true\n"));
+    assert!(agent.contains("tools: []\nmcpServers:\n  - name: clone-studio\n---\n"));
+    assert!(agent.contains(SYSTEM));
+    assert!(!agent.contains(&fx.mcp.token) && !agent.contains("127.0.0.1"));
+    // Removed with the turn.
+    assert!(
+        !fx.dir
+            .path()
+            .join("cwd/.agents/agents/clone-studio-brain.md")
+            .exists()
+    );
+    // The token is not in the environment nor on the command line.
+    let env: Vec<String> = serde_json::from_value(rec["env"].clone()).unwrap();
+    assert!(!env.iter().any(|k| k == cs_agent::cli::TOKEN_ENV
+        || k == "ANTHROPIC_API_KEY"
+        || k == "OPENAI_API_KEY"));
+    assert!(!args.iter().any(|a| a.contains(&fx.mcp.token)));
+    // Nothing of the client's is offered.
+    let init = &agy_requests(&rec, "initialize")[0];
+    assert_eq!(init["clientCapabilities"]["terminal"], false);
+    assert_eq!(init["clientCapabilities"]["fs"]["readTextFile"], false);
+    assert_eq!(init["clientCapabilities"]["fs"]["writeTextFile"], false);
+    // The session gets our server alone.
+    let new = &agy_requests(&rec, "session/new")[0];
+    let servers = new["mcpServers"].as_array().unwrap();
+    assert_eq!(servers.len(), 1);
+    assert_eq!(servers[0]["name"], "clone-studio");
+    assert_eq!(servers[0]["url"], fx.mcp.url.as_str());
+    assert_eq!(
+        servers[0]["headers"][0]["value"],
+        format!("Bearer {}", fx.mcp.token)
+    );
+    assert_eq!(
+        agy_requests(&rec, "session/set_model")[0]["modelId"],
+        "gemini-4-neon-low"
+    );
+    let prompt = &agy_requests(&rec, "session/prompt")[0];
+    assert_eq!(prompt["prompt"][0]["text"], "Quelles voix ai-je ?");
+    // Our tool was allowed once, and ran through the private instance.
+    assert_eq!(
+        rec["permissions"][0]["name"],
+        "mcp_clone-studio_list_voices"
+    );
+    assert_eq!(rec["permissions"][0]["outcome"]["optionId"], "allow");
+    assert_eq!(rec["mcp_calls"][0]["result"]["status"], 200);
+    // A request for the client's files was refused.
+    assert_eq!(agy_requests(&rec, "(answer)")[0]["code"], -32601);
+    // It ended by itself, stdin closed: the session is saved.
+    assert_eq!(rec["stdin_closed"], true);
+
+    // The next turn continues the session; its tool goes through the
+    // program's one tool for every MCP server.
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_generic.json",
+        json!({
+            "turn": [{"mcp": "list_voices", "generic": true}, {"text": "Deux."}],
+            "usage": {"inputTokens": 5, "outputTokens": 2},
+        }),
+    );
+    let r = agy_turn(&fx, &plan, &mut conv, "Et ensuite ?").await;
+    assert_eq!(r.outcome, TurnOutcome::Complete, "{:?}", r.error);
+    let rec = fx.record();
+    assert!(agy_requests(&rec, "session/new").is_empty());
+    assert_eq!(rec["permissions"][0]["name"], "call_mcp_tool");
+    assert_eq!(rec["permissions"][0]["outcome"]["optionId"], "allow");
+    assert_eq!(rec["mcp_calls"][0]["result"]["status"], 200);
+    let resume = &agy_requests(&rec, "session/resume")[0];
+    assert_eq!(resume["sessionId"], AGY_SESSION);
+    assert_eq!(resume["mcpServers"][0]["name"], "clone-studio");
+    assert_eq!(
+        agy_requests(&rec, "session/prompt")[0]["sessionId"],
+        AGY_SESSION
+    );
+    assert!(none_running(plan.to_str().unwrap()));
+    fx.stop().await;
+}
+
+#[tokio::test]
+async fn agy_session_that_is_not_restricted_never_gets_the_prompt() {
+    if !can_fake() {
+        return;
+    }
+    let fx = Fx::new().await;
+    // The default agent's commands: the program fell back to it.
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_default.json",
+        json!({
+            "commands": ["goal", "compact", "schedule", "browser", "plan", "grill-me", "learn"],
+            "turn": [{"text": "never"}],
+        }),
+    );
+    let r = agy_turn(&fx, &plan, &mut Conversation::new(), "x").await;
+    assert_eq!(r.error.unwrap().kind, "cli-unsafe");
+    let rec = fx.record();
+    assert!(agy_requests(&rec, "session/prompt").is_empty());
+    assert!(none_running(plan.to_str().unwrap()));
+    fx.stop().await;
+}
+
+#[tokio::test]
+async fn agy_tools_of_its_own_end_the_run() {
+    if !can_fake() {
+        return;
+    }
+    let fx = Fx::new().await;
+    // It asks for one of its tools: refused, and the run ends.
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_shell.json",
+        json!({"turn": [{"permission": "run_command"}, {"sleep": 60}, {"text": "never"}]}),
+    );
+    let started = Instant::now();
+    let r = agy_turn(&fx, &plan, &mut Conversation::new(), "x").await;
+    assert_eq!(r.error.unwrap().kind, "cli-unsafe");
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(none_running(plan.to_str().unwrap()));
+    let rec = fx.record();
+    if let Some(p) = rec["permissions"].get(0) {
+        assert_eq!(p["name"], "run_command");
+        assert_eq!(p["outcome"]["optionId"], "deny", "{p}");
+    }
+    // One of its tools starts without asking: the run ends at once.
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_search.json",
+        json!({"turn": [{"tool_call": "search_web"}, {"sleep": 60}, {"text": "never"}]}),
+    );
+    let started = Instant::now();
+    let r = agy_turn(&fx, &plan, &mut Conversation::new(), "x").await;
+    assert_eq!(r.error.unwrap().kind, "cli-unsafe");
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(none_running(plan.to_str().unwrap()));
+    // A tool of another MCP server is not ours either.
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_other.json",
+        json!({"turn": [{"permission": "mcp_other-server_list_voices"}, {"sleep": 60}]}),
+    );
+    let r = agy_turn(&fx, &plan, &mut Conversation::new(), "x").await;
+    assert_eq!(r.error.unwrap().kind, "cli-unsafe");
+    assert!(fx.record()["mcp_calls"].as_array().unwrap().is_empty());
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_other_generic.json",
+        json!({"turn": [
+            {"mcp": "list_voices", "generic": true, "server": "other-server"},
+            {"sleep": 60},
+        ]}),
+    );
+    let r = agy_turn(&fx, &plan, &mut Conversation::new(), "x").await;
+    assert_eq!(r.error.unwrap().kind, "cli-unsafe");
+    assert!(fx.record()["mcp_calls"].as_array().unwrap().is_empty());
+    fx.stop().await;
+}
+
+#[tokio::test]
+async fn agy_failures_are_typed() {
+    if !can_fake() {
+        return;
+    }
+    let fx = Fx::new().await;
+    for (name, plan, kind) in [
+        (
+            "agy_signed_out.json",
+            json!({"open_error": {"code": -32000, "message": "Authentication required"}}),
+            "cli-not-logged-in",
+        ),
+        (
+            "agy_model.json",
+            json!({"model_error": {"code": -32602, "message": "Unknown model ID"}}),
+            "model-not-found",
+        ),
+        (
+            "agy_quota.json",
+            json!({"turn": [{"text": "\n\u{26a0} You exceeded your current quota.\n"}]}),
+            "quota-exceeded",
+        ),
+        (
+            "agy_crash.json",
+            json!({"turn": [{"stderr": "panic: boom"}, {"exit": 3}]}),
+            "interrupted",
+        ),
+        ("agy_protocol.json", json!({"protocol": 2}), "protocol"),
+    ] {
+        let plan = agy_plan(fx.dir.path(), name, plan);
+        let mut conv = Conversation::new();
+        let r = agy_turn(&fx, &plan, &mut conv, "x").await;
+        assert_eq!(r.error.expect(name).kind, kind, "{name}");
+        assert!(none_running(plan.to_str().unwrap()), "{name}");
+    }
+    // A session that is gone is replaced by a new one.
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_gone.json",
+        json!({
+            "session": AGY_SESSION,
+            "resume_error": {"code": -32603, "message": "Failed to read session"},
+            "turn": [{"text": "D'accord."}],
+            "usage": {"inputTokens": 5, "outputTokens": 2},
+        }),
+    );
+    let mut conv = Conversation::new();
+    conv.delegated = Some(cs_agent::delegated::DelegatedSession::resumed(
+        ProviderKind::AgyCli,
+        "99999999-4444-4555-8666-777777777777".into(),
+        SYSTEM,
+    ));
+    let r = agy_turn(&fx, &plan, &mut conv, "x").await;
+    assert_eq!(r.outcome, TurnOutcome::Complete, "{:?}", r.error);
+    let rec = fx.record();
+    assert_eq!(agy_requests(&rec, "session/resume").len(), 1);
+    assert_eq!(agy_requests(&rec, "session/new").len(), 1);
+    assert_eq!(conv.delegated.unwrap().session, AGY_SESSION);
+    fx.stop().await;
+}
+
+#[tokio::test]
+async fn agy_cancel_tells_the_session_and_leaves_no_process() {
+    if !can_fake() {
+        return;
+    }
+    let fx = Fx::new().await;
+    let plan = agy_plan(
+        fx.dir.path(),
+        "agy_hang.json",
+        json!({"turn": [{"text": "Je commence"}, {"sleep": 60}, {"text": "never"}]}),
+    );
+    let brain = fx.brain(CliKind::Agy, &plan);
+    let cancel = CancellationToken::new();
+    let (ev, emit) = sink();
+    let c2 = cancel.clone();
+    let ev2 = ev.clone();
+    let cancelled_at = Arc::new(std::sync::Mutex::new(None::<Instant>));
+    let at = cancelled_at.clone();
+    tokio::spawn(async move {
+        for _ in 0..1500 {
+            if !deltas(&ev2).is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        *at.lock().unwrap() = Some(Instant::now());
+        c2.cancel();
+    });
+    let mut conv = Conversation::new();
+    let r = run_delegated_turn(
+        &brain,
+        &fx.bridge,
+        &fx.mcp,
+        &AgentConfig::default(),
+        &mut conv,
+        input("x", None),
+        emit,
+        &cancel,
+    )
+    .await;
+    assert_eq!(r.outcome, TurnOutcome::Cancelled);
+    let since_cancel = cancelled_at.lock().unwrap().expect("cancelled").elapsed();
+    assert!(since_cancel < Duration::from_secs(8), "{since_cancel:?}");
+    assert!(none_running(plan.to_str().unwrap()));
+    assert!(!fx.bridge.in_turn());
+    // The session was told, so that it stops and saves what it has.
+    assert_eq!(fx.record()["cancelled"], true);
+
+    // A turn that outlasts its time ends too, and its process with it.
+    let mut brain = fx.brain(CliKind::Agy, &plan);
+    brain.timeout = Duration::from_millis(1500);
+    let (_, emit) = sink();
+    let r = run_delegated_turn(
+        &brain,
+        &fx.bridge,
+        &fx.mcp,
+        &AgentConfig::default(),
+        &mut Conversation::new(),
+        input("x", None),
+        emit,
+        &CancellationToken::new(),
+    )
+    .await;
+    assert_eq!(r.error.unwrap().kind, "timeout");
+    assert!(none_running(plan.to_str().unwrap()));
     fx.stop().await;
 }

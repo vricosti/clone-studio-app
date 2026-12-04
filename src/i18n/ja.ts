@@ -1060,6 +1060,7 @@ export const ja: Strings = {
       custom: 'カスタムエンドポイント',
       'claude-cli': 'Claude Code（あなたのサインイン）',
       'codex-cli': 'Codex（あなたのサインイン）',
+      'agy-cli': 'Antigravity（あなたのサインイン）',
     },
     onThisComputer: 'このコンピュータ上',
     use: (name) => `${name} を使用`,
@@ -1118,6 +1119,7 @@ export const ja: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint:
       'このコンピュータの設定に保存され、このサービスにのみ送信されます。全体が再表示されることはありません。',
@@ -1154,10 +1156,12 @@ export const ja: Strings = {
         'Claude Code は Anthropic のコーディングエージェントです。ここでは組み込みツールをすべて無効にして（コマンド、ファイルアクセス、Web なし）実行され、Clone Studio のツールのみ使用できます。',
       codex:
         'Codex は OpenAI のコーディングエージェントです。ここでは組み込みツールをすべて無効にして（コマンド、ファイルアクセス、Web なし）読み取り専用のサンドボックスで実行され、Clone Studio のツールのみ使用できます。',
+      antigravity:
+        'Antigravity CLI は Google のコーディングエージェントです。ここでは組み込みツールをすべて無効にして（コマンド、ファイルアクセス、Web なし）実行され、Clone Studio のツールのみ使用できます。',
     },
     privacyCliTerms: 'サブスクリプションの利用規約とデータポリシーに基づいて送信されます。',
     privacyCliHistory:
-      'プログラムは、これらの会話の記録もこのコンピュータ上の独自のフォルダ（~/.claude または ~/.codex）に保存します。',
+      'プログラムは、これらの会話の記録もこのコンピュータ上の独自のフォルダ（~/.claude, ~/.codex または ~/.gemini）に保存します。',
     apiKeySaved: (hint) => `保存済みのキー：${hint}`,
     apiKeyReplace: '置き換える',
     apiKeyClear: 'キーを削除',

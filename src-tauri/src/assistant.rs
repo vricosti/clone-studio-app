@@ -478,7 +478,7 @@ pub(crate) fn brain_info_for(
         ProviderKind::Local => "this computer".to_string(),
         ProviderKind::Anthropic | ProviderKind::ClaudeCli => "Anthropic's servers".to_string(),
         ProviderKind::Openai | ProviderKind::CodexCli => "OpenAI's servers".to_string(),
-        ProviderKind::Google => "Google's servers".to_string(),
+        ProviderKind::Google | ProviderKind::AgyCli => "Google's servers".to_string(),
         ProviderKind::Custom if on_machine => "this computer (custom endpoint)".to_string(),
         ProviderKind::Custom => format!(
             "{}'s servers",
@@ -495,13 +495,19 @@ pub(crate) fn brain_info_for(
             .and_then(|c| c.cached_status(kind))
             .and_then(|st| st.version)
     });
-    let web_how = s.assistant_web.then(|| {
+    // Antigravity CLI runs without its own tools, web search included, and
+    // the app's web tools are not among those it is given.
+    let web = s.assistant_web && kind != ProviderKind::AgyCli;
+    let web_how = web.then(|| {
         match kind {
             ProviderKind::Anthropic => "Anthropic's web search and web fetch tools, on its servers",
             ProviderKind::Openai => "OpenAI's web search tool, on its servers",
             ProviderKind::ClaudeCli => "Claude Code's WebSearch and WebFetch",
             ProviderKind::CodexCli => "Codex's live web search",
-            ProviderKind::Local | ProviderKind::Custom | ProviderKind::Google => {
+            ProviderKind::Local
+            | ProviderKind::Custom
+            | ProviderKind::Google
+            | ProviderKind::AgyCli => {
                 if s.assistant_web_search_url.is_some() {
                     "the app's web_search (the user's SearXNG) and web_fetch, from this computer"
                 } else {
@@ -527,14 +533,15 @@ pub(crate) fn brain_info_for(
         uses_local_memory: kind == ProviderKind::Local,
         cli: cli.map(|c| c.name().to_string()),
         cli_version,
-        web: s.assistant_web,
+        web,
         web_how,
     }
 }
 
 /// How the brain of `kind` reaches the web, for its prompt paragraph.
 fn web_access(s: &Settings, kind: ProviderKind) -> cs_agent::WebAccess {
-    if !s.assistant_web {
+    // Antigravity CLI: no web tool at all (see `brain_info_for`).
+    if !s.assistant_web || kind == ProviderKind::AgyCli {
         return cs_agent::WebAccess::Off;
     }
     match kind {
@@ -3944,7 +3951,7 @@ async fn providers(app: &AppHandle, include_inactive: bool) -> ProvidersDto {
     let s = state.settings.lock().await.clone();
     let cli = app.state::<CliBrains>();
     // Each CLI's status, checked again at most once a minute.
-    for kind in [ProviderKind::ClaudeCli, ProviderKind::CodexCli] {
+    for kind in ProviderKind::ALL.into_iter().filter(|k| k.is_cli()) {
         if !include_inactive && kind != s.assistant_provider {
             continue;
         }

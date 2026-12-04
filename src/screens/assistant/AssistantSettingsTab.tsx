@@ -42,7 +42,7 @@ import type {Brain} from './useBrain';
 import {voicesPerLanguage} from './VoicesPerLanguage';
 
 const t = strings.brain;
-const HOSTED: LlmProviderKind[] = ['anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli'];
+const HOSTED: LlmProviderKind[] = ['anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli', 'agy-cli'];
 /**
  * Sections of the settings document drawn by other screens. Every other
  * section is drawn here, in the document's order, so a section the backend
@@ -186,6 +186,7 @@ export function AssistantSettingsTab({
     'assistant.custom.privacy': privacy('custom'),
     'assistant.claude-cli.privacy': privacy('claude-cli'),
     'assistant.codex-cli.privacy': privacy('codex-cli'),
+    'assistant.agy-cli.privacy': privacy('agy-cli'),
   };
 
   const brainSection = section('assistant.brain');

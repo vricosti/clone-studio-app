@@ -26,7 +26,7 @@
 **
 ****************************************************************************/
 
-//! The assistant's CLI providers (`claude-cli`, `codex-cli`) wired into the
+//! The assistant's CLI providers (`claude-cli`, `codex-cli`, `agy-cli`) wired into the
 //! app: the private MCP instance they reach Clone Studio's tools through,
 //! the status of each CLI (found, version, signed in), Codex's model
 //! catalog, and one turn. The logic is in cs-agent (`cli`, `delegated`).
@@ -37,8 +37,10 @@
 //! of their own over the app (same engine, same clone queue, so the
 //! consent rule and the approval dialog are the same).
 //!
-//! Folders under the app data directory: `assistant-cli/claude` and
-//! `assistant-cli/codex` (each CLI's working directory, kept empty),
+//! Folders under the app data directory: `assistant-cli/claude`,
+//! `assistant-cli/codex` and `assistant-cli/agy` (each CLI's working
+//! directory, kept empty; Antigravity CLI's holds its agent's file during a
+//! turn),
 //! `assistant-cli/run` (0700: a run's private files, deleted after it).
 
 use cs_agent::cli::brain::CliBrain;
@@ -341,6 +343,15 @@ impl CliBrains {
             CliKind::Codex => Ok(models::codex_models(
                 &self.codex_catalog(Path::new(path), refresh).await?,
             )),
+            // The account's own list, asked from the program.
+            CliKind::Agy => {
+                let cwd = self.workdir(cli);
+                let _ = std::fs::create_dir_all(&cwd);
+                models::fetch_agy_models(Path::new(path), &self.home, &cwd, &|k| {
+                    std::env::var_os(k)
+                })
+                .await
+            }
         }
     }
 
@@ -450,7 +461,8 @@ impl CliBrains {
                 .filter(|m| !m.is_empty())
                 .map(String::from);
             let (catalog, model) = match cli {
-                CliKind::Claude => (None, chosen),
+                // No model chosen: Antigravity CLI's own default.
+                CliKind::Claude | CliKind::Agy => (None, chosen),
                 CliKind::Codex => {
                     let c = self.codex_catalog(&program, false).await?;
                     let m =

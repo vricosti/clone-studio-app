@@ -1164,6 +1164,7 @@ export const nl: Strings = {
       custom: 'Eigen endpoint',
       'claude-cli': "Claude Code (je aanmelding)",
       'codex-cli': "Codex (je aanmelding)",
+      'agy-cli': "Antigravity (je aanmelding)",
     },
     onThisComputer: 'op deze computer',
     use: (name) => `${name} gebruiken`,
@@ -1235,6 +1236,7 @@ export const nl: Strings = {
       custom: '',
       'claude-cli': '',
       'codex-cli': '',
+      'agy-cli': '',
     },
     apiKeyHint:
       'Bewaard in de instellingen op deze computer en alleen naar deze ' +
@@ -1274,10 +1276,12 @@ export const nl: Strings = {
         "Claude Code is de programmeeragent van Anthropic. Hier draait hij met alle ingebouwde tools uit (geen opdrachten, geen toegang tot bestanden, geen web) en mag hij alleen de tools van Clone Studio gebruiken.",
       codex:
         "Codex is de programmeeragent van OpenAI. Hier draait hij met alle ingebouwde tools uit (geen opdrachten, geen toegang tot bestanden, geen web), in zijn alleen-lezen sandbox, en mag hij alleen de tools van Clone Studio gebruiken.",
+      antigravity:
+        "Antigravity CLI is de programmeeragent van Google. Hier draait hij met alle ingebouwde tools uit (geen opdrachten, geen toegang tot bestanden, geen web) en mag hij alleen de tools van Clone Studio gebruiken.",
     },
     privacyCliTerms: "Het wordt verstuurd onder de voorwaarden en het gegevensbeleid van je abonnement.",
     privacyCliHistory:
-      "Het programma houdt ook zelf een verslag van deze gesprekken bij op deze computer, in zijn eigen map (~/.claude of ~/.codex).",
+      "Het programma houdt ook zelf een verslag van deze gesprekken bij op deze computer, in zijn eigen map (~/.claude, ~/.codex of ~/.gemini).",
     apiKeySaved: (hint) => `Sleutel opgeslagen: ${hint}`,
     apiKeyReplace: 'Vervangen',
     apiKeyClear: 'Sleutel verwijderen',

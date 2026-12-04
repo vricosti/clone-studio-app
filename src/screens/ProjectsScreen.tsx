@@ -47,7 +47,7 @@ import {strings} from '../i18n';
 
 const t = strings.projects;
 
-const KNOWN: LlmProviderKind[] = ['local', 'anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli'];
+const KNOWN: LlmProviderKind[] = ['local', 'anthropic', 'openai', 'google', 'custom', 'claude-cli', 'codex-cli', 'agy-cli'];
 
 /** "Codex · gpt-5.5-codex": the brain a project runs with. */
 const brainLabel = (p: Project) => {

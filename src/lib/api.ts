@@ -2591,13 +2591,14 @@ export const onAssistantMemory = (cb: (e: MemoryEvent) => void) =>
 // ------------------------------------------------- assistant: providers
 
 /**
- * Where the assistant's language model runs. `claude-cli` and `codex-cli`
- * are the vendors' own command-line agents (Claude Code, OpenAI Codex) run
+ * Where the assistant's language model runs. `claude-cli`, `codex-cli` and
+ * `agy-cli` are the vendors' own command-line agents (Claude Code, OpenAI
+ * Codex, Google's Antigravity CLI) run
  * on the user's existing sign-in (their subscription, no API key here),
  * restricted to Clone Studio's tools, which they call over a private MCP
  * instance; see `CliStatus`.
  */
-export type LlmProviderKind = 'local' | 'anthropic' | 'openai' | 'google' | 'custom' | 'claude-cli' | 'codex-cli';
+export type LlmProviderKind = 'local' | 'anthropic' | 'openai' | 'google' | 'custom' | 'claude-cli' | 'codex-cli' | 'agy-cli';
 
 /**
  * What leaves the machine with a provider, ids for the UI to word:
@@ -2637,11 +2638,12 @@ export interface PrivacyNotice {
   neverSent: string[];
   /**
    * CLI providers: the vendor's coding agent that receives it
-   * (`claude-code`, `codex`), run with the user's own subscription and
-   * restricted here to Clone Studio's tools; `destination` is then the
-   * vendor ("Anthropic", "OpenAI"). null for an API provider.
+   * (`claude-code`, `codex`, `antigravity`), run with the user's own
+   * subscription and restricted here to Clone Studio's tools; `destination`
+   * is then the vendor ("Anthropic", "OpenAI", "Google"). null for an API
+   * provider.
    */
-  delegatedAgent: 'claude-code' | 'codex' | null;
+  delegatedAgent: 'claude-code' | 'codex' | 'antigravity' | null;
   /** A note on the vendor's terms: on Gemini's free tier Google may use the content to improve its products. */
   termsNote: 'google-free-tier' | null;
 }
@@ -2761,7 +2763,7 @@ export interface ProviderSettings {
 export interface AssistantProviders {
   /** The provider turns use. `local` by default. */
   active: LlmProviderKind;
-  /** One entry per kind, in the order local, anthropic, openai, custom, claude-cli, codex-cli. */
+  /** One entry per kind, in the order local, anthropic, openai, google, custom, claude-cli, codex-cli, agy-cli. */
   providers: ProviderSettings[];
 }
 

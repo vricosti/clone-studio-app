@@ -673,6 +673,37 @@ impl Session {
         }
     }
 
+    /// Ends it politely: stdin is closed and the program gets `grace` to
+    /// end by itself (one that saves its state while it ends), then the
+    /// whole group is killed anyway. Its exit code, when it ended by
+    /// itself, and the end of stderr.
+    pub async fn finish(mut self, grace: Duration) -> (Option<i32>, String) {
+        let _ = self.stdin.shutdown().await;
+        drop(self.stdin);
+        let out = &mut self.out;
+        let child = &mut self.run.child;
+        let ended = tokio::time::timeout(grace, async {
+            // Read to the end: a program blocked on a full pipe would
+            // never exit.
+            let mut sink = Vec::new();
+            let _ = out.read_to_end(&mut sink).await;
+            child.wait().await.ok()
+        })
+        .await
+        .ok()
+        .flatten();
+        self.run.kill_tree().await;
+        let stderr = match self.stderr.take() {
+            Some(t) => tokio::time::timeout(Duration::from_secs(2), t)
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        (ended.and_then(|s| s.code()), stderr)
+    }
+
     /// Ends it: the whole group killed; the end of stderr returned.
     pub async fn close(mut self) -> String {
         self.run.kill_tree().await;
