@@ -2356,6 +2356,10 @@ impl WorkflowHost for AppFlowHost {
         assistant::say_alone(&self.app, text).await
     }
 
+    async fn hush(&self) {
+        assistant::hush_notice(&self.app).await;
+    }
+
     fn clip_playing(&self) -> bool {
         self.app.state::<AppState>().clips.clip_playing()
     }

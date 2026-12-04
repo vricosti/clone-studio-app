@@ -3820,6 +3820,12 @@ pub(crate) async fn hush_for_answer(app: &AppHandle) {
     log::info!("hands-free: the user answered over the question; it went quiet");
 }
 
+/// A spoken notice ([`say_alone`]) still being generated or said goes
+/// quiet: what it asked was answered meanwhile.
+pub(crate) async fn hush_notice(app: &AppHandle) {
+    app.state::<Assistant>().speaker.hush().await;
+}
+
 /// Barge-in: speech during a turn stops it (its speech at once).
 pub(crate) async fn interrupt_for_hands_free(app: &AppHandle) {
     let state = app.state::<AppState>();

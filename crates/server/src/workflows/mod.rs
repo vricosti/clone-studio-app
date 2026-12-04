@@ -591,6 +591,10 @@ pub trait WorkflowHost: ReferenceHost {
     /// when the slot was busy and nothing was said (the engine says it
     /// later, if the step is still the same).
     async fn say(&self, text: &str) -> bool;
+    /// Silences what [`Self::say`] is generating or saying now: the step it
+    /// asks was answered meanwhile (a voice model on the CPU can take
+    /// longer to generate a prompt than the user takes to click).
+    async fn hush(&self) {}
     /// Says `text` with voice `voice_id` (the new voice's first words).
     async fn speak_with(&self, voice_id: &str, text: &str) -> ApiResult<()>;
 
@@ -1544,6 +1548,8 @@ pub struct Workflows {
     /// A prompt that could not be said (the turn slot was busy), with the
     /// epoch it belongs to. Said when the slot frees, dropped if stale.
     deferred: std::sync::Mutex<Option<(u64, String)>>,
+    /// A step's prompt is being generated or said by the host now.
+    saying: std::sync::atomic::AtomicBool,
     /// The stop of the cancellable progress step running now: reachable
     /// without the lock its work holds.
     progress_stop: std::sync::Mutex<Option<CancellationToken>>,
@@ -1728,6 +1734,7 @@ impl Workflows {
             me: me.clone(),
             epoch: AtomicU64::new(0),
             deferred: std::sync::Mutex::new(None),
+            saying: std::sync::atomic::AtomicBool::new(false),
             progress_stop: std::sync::Mutex::new(None),
             said: std::sync::Mutex::new(None),
             hinted: std::sync::Mutex::new(None),
@@ -3268,6 +3275,7 @@ impl Workflows {
 
     /// Applies `input` to the running workflow (the lock is held).
     async fn apply(&self, g: &mut Option<Running>, input: Input) -> Outcome {
+        self.hush_prompt().await;
         let Some(run) = g.as_mut() else {
             return Outcome {
                 view: json!({"cancelled": true}),
@@ -3456,6 +3464,7 @@ impl Workflows {
     /// user's Cancel, "annule", the model's `workflow_cancel`).
     pub async fn cancel(&self, workflow_id: Option<&str>) -> ApiResult<Outcome> {
         self.stop_progress();
+        self.hush_prompt().await;
         let (me, w) = (self.arc(), workflow_id.map(String::from));
         let h = tokio::spawn(async move {
             let mut g = me.run.lock().await;
@@ -4513,6 +4522,24 @@ impl Workflows {
         ))
     }
 
+    /// [`WorkflowHost::say`] for a step's prompt, marked while it lasts so
+    /// that an answer can silence it ([`Self::hush_prompt`]).
+    async fn say_step(&self, text: &str) -> bool {
+        self.saying.store(true, Ordering::SeqCst);
+        let said = self.host.say(text).await;
+        self.saying.store(false, Ordering::SeqCst);
+        said
+    }
+
+    /// The step was answered: its prompt, if still being generated or
+    /// said, goes quiet instead of asking what was just answered.
+    async fn hush_prompt(&self) {
+        if self.saying.load(Ordering::SeqCst) {
+            log::info!("workflow: the step was answered over its prompt; it went quiet");
+            self.host.hush().await;
+        }
+    }
+
     fn speak(&self, say: Option<String>) {
         let Some(text) = say.filter(|s| !s.trim().is_empty()) else {
             return;
@@ -4528,7 +4555,7 @@ impl Workflows {
             if !me.after_clip(epoch).await {
                 return;
             }
-            if me.host.say(&text).await {
+            if me.say_step(&text).await {
                 log::info!("workflow: prompt said");
             } else {
                 log::info!("workflow: prompt deferred (the turn slot is busy)");
@@ -4591,7 +4618,7 @@ impl Workflows {
         if !self.after_clip(epoch).await {
             return;
         }
-        if self.host.say(&text).await {
+        if self.say_step(&text).await {
             log::info!("workflow: deferred prompt said");
         } else {
             self.unmark_said(epoch, &text);
