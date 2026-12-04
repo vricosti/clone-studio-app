@@ -171,6 +171,7 @@ fn player_clip(node: &Node) -> Option<HostClip> {
 }
 
 struct Inner {
+    brain: Option<super::protocol::BrainBadge>,
     output_volume: Option<u8>,
     /// The active cloned voice's display name (`Stage::set_active_voice`).
     active_voice: Option<String>,
@@ -393,6 +394,7 @@ impl Stage {
             inner: Mutex::new(Inner {
                 output_volume: None,
                 active_voice: None,
+                brain: None,
                 nav: (false, false),
                 installation: None,
                 install_forwarded: None,
@@ -646,7 +648,23 @@ impl Stage {
                 .to_json(),
             );
         }
+        messages.push(
+            ServerMsg::Brain {
+                brain: g.brain.clone(),
+            }
+            .to_json(),
+        );
         messages
+    }
+
+    /// The host's current brain only, independent of scene and model context.
+    pub fn set_brain(&self, report: &crate::brains::BrainsReport) {
+        let brain = super::protocol::BrainBadge::from_report(report);
+        let mut g = self.lock();
+        if g.brain != brain {
+            g.brain = brain.clone();
+            self.send(&ServerMsg::Brain { brain });
+        }
     }
 
     /// Whether back and forward can move now (the workflow engine says).
@@ -3302,7 +3320,7 @@ pub(crate) mod tests {
     async fn rev_scene_patch_and_resync() {
         let s = Stage::new("fr");
         let (first, mut rx, _g) = s.connect();
-        assert_eq!(first.len(), 4);
+        assert_eq!(first.len(), 5);
         assert!(first[0].contains("\"welcome\"") && first[1].contains("\"root\":null"));
         let r1 = s
             .show(&choice_scene(), Some("Choix"), Allow::Blocks)
@@ -3329,6 +3347,61 @@ pub(crate) mod tests {
         assert_eq!(s.rev(), 2);
         assert_eq!(s.clear().unwrap(), 3);
         assert!(s.scene().is_none());
+    }
+
+    #[test]
+    fn brain_badge_snapshots_changes_and_clearing() {
+        use crate::brains::{BrainChoice, tests::report};
+        let stage = Stage::new("en");
+        let (initial, mut rx, _page) = stage.connect();
+        let last: Value = serde_json::from_str(initial.last().unwrap()).unwrap();
+        assert_eq!(last, json!({"type": "brain", "brain": null}));
+        let mut r = report();
+        r.pending = Some(BrainChoice {
+            provider: "local".into(),
+            model: None,
+            effort: None,
+        });
+        stage.set_brain(&r);
+        let messages = texts(&mut rx);
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["brain"]["provider"], "claude-cli");
+        assert_eq!(messages[0]["brain"]["model"], "Claude Sonnet");
+        stage.set_brain(&r);
+        assert!(texts(&mut rx).is_empty());
+        let current = r.brains.iter_mut().find(|b| b.current).unwrap();
+        current.models[0].name = Some("Claude Sonnet 5.5".into());
+        stage.set_brain(&r);
+        assert_eq!(texts(&mut rx)[0]["brain"]["model"], "Claude Sonnet 5.5");
+        let snapshot: Value = serde_json::from_str(stage.resync().last().unwrap()).unwrap();
+        assert_eq!(snapshot["brain"]["model"], "Claude Sonnet 5.5");
+        let current = r.brains.iter_mut().find(|b| b.current).unwrap();
+        current.model = "example-model".into();
+        stage.set_brain(&r);
+        assert_eq!(texts(&mut rx)[0]["brain"]["model"], "example-model");
+        r.brains
+            .iter_mut()
+            .find(|b| b.current)
+            .unwrap()
+            .model
+            .clear();
+        stage.set_brain(&r);
+        assert_eq!(texts(&mut rx)[0]["brain"]["model"], "");
+        r.brains.iter_mut().find(|b| b.current).unwrap().state = "needs_key".into();
+        stage.set_brain(&r);
+        assert_eq!(
+            texts(&mut rx),
+            vec![json!({"type": "brain", "brain": null})]
+        );
+        r.brains.iter_mut().find(|b| b.current).unwrap().state = crate::brains::READY.into();
+        stage.set_brain(&r);
+        texts(&mut rx);
+        r.brains.clear();
+        stage.set_brain(&r);
+        assert_eq!(
+            texts(&mut rx),
+            vec![json!({"type": "brain", "brain": null})]
+        );
     }
 
     #[tokio::test]

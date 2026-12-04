@@ -23,7 +23,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Listener, Manager};
 
 use crate::assistant::{self, Phase};
 use crate::clips::{ReferenceVersion, Slot};
@@ -37,6 +37,7 @@ use crate::voices::ReferenceText;
 
 /// Managed by Tauri next to [`AppState`].
 pub struct StageHost {
+    brain_refresh: Arc<tokio::sync::Notify>,
     pub stage: Arc<Stage>,
     pub workflows: Arc<Workflows>,
     pub window: Arc<AppWindow>,
@@ -202,6 +203,7 @@ impl StageHost {
             }),
             stage,
             workflows,
+            brain_refresh: Arc::new(tokio::sync::Notify::new()),
             token: TokenCell::new(settings.stage_token.clone().unwrap_or_default()),
             server: tokio::sync::Mutex::new(None),
             error: Mutex::new(None),
@@ -489,6 +491,7 @@ pub const EV_BRAIN_CHOSEN: &str = "init://brain-chosen";
 /// requests (the window's dialogs and the cards show the same ones;
 /// answering on one clears the other).
 pub fn start_at_launch(app: &AppHandle) {
+    connect_brain(app);
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         apply_settings(&handle).await;
@@ -498,6 +501,34 @@ pub fn start_at_launch(app: &AppHandle) {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
     });
+}
+
+/// Coalesce changes and build reports serially so an older report cannot
+/// overwrite a newer one. Settings events follow applied (not pending) switches.
+fn connect_brain(app: &AppHandle) {
+    let wake = app.state::<StageHost>().brain_refresh.clone();
+    for event in [
+        crate::settings_api::EV_SETTINGS_CHANGED,
+        assistant::EV_STATUS,
+    ] {
+        let wake = wake.clone();
+        app.listen(event, move |_| wake.notify_one());
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        use cs_server::brains::BrainsHost;
+        loop {
+            let report = crate::brains::AppBrains(app.clone()).brains().await;
+            app.state::<StageHost>().stage.set_brain(&report);
+            wake.notified().await;
+        }
+    });
+}
+
+pub fn refresh_brain(app: &AppHandle) {
+    if let Some(host) = app.try_state::<StageHost>() {
+        host.brain_refresh.notify_one();
+    }
 }
 
 /// App exit: the page is told, the server stops, our window closes.

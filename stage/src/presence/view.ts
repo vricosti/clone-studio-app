@@ -22,7 +22,8 @@ import {
   type VisualState,
   type WorkKind,
 } from './engine/visual';
-import type {PresenceState, PresenceStyleId} from '../protocol';
+import type {BrainBadge, PresenceState, PresenceStyleId} from '../protocol';
+import {BrainView} from './brain';
 import type {StageAudio} from './feed';
 
 export interface VisualOf {
@@ -172,6 +173,7 @@ export class PresenceView {
   private marks = new Marks();
   private state: PresenceState = 'idle';
   private active = true;
+  private brain = new BrainView();
 
   constructor(audio: StageAudio, style: PresenceStyleId = 'ring') {
     this.el = document.createElement('div');
@@ -180,7 +182,7 @@ export class PresenceView {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'presence-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.el.append(this.canvas);
+    this.el.append(this.canvas, this.brain.el, this.brain.label);
     this.engine = new PresenceEngine(this.canvas, audio, style, this.marks.draw);
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -195,6 +197,7 @@ export class PresenceView {
     new ResizeObserver((entries) => {
       const r = entries[entries.length - 1].contentRect;
       this.engine.resize(r.width, r.height);
+      this.el.dataset.brainSize = Math.min(r.width, r.height) < 120 ? 'hidden' : Math.min(r.width, r.height) < 240 ? 'mark' : 'full';
     }).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.updateRunning());
     this.updateRunning();
@@ -207,6 +210,10 @@ export class PresenceView {
     this.engine.setState(v.state, v.work);
     this.engine.setAlert(v.alert);
     this.marks.target = s === 'blocked' ? 'blocked' : s === 'loading' || s === 'transcribing' || s === 'tool' ? s : null;
+  }
+
+  setBrain(brain: BrainBadge | null) {
+    this.brain.set(brain);
   }
 
   get current() {

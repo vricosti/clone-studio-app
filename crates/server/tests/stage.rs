@@ -1612,6 +1612,10 @@ async fn websocket_hello_mirroring_and_resync() {
     assert_eq!(next_json(&mut a).await["type"], "scene");
     assert_eq!(next_json(&mut a).await["type"], "cards");
     assert_eq!(next_json(&mut a).await["type"], "presence");
+    assert_eq!(
+        next_json(&mut a).await,
+        json!({"type": "brain", "brain": null})
+    );
     let mut b = open(
         port,
         Some(format!("http://localhost:{port}")),
@@ -1620,7 +1624,7 @@ async fn websocket_hello_mirroring_and_resync() {
     .await
     .unwrap();
     hello(&mut b, TOKEN).await;
-    for _ in 0..4 {
+    for _ in 0..5 {
         next_json(&mut b).await;
     }
     assert_eq!(stage.pages(), 2);

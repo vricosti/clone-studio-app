@@ -434,6 +434,20 @@ What changed since the first version of this document, for the page:
     new capability. The sound moves sample-exactly with an 8 ms fade out
     and in (cs-audio), its end judged again from the new place.
 
+47. **Current brain badge** (2026-12-04). The host sends `brain` with
+    `brain: {provider, name, model} | null` on connection, resync, and a
+    change of display identity. It comes from `BrainsReport::current()`
+    and `model_label`, never the pending choice. Unconfigured brains have
+    no badge; unnamed models use their id (or the existing alias label),
+    and an empty model leaves just the provider. The presence centres an
+    original line glyph, provider name and model on a theme-coloured
+    surface; at less than 240 px it shows only the glyph, below 120 px and
+    in the corner it hides the badge. One non-live accessible label stays
+    part of the presence control. No client command, scene property or
+    model context is added. Glyphs `chip`, `endpoint`, `gemini`, `dialogue`
+    extend the icon set; `sparkle` and `bolt` are reused. Existing vendor
+    artwork is deliberately not reused for this badge.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -537,6 +551,11 @@ user, checked in code.**
   can hold several later.
 
 ### Messages, server to page
+
+`brain` carries `{brain: {provider: string, name: string, model: string} | null}`:
+display identity for the presence (change 47). `null` clears it. It is included
+in every connection/resync snapshot and broadcast only when changed, without
+changing the scene revision. It never crosses into a custom iframe.
 
 | type | fields | meaning |
 |---|---|---|
@@ -677,6 +696,12 @@ Escape hatch
   page's colours). Nothing else crosses the frame.
 
 ## The presence as a control
+
+The host's current brain badge sits at the centre of the animation (change
+47), with provider and model names as plain text. Its surface follows the
+light/dark theme. It does not intercept gestures or change the control's
+action. The small corner form hides it to keep scene content clear; the
+accessible identity is non-live, so animation frames do not announce it.
 
 As in the app's Conversation tab, a press on the voice animation is the one
 manual control. The rule is the host's alone (`src-tauri/src/press.rs`),

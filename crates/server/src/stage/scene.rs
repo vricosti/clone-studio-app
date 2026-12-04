@@ -105,9 +105,10 @@ const NOTICE_TONES: &[&str] = &["neutral", "info", "success", "warning", "danger
 const SIZES: &[&str] = &["sm", "md", "lg"];
 /// The icons buttons and options may name (the page draws these only).
 pub const ICONS: &[&str] = &[
-    "claude", "chatgpt", "grok", "book", "mic", "video", "file", "voice", "wave", "model",
-    "settings", "trash", "download", "play", "stop", "check", "warning", "info", "close", "globe",
-    "pencil", "scissors", "sparkle", "bolt", "clock", "plus", "folder", "image", "audio",
+    "chip", "endpoint", "gemini", "dialogue", "claude", "chatgpt", "grok", "book", "mic", "video",
+    "file", "voice", "wave", "model", "settings", "trash", "download", "play", "stop", "check",
+    "warning", "info", "close", "globe", "pencil", "scissors", "sparkle", "bolt", "clock", "plus",
+    "folder", "image", "audio",
 ];
 
 use EventName as E;
