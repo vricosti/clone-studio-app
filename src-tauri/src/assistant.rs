@@ -1839,6 +1839,10 @@ async fn run_agent_timed(
             Ok(false) => None,
             Err(e) => Some(e),
         }
+    } else if voice_commands::asks_a_brain(&user_text, &name) {
+        // Before `host_command`: "ask ChatGPT …" names a brain without
+        // switching to it.
+        crate::ask_brain::start_spoken(app, &user_text).await
     } else if let Some(cmd) = voice_commands::host_command(&user_text, &name) {
         crate::brains::command(app, cmd).await
     } else if let Some(h) = app.try_state::<crate::stage::StageHost>() {

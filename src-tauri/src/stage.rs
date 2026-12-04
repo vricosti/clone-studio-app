@@ -74,6 +74,7 @@ pub const REQUIRED_WORKFLOWS: &[&str] = &[
     "send_voice_message",
     "generated_audio",
     "choose_voice_for_model",
+    "ask_brain",
 ];
 
 /// Of [`REQUIRED_WORKFLOWS`] and cs-server's hand-over targets, those
@@ -165,6 +166,10 @@ impl StageHost {
                 Arc::new(crate::desktop::Def),
                 Arc::new(cs_server::workflows::choose_brain::Def {
                     brains: Arc::new(crate::brains::AppBrains(app.clone())),
+                }),
+                Arc::new(cs_server::workflows::ask_brain::Def {
+                    brains: Arc::new(crate::brains::AppBrains(app.clone())),
+                    host: Arc::new(crate::ask_brain::AppAsk { app: app.clone() }),
                 }),
                 Arc::new(cs_server::workflows::audio_devices::Def {
                     host: Arc::new(crate::audio_devices::AppAudioDevices { app: app.clone() }),

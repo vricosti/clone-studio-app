@@ -112,6 +112,12 @@ pub enum Ty {
     Seconds,
     /// A number counting from 1 among what the step shows (voice 2).
     Index,
+    /// One of the assistant's brains, by its provider id, named as the AI
+    /// to ask ("ask ChatGPT …": `openai`; `ask_brain`).
+    Brain,
+    /// The words for a named AI after its name ("ask ChatGPT *to summarise
+    /// this book*"; `ask_brain`).
+    Question,
 }
 
 impl Ty {
@@ -136,11 +142,13 @@ impl Ty {
             Self::LinkUse => "link-use",
             Self::Seconds => "seconds",
             Self::Index => "index",
+            Self::Brain => "brain",
+            Self::Question => "question",
         }
     }
 
     /// Every type, for the readers that take one by its name.
-    pub const ALL: [Ty; 19] = [
+    pub const ALL: [Ty; 21] = [
         Self::Text,
         Self::VoiceName,
         Self::Person,
@@ -160,6 +168,8 @@ impl Ty {
         Self::LinkUse,
         Self::Seconds,
         Self::Index,
+        Self::Brain,
+        Self::Question,
     ];
 
     /// The type of that name ([`Self::as_str`]).
@@ -361,6 +371,11 @@ pub fn parse(lang: Lang, ty: Ty, said: &str, known: Known<'_>) -> Option<Value> 
         Ty::LinkUse => super::clone_voice::link_use_said(lang, said).map(Value::from),
         // A link said in the request (a sentence or a pasted line).
         Ty::Url => cs_engine::media::find_link(said).map(Value::from),
+        // "Ask ChatGPT to …": the AI named, and the words after its name.
+        Ty::Brain => super::ask_brain::read(lang, said).map(|a| Value::from(a.provider)),
+        Ty::Question => super::ask_brain::read(lang, said)
+            .and_then(|a| a.question)
+            .map(Value::from),
         // Read with their step's own words (`edit_words`).
         Ty::Text | Ty::Choice | Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
@@ -377,6 +392,7 @@ fn closed(ty: Ty) -> bool {
             | Ty::VoiceModel
             | Ty::Language
             | Ty::LinkUse
+            | Ty::Brain
     )
 }
 
@@ -411,6 +427,14 @@ pub fn ask_step(
             tr!(lang, params::ask::SEND_FORM),
             tr!(lang, params::field::VALUE),
         ),
+        Ty::Brain => (
+            tr!(lang, params::ask::BRAIN),
+            tr!(lang, params::field::VALUE),
+        ),
+        Ty::Question => (
+            tr!(lang, params::ask::QUESTION),
+            tr!(lang, params::field::QUESTION),
+        ),
         _ => (
             tr!(lang, params::ask::VALUE),
             tr!(lang, params::field::VALUE),
@@ -424,7 +448,7 @@ pub fn ask_step(
     let mut s = super::Step::new(p.ask, title, say, expects);
     s.can_back = false;
     match p.ty {
-        Ty::Text => {
+        Ty::Text | Ty::Question => {
             s.focus = 1;
             s.dictation = true;
         }
@@ -458,7 +482,9 @@ pub fn read_answer(
                 return None;
             }
             match p.ty {
-                Ty::Text | Ty::Recipient | Ty::Person | Ty::VoiceName => Some(t.into()),
+                Ty::Text | Ty::Question | Ty::Recipient | Ty::Person | Ty::VoiceName => {
+                    Some(t.into())
+                }
                 ty if closed(ty) => super::voice::named_option(lang, options, t)
                     .map(Value::from)
                     .or_else(|| parse(lang, ty, t, known))

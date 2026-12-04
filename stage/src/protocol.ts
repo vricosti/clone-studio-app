@@ -263,6 +263,15 @@ export interface TranscriptTurn {
 
 export interface TranscriptProps {
   turns: TranscriptTurn[];
+  /**
+   * `markdown`: the assistant turns are Markdown (another AI's answer),
+   * drawn by the page as inert text (`blocks/markdown.ts`). Default `plain`.
+   */
+  format?: 'plain' | 'markdown';
+  /** The chat's header: who answers, its icon (`ICONS`), its model. */
+  name?: string;
+  icon?: string;
+  model?: string;
 }
 
 export interface CustomProps {

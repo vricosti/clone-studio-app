@@ -1073,6 +1073,131 @@ test('player slider maths: pointer and keys, within the clip', () => {
   }
 }
 
+// ------------------------------------------------------------ markdown (ask_brain)
+
+const allEls = (el) => [el, ...el.querySelectorAll('div, span, p, a, img, script, iframe, code, pre, strong, em, table, li')];
+
+test('markdown: an injection comes out inert', () => {
+  const evil = '<img src=x onerror=alert(1)> <script>alert(2)</script> [click](javascript:alert(3)) ![x](https://example.org/a.png) [ok](data:text/html,hi)';
+  const blocks = S.parseMarkdown(evil);
+  assert.equal(blocks.length, 1);
+  const el = S.renderMarkdown(evil);
+  assert.equal(el.querySelectorAll('img').length, 0, 'no image element');
+  assert.equal(el.querySelectorAll('script').length, 0, 'no script element');
+  assert.equal(el.querySelectorAll('a').length, 0, 'never a link element');
+  assert.ok(el.textContent.includes('<img src=x onerror=alert(1)>'), 'the tag shows as text');
+  assert.ok(!el.textContent.includes('javascript:'), 'a javascript: address is not shown as a target');
+  for (const e of allEls(el)) {
+    for (const k of e.attributes.keys()) assert.ok(!/^on|^href$|^src$/i.test(k), `attribute ${k}`);
+  }
+  assert.equal(S.safeHref('javascript:alert(1)'), null);
+  assert.equal(S.safeHref(' JAVASCRIPT:alert(1)'), null);
+  assert.equal(S.safeHref('data:text/html,x'), null);
+  assert.equal(S.safeHref('https://example.org/a b'), null);
+  assert.equal(S.safeHref('https://example.org/a'), 'https://example.org/a');
+});
+
+test('markdown: headings, lists, emphasis, code, quotes, tables', () => {
+  const src = [
+    '# Title',
+    '',
+    'Some **bold**, *italic*, ~~gone~~ and `code` with snake_case_name.',
+    'Next line.',
+    '',
+    '- one',
+    '- two',
+    '  - nested',
+    '1. first',
+    '2. second',
+    '',
+    '> quoted',
+    '',
+    '```js',
+    'const a = "<b>";',
+    '```',
+    '',
+    '| Name | Age |',
+    '|:-----|----:|',
+    '| Alice | 30 |',
+    '| Bob | 41 |',
+    '',
+    '---',
+    'See [the site](https://example.org/x).',
+  ].join('\n');
+  const b = S.parseMarkdown(src);
+  assert.deepEqual(
+    b.map((x) => x.t),
+    ['h', 'p', 'list', 'list', 'quote', 'code', 'table', 'hr', 'p'],
+  );
+  assert.equal(b[0].level, 1);
+  const kinds = b[1].kids.map((k) => k.t);
+  for (const k of ['strong', 'em', 'del', 'code', 'br']) assert.ok(kinds.includes(k), k);
+  assert.ok(b[1].kids.some((k) => k.t === 'text' && k.s.includes('snake_case_name')), 'underscores inside a word stay');
+  assert.equal(b[2].items.length, 2);
+  assert.equal(b[2].items[1][1].t, 'list', 'nested list');
+  assert.equal(b[3].ordered, true);
+  assert.equal(b[5].lang, 'js');
+  assert.equal(b[5].text, 'const a = "<b>";');
+  assert.deepEqual(b[6].align, ['left', 'right']);
+  assert.equal(b[6].rows.length, 2);
+  const el = S.renderMarkdown(src);
+  assert.equal(el.querySelectorAll('table').length, 1);
+  assert.equal(el.querySelector('.md-table').getAttribute('tabindex'), '0', 'the table scrolls by keyboard too');
+  assert.equal(el.querySelectorAll('pre').length, 1);
+  assert.equal(el.querySelector('pre').textContent, 'const a = "<b>";');
+  assert.ok(el.querySelector('.md-copy'), 'code blocks have the page’s Copy');
+  const link = el.querySelector('.md-link');
+  assert.equal(link.textContent, 'the site');
+  assert.equal(link.getAttribute('title'), 'https://example.org/x');
+  assert.ok(el.querySelector('.md-link-url').textContent.includes('https://example.org/x'));
+});
+
+test('markdown: deep nesting and unclosed marks stay bounded', () => {
+  const deep = '> '.repeat(200) + 'x';
+  const el = S.renderMarkdown(deep);
+  assert.ok(el.textContent.includes('x'));
+  const stars = '*'.repeat(5000) + 'a' + '['.repeat(3000);
+  assert.ok(S.renderMarkdown(stars).textContent.length >= 7900);
+  assert.deepEqual(S.parseMarkdown('```\nnever closed'), [{t: 'code', lang: '', text: 'never closed'}]);
+});
+
+test('transcript: markdown answers, header, plain questions, page-own Copy', () => {
+  const {r, scene} = mount();
+  r.render(
+    node('stack', 'root', {}, [
+      node('transcript', 'ab-thread', {
+        format: 'markdown',
+        name: 'ChatGPT (OpenAI)',
+        icon: 'chatgpt',
+        model: 'GPT-5.4',
+        turns: [
+          {role: 'user', text: 'Summarise **Dune**'},
+          {role: 'assistant', text: '## Summary\n\n- **Paul** <b>x</b>'},
+        ],
+      }),
+    ]),
+  );
+  const q = (s) => scene.querySelector(s);
+  assert.ok(q('.b-transcript').classList.contains('is-chat'));
+  assert.equal(q('.b-chat-name').textContent, 'ChatGPT (OpenAI)');
+  assert.equal(q('.b-chat-model').textContent, 'GPT-5.4');
+  assert.equal(q('.b-chat-icon').children.length, 1, 'the provider icon');
+  const turns = scene.querySelectorAll('.b-turn');
+  assert.equal(turns.length, 2);
+  // The user's words stay plain text.
+  assert.equal(turns[0].querySelector('.b-turn-text').textContent, 'Summarise **Dune**');
+  assert.equal(turns[1].querySelector('.b-turn-who').textContent, 'ChatGPT (OpenAI)');
+  assert.ok(turns[1].querySelector('.md-h2'));
+  assert.ok(turns[1].querySelector('strong'));
+  assert.equal(turns[1].querySelectorAll('b').length, 0, 'HTML stays text');
+  assert.ok(!turns[1].querySelector('.b-turn-copy').hidden, 'an answer has Copy');
+  assert.ok(turns[0].querySelector('.b-turn-copy').hidden, 'a question has none');
+  // Plain transcripts are unchanged.
+  r.render(node('stack', 'root', {}, [node('transcript', 't', {turns: [{role: 'assistant', text: '**x**'}]})]));
+  assert.equal(scene.querySelector('.b-turn-text').textContent, '**x**');
+  assert.ok(scene.querySelector('.b-chat-head').hidden);
+});
+
 // ------------------------------------------------------------ activeVoice
 
 test('activeVoice protocol message parses string and null, refuses others', () => {
