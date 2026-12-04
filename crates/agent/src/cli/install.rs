@@ -40,6 +40,17 @@
 //! | Grok | `https://x.ai/cli/install.sh` (bash) | `https://x.ai/cli/install.ps1` | none official | docs.x.ai/build/overview |
 //! | Gemini | `npm install -g @google/gemini-cli` (Node 20+) | same | `brew install gemini-cli` | github.com/google-gemini/gemini-cli |
 //! | opencode | `https://opencode.ai/v2/install` (bash) | none (no supported package manager) | `brew install anomalyco/tap/opencode-v2`, `npm install -g @opencode/cli` | opencode.ai/docs |
+//! | GitHub Copilot CLI (`copilot`) | `brew install --cask copilot-cli`, then `npm install -g @github/copilot` (Node 22+), then `https://gh.io/copilot-install` (bash) | `winget install GitHub.Copilot`, then npm | (in order, left) | docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli |
+//!
+//! GitHub Copilot CLI's script comes last, for a computer with neither
+//! Homebrew nor npm: its link redirects to `raw.githubusercontent.com`, a
+//! host that serves every account's files, so that script is also pinned
+//! to its vendor's folder of the host ([`Script::final_path_prefix`]). It
+//! runs with `PREFIX` and `GITHUB_TOKEN` emptied and `VERSION=latest`: the
+//! script then installs the latest release into `$HOME/.local/bin`, which
+//! [`login_path`] always puts on the PATH it runs with, so its question
+//! about adding that folder to the PATH (read from `/dev/tty`) is never
+//! reached; no token of the user's environment is sent.
 //!
 //! The same table gives the commands shown to a user who installs it
 //! themselves ([`Vendor::manual`]): a script as the one-liner its vendor
@@ -88,6 +99,8 @@ pub enum Vendor {
     Gemini,
     /// opencode (anomalyco): detected and installable, not a brain.
     Opencode,
+    /// GitHub Copilot CLI (`copilot`): detected and installable, not a brain.
+    Copilot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +138,11 @@ pub struct Script {
     /// The only hosts it may be served from (the URL's own and the hosts
     /// it redirects to).
     pub hosts: Vec<String>,
+    /// For a script served from a host its vendor shares with others (a
+    /// code host's raw files): the folder of that host the script must
+    /// come from once redirects are followed. A host alone would not say
+    /// whose script it is.
+    pub final_path_prefix: Option<String>,
     pub interpreter: Interpreter,
     /// Variables the vendor documents for unattended runs.
     pub env: Vec<(String, String)>,
@@ -246,12 +264,13 @@ pub struct InstallPlan {
 
 impl Vendor {
     /// Every CLI the app looks for.
-    pub const ALL: [Vendor; 6] = [
+    pub const ALL: [Vendor; 7] = [
         Self::Agy,
         Self::Claude,
         Self::Codex,
         Self::Opencode,
         Self::Grok,
+        Self::Copilot,
         Self::Gemini,
     ];
 
@@ -263,6 +282,7 @@ impl Vendor {
             Self::Grok => "grok",
             Self::Gemini => "gemini",
             Self::Opencode => "opencode",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -274,6 +294,7 @@ impl Vendor {
             "grok-cli" => Some(Self::Grok),
             "gemini-cli" => Some(Self::Gemini),
             "opencode-cli" => Some(Self::Opencode),
+            "copilot-cli" => Some(Self::Copilot),
             _ => None,
         }
     }
@@ -318,12 +339,14 @@ impl Vendor {
                 MethodSpec::Script {
                     url,
                     hosts,
+                    final_path_prefix,
                     env,
                     doc_line,
                     ..
                 } => Method::Script(Script {
                     url: url.clone(),
                     hosts: hosts.clone(),
+                    final_path_prefix: final_path_prefix.clone(),
                     interpreter: spec
                         .interpreter()
                         .expect("validated by cli-installers.json catalog"),
@@ -711,6 +734,18 @@ pub fn pinned(url: &url::Url, hosts: &[&str]) -> bool {
         && url.host_str().is_some_and(|h| hosts.contains(&h))
 }
 
+/// Whether the address a script was finally served from is the vendor's:
+/// on one of its hosts and, when the script declares one, under its folder
+/// of that host.
+pub fn served_from_vendor(url: &url::Url, script: &Script) -> bool {
+    let hosts: Vec<&str> = script.hosts.iter().map(String::as_str).collect();
+    pinned(url, &hosts)
+        && script
+            .final_path_prefix
+            .as_deref()
+            .is_none_or(|p| url.path().starts_with(p))
+}
+
 /// Why an installation did not happen, in plain words (English; the
 /// caller may translate by kind).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -837,10 +872,14 @@ pub async fn fetch_script(script: &Script) -> Result<Fetched, InstallError> {
             None => InstallError::Network(e.to_string()),
         }
     })?;
-    if !pinned(resp.url(), &host_refs) {
-        return Err(InstallError::NotPinned(
-            resp.url().host_str().unwrap_or("?").to_string(),
-        ));
+    if !served_from_vendor(resp.url(), script) {
+        let host = resp.url().host_str().unwrap_or("?");
+        // A script pinned to a folder: the path says what was refused
+        // (never the query, which could hold anything).
+        return Err(InstallError::NotPinned(match script.final_path_prefix {
+            Some(_) => format!("{host}{}", resp.url().path()),
+            None => host.to_string(),
+        }));
     }
     let resp = resp
         .error_for_status()
@@ -1393,6 +1432,44 @@ mod tests {
                 &all(),
                 Some("/bin/bash install.sh"),
             ),
+            (
+                Vendor::Copilot,
+                Os::Windows,
+                &all(),
+                Some("winget install --exact --id GitHub.Copilot"),
+            ),
+            (
+                Vendor::Copilot,
+                Os::MacOs,
+                &all(),
+                Some("brew install --cask copilot-cli"),
+            ),
+            (
+                Vendor::Copilot,
+                Os::Linux,
+                &npm_only,
+                Some("npm install -g @github/copilot"),
+            ),
+            // Its script last, when neither package manager is here.
+            (
+                Vendor::Copilot,
+                Os::Linux,
+                &Prereqs {
+                    downloader: true,
+                    ..none.clone()
+                },
+                Some("GITHUB_TOKEN= PREFIX= VERSION=latest /bin/bash install.sh"),
+            ),
+            (
+                Vendor::Copilot,
+                Os::MacOs,
+                &Prereqs {
+                    brew: None,
+                    ..all()
+                },
+                Some("npm install -g @github/copilot"),
+            ),
+            (Vendor::Copilot, Os::Linux, &none, None),
         ];
         for (v, os, pre, want) in cases {
             let got = v.plan(*os, pre);
@@ -1543,6 +1620,32 @@ mod tests {
                 ],
             ),
             (Vendor::Opencode, Windows, &[]),
+            (
+                Vendor::Copilot,
+                MacOs,
+                &[
+                    "brew install --cask copilot-cli",
+                    "npm install -g @github/copilot",
+                    "curl -fsSL https://gh.io/copilot-install | bash",
+                ],
+            ),
+            (
+                Vendor::Copilot,
+                Linux,
+                &[
+                    "brew install --cask copilot-cli",
+                    "npm install -g @github/copilot",
+                    "curl -fsSL https://gh.io/copilot-install | bash",
+                ],
+            ),
+            (
+                Vendor::Copilot,
+                Windows,
+                &[
+                    "winget install GitHub.Copilot",
+                    "npm install -g @github/copilot",
+                ],
+            ),
         ];
         for v in Vendor::ALL {
             for os in Os::ALL {
@@ -1578,6 +1681,10 @@ mod tests {
         assert_eq!(Vendor::Grok.sign_in_command(), None);
         assert_eq!(Vendor::Codex.npm_package(), Some("@openai/codex"));
         assert_eq!(Vendor::Grok.npm_package(), None);
+        assert_eq!(Vendor::Copilot.sign_in_command(), None);
+        assert_eq!(Vendor::Copilot.npm_package(), Some("@github/copilot"));
+        assert_eq!(Vendor::for_choice("copilot-cli"), Some(Vendor::Copilot));
+        assert_eq!(Vendor::Copilot.program(), "copilot");
     }
 
     /// An old npm global: removed with its own Node's npm first on PATH
@@ -1623,6 +1730,45 @@ mod tests {
                 }
             }
         }
+        // A script on a host shared with other accounts: only its
+        // vendor's folder of that host, and only for that script.
+        let copilot = Vendor::Copilot
+            .methods(Os::Linux)
+            .into_iter()
+            .find_map(|m| match m {
+                Method::Script(s) => Some(s),
+                _ => None,
+            })
+            .unwrap();
+        let from = |u: &str| served_from_vendor(&url::Url::parse(u).unwrap(), &copilot);
+        assert!(from(
+            "https://raw.githubusercontent.com/github/copilot-cli/refs/heads/main/install.sh"
+        ));
+        assert!(!from(
+            "https://raw.githubusercontent.com/other/copilot-cli/main/install.sh"
+        ));
+        assert!(!from(
+            "https://raw.githubusercontent.com/github/copilot-cli-x/main/install.sh"
+        ));
+        assert!(!from(
+            "https://raw.githubusercontent.com/github/copilot-cli/../../other/x/install.sh"
+        ));
+        assert!(!from(
+            "https://raw.githubusercontent.com/github/copilot-cli/%2e%2e/%2e%2e/other/install.sh"
+        ));
+        assert!(!from("https://gh.io/copilot-install"));
+        assert!(!from(
+            "https://gist.githubusercontent.com/github/copilot-cli/install.sh"
+        ));
+        for v in Vendor::ALL {
+            for os in Os::ALL {
+                for m in v.methods(os) {
+                    if let Method::Script(s) = m {
+                        assert_eq!(s.final_path_prefix.is_some(), v == Vendor::Copilot, "{v:?}");
+                    }
+                }
+            }
+        }
         let hosts = &["chatgpt.com", "releases.openai.com"];
         let ok = |u: &str| pinned(&url::Url::parse(u).unwrap(), hosts);
         assert!(ok("https://releases.openai.com/codex/install.sh"));
@@ -1634,11 +1780,43 @@ mod tests {
         assert!(!ok("https://raw.githubusercontent.com/x/install.sh"));
     }
 
+    /// Network (GitHub's hosts only); nothing is run. The documented link
+    /// is followed to the vendor's folder of the shared host and the
+    /// script is the bash one read for the decision entry.
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn the_copilot_script_is_fetched_through_its_redirect() {
+        let script = Vendor::Copilot
+            .methods(Os::Linux)
+            .into_iter()
+            .find_map(|m| match m {
+                Method::Script(s) => Some(s),
+                _ => None,
+            })
+            .unwrap();
+        let fetched = fetch_script(&script).await.unwrap();
+        let text = String::from_utf8(fetched.bytes).unwrap();
+        assert!(text.starts_with("#!/usr/bin/env bash"), "{:.40}", text);
+        assert!(text.contains("${PREFIX:-$HOME/.local}"));
+        assert!(text.contains("[ -n \"$GITHUB_TOKEN\" ]"));
+        assert!(text.contains("[ \"${VERSION}\" = \"latest\" ]"));
+        // Without the path pin's folder the same link is refused.
+        let other = Script {
+            final_path_prefix: Some("/github/another-repository/".into()),
+            ..script
+        };
+        assert!(matches!(
+            fetch_script(&other).await,
+            Err(InstallError::NotPinned(at)) if at.starts_with("raw.githubusercontent.com/github/copilot-cli/")
+        ));
+    }
+
     #[tokio::test]
     async fn an_unpinned_script_is_refused_before_any_request() {
         let s = Script {
             url: "https://127.0.0.1:1/install.sh".into(),
             hosts: vec!["chatgpt.com".into()],
+            final_path_prefix: None,
             interpreter: Interpreter::Sh,
             env: vec![],
             doc_line: String::new(),

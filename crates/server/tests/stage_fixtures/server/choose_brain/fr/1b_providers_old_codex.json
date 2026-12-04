@@ -38,6 +38,12 @@
               "label": "Grok"
             },
             {
+              "description": "GitHub Copilot CLI (outil en ligne de commande) · Pas installé : Clone Studio peut l’installer",
+              "icon": "dialogue",
+              "id": "copilot-cli",
+              "label": "GitHub Copilot"
+            },
+            {
               "description": "Clé d’API d’un fournisseur, ou modèle local sur cet ordinateur",
               "icon": "plus",
               "id": "others",

@@ -50,12 +50,13 @@ use tauri::{AppHandle, Manager};
 use tokio_util::sync::CancellationToken;
 
 /// The setup cards' programs.
-const SETUP_CLIS: [&str; 5] = [
+const SETUP_CLIS: [&str; 6] = [
     "claude-cli",
     "codex-cli",
     "agy-cli",
     "opencode-cli",
     "grok-cli",
+    "copilot-cli",
 ];
 
 fn home() -> ApiResult<PathBuf> {

@@ -149,12 +149,18 @@ const OTHERS: &str = "others";
 
 /// The setup's vendor programs: (provider, card label, icon, the program
 /// installed, as the card says it). Also read by [`crate::brains::lines`].
-pub(crate) const CLIS: [(&str, &str, &str, &str); 5] = [
+pub(crate) const CLIS: [(&str, &str, &str, &str); 6] = [
     ("claude-cli", "Claude", "claude", "Claude Code"),
     ("codex-cli", "ChatGPT", "chatgpt", "Codex"),
     ("agy-cli", "Antigravity", "sparkle", "Antigravity CLI"),
     ("opencode-cli", "opencode", "bolt", "opencode"),
     ("grok-cli", "Grok", "grok", "Grok CLI"),
+    (
+        "copilot-cli",
+        "GitHub Copilot",
+        "dialogue",
+        "GitHub Copilot CLI",
+    ),
 ];
 
 /// "~/.nvm/versions/node/v20.19.5/bin": the folder of `path`, the home
@@ -1967,6 +1973,7 @@ impl Workflow for Chooser {
                 (w::provider::CODEX, "codex-cli"),
                 (w::provider::OPENCODE, "opencode-cli"),
                 (w::provider::GROK, "grok-cli"),
+                (w::provider::COPILOT, "copilot-cli"),
                 (w::provider::LOCAL, "local"),
             ]
             .into_iter()
@@ -2120,6 +2127,7 @@ mod tests {
                 "Antigravity",
                 "opencode",
                 "Grok",
+                "GitHub Copilot",
                 "Autres options"
             ]
         );
@@ -2242,6 +2250,7 @@ mod tests {
                 "claude-cli",
                 "agy-cli",
                 "opencode-cli",
+                "copilot-cli",
                 OTHERS
             ],
             "installed programs first, in their usual order"
