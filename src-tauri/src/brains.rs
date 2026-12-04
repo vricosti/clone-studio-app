@@ -639,13 +639,31 @@ impl BrainsHost for AppBrains {
                 }
                 let version = String::from_utf8_lossy(&version.stdout);
                 let name = vendor.name();
-                let msg = tr!(
-                    lang,
-                    app_brains::CLI_INSTALLED,
-                    name = name,
-                    version = version.trim()
-                );
-                stage::toast(&self.0, cs_server::stage::Tone::Info, &msg);
+                // Installed, but no brain of the assistant runs it: said
+                // as such on the cards the workflow goes back to, so that
+                // the choice never looks made (status `installed`: nothing
+                // was selected, the assistant's provider is unchanged).
+                // With its signed-in state when the program has a command
+                // that says it.
+                use cs_agent::cli::signin::SignedIn;
+                let msg = match crate::cli_install::signed_in(&self.0, choice).await {
+                    Some(SignedIn::Yes) => {
+                        tr!(lang, app_brains::CLI_SIGNED_IN_NOT_A_BRAIN_YET, name = name)
+                    }
+                    Some(SignedIn::No) => {
+                        tr!(
+                            lang,
+                            app_brains::CLI_SIGNED_OUT_NOT_A_BRAIN_YET,
+                            name = name
+                        )
+                    }
+                    Some(SignedIn::Unknown) | None => tr!(
+                        lang,
+                        app_brains::CLI_NOT_A_BRAIN_YET,
+                        name = name,
+                        version = version.trim()
+                    ),
+                };
                 return Ok(SwitchOutcome {
                     provider: choice.provider.clone(),
                     provider_name: name.into(),
@@ -710,7 +728,22 @@ impl BrainsHost for AppBrains {
         crate::cli_install::run(&self.0, choice, method, on_line, stop).await
     }
     async fn open_sign_in(&self, choice: &BrainChoice) -> ApiResult<()> {
-        crate::cli_install::open_sign_in(&self.0, choice).await
+        crate::cli_install::open_sign_in(&self.0, choice, None).await
+    }
+    async fn open_sign_in_method(&self, choice: &BrainChoice, method: &str) -> ApiResult<()> {
+        crate::cli_install::open_sign_in(&self.0, choice, Some(method)).await
+    }
+    async fn sign_in_start(&self, choice: &BrainChoice, method: &str) -> ApiResult<()> {
+        crate::cli_install::sign_in_start(&self.0, choice, method).await
+    }
+    async fn sign_in_view(&self, choice: &BrainChoice) -> Option<cs_server::CliSignInView> {
+        crate::cli_install::sign_in_view(&self.0, choice)
+    }
+    async fn sign_in_code(&self, choice: &BrainChoice, code: &str) -> ApiResult<()> {
+        crate::cli_install::sign_in_code(&self.0, choice, code).await
+    }
+    fn sign_in_stop(&self) {
+        crate::cli_install::sign_in_stop(&self.0);
     }
     async fn open_terminal(&self) -> ApiResult<()> {
         crate::cli_install::open_terminal()

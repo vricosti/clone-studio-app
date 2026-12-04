@@ -183,6 +183,8 @@ impl BrainsHost for Brains {
             return Ok(CliCheck::SignIn(CliSignIn {
                 name: "Codex".into(),
                 command: "codex login".into(),
+                methods: Vec::new(),
+                left: None,
             }));
         }
         Ok(CliCheck::Install(Box::new(CliInstall {

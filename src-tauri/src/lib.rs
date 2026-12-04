@@ -280,6 +280,7 @@ pub fn run() {
             app.manage(volume::Volume::default());
             app.manage(audio_devices::DeviceMemory::default());
             app.manage(brains::GuidedSetup::default());
+            app.manage(cli_install::SignIns::default());
             app.manage(owner::Owner::default());
             // Before the stage: the project workflow reaches the store.
             let project_store = cs_server::projects::ProjectStore::new(&data_dir);

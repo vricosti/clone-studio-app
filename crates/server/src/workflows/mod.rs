@@ -3088,6 +3088,13 @@ impl Workflows {
         if run.step.id == "setup-provider" {
             return Err(ApiError::forbidden(mt!(workflows::run::PROVIDER_BY_USER)));
         }
+        // A vendor program's running sign-in: its field takes the code the
+        // vendor's page gave the user, which goes to that program's stdin.
+        // Only the user's own typing on the page fills it: no answer, value
+        // or press of a model reaches the step.
+        if run.step.id == "sign-in-live" {
+            return Err(ApiError::forbidden(mt!(workflows::run::SIGN_IN_BY_USER)));
+        }
         if let Some(w) = workflow_id
             && w != run.id
         {

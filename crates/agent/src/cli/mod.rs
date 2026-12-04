@@ -53,6 +53,7 @@
 //! - [`launch`]: on Windows, running an npm `.cmd` shim through its target.
 //! - [`platform`]: program names, the home folder, the registry PATH.
 //! - [`models`]: the models and effort levels each CLI offers.
+//! - [`signin`]: a vendor's own sign-in run by the app (link, codes).
 //! - [`brain`]: the [`crate::delegated::DelegatedBrain`] over all of that.
 
 pub mod brain;
@@ -66,6 +67,7 @@ pub mod launch;
 pub mod models;
 pub mod platform;
 pub mod process;
+pub mod signin;
 pub mod stream;
 
 use crate::provider::ProviderKind;
