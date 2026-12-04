@@ -599,6 +599,7 @@ use cs_agent::cli::mirror::{Mirror, MirrorView};
 use cs_agent::cli::signin::TerminalSpec;
 
 const SPEC: TerminalSpec = TerminalSpec {
+    code: None,
     args: &[],
     hosts: &["login.example.org"],
     opens_browser: false,
@@ -786,6 +787,95 @@ async fn a_long_address_wraps_and_the_prompt_under_it_stays_on_the_screen() {
     assert_eq!(view.cursor.map(|c| c.1), Some(30));
     m.input(MirrorInput::Key(Key::Enter)).await.expect("Enter");
     shows(&m, |v| has(v, "taken: 14") || !v.running).await;
+}
+
+/// Needs Node on the PATH: the clipboard watch of a sign-in step, on the
+/// code prompt's stand-in in a real pseudo-terminal, with a clipboard the
+/// test sets. A code of the declared shape copied once the address is
+/// shown is written on the prompt's row, without Enter; a password-like
+/// text is not; and the watch ends with the mirror.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Node"]
+async fn a_copied_code_of_the_declared_shape_is_pasted_without_enter() {
+    use cs_agent::cli::code_watch::{Clip, ClipboardSource, watch};
+    use cs_agent::cli::signin::CodePattern;
+    use std::sync::{Arc, Mutex};
+
+    struct Fake(Mutex<(u64, Clip)>);
+    impl Fake {
+        fn copy(&self, text: &str) {
+            let mut g = self.0.lock().unwrap();
+            *g = (g.0 + 1, Clip::Text(text.into()));
+        }
+    }
+    impl ClipboardSource for Fake {
+        fn change(&self) -> Option<u64> {
+            Some(self.0.lock().unwrap().0)
+        }
+        fn read(&self) -> Clip {
+            self.0.lock().unwrap().1.clone()
+        }
+    }
+
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake_code_prompt.mjs");
+    let spawn = Spawn {
+        program: "node".into(),
+        args: vec![script.into_os_string()],
+        env: std::env::vars_os().collect(),
+        cwd: std::env::temp_dir(),
+        stdin: None,
+    };
+    let spec = TerminalSpec {
+        code: Some(CodePattern::GOOGLE),
+        ..SPEC
+    };
+    let m = Arc::new(
+        Mirror::start(&spawn, spec, Some((100, 30)), None)
+            .await
+            .expect("node starts in a pseudo-terminal"),
+    );
+    let holds = |text: &str| m.view().lines.iter().any(|l| l.contains(text));
+    // What the clipboard holds when the step starts is a code too: it
+    // must never be used.
+    let clip = Arc::new(Fake(Mutex::new((
+        1,
+        Clip::Text("4/0BeforeTheStep-0123456789_abcdef".into()),
+    ))));
+    let period = std::time::Duration::from_millis(40);
+    let task = tokio::spawn(watch(
+        Arc::downgrade(&m),
+        CodePattern::GOOGLE,
+        clip.clone(),
+        period,
+    ));
+    shows(&m, |v| has(v, "Paste the code:")).await;
+    assert!(m.address_shown());
+    tokio::time::sleep(period * 5).await;
+    assert!(!holds("BeforeTheStep"));
+    clip.copy("correct horse battery staple");
+    tokio::time::sleep(period * 5).await;
+    assert!(!holds("correct horse"));
+    clip.copy("4/0AbCdEfGhIjKlMnOpQrStUvWxYz-0123456789");
+    let view = shows(&m, |v| {
+        has(
+            v,
+            "Paste the code: 4/0AbCdEfGhIjKlMnOpQrStUvWxYz-0123456789",
+        )
+    })
+    .await;
+    // No Enter: the program is still on its prompt, and the code is
+    // written once.
+    tokio::time::sleep(period * 5).await;
+    assert!(view.running && !holds("taken:"));
+    assert!(!holds("4/0AbCdEfGhIjKlMnOpQrStUvWxYz-01234567894/0"));
+    // The mirror dropped (the step ended): the watch ends.
+    m.stop();
+    drop(m);
+    tokio::time::timeout(std::time::Duration::from_secs(5), task)
+        .await
+        .expect("the watch ends with the mirror")
+        .expect("no panic");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

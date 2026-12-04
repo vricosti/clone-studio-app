@@ -350,6 +350,9 @@ pub struct Mirror {
     /// The link went to the browser by itself already (or never will: the
     /// program opens it).
     opened: AtomicBool,
+    /// The screen has shown a sign-in link of the vendor's hosts at least
+    /// once: from then on a copied code may be expected.
+    address_shown: AtomicBool,
 }
 
 impl std::fmt::Debug for Mirror {
@@ -385,11 +388,35 @@ impl Mirror {
             session,
             spec,
             opened: AtomicBool::new(spec.opens_browser),
+            address_shown: AtomicBool::new(false),
         })
     }
 
     pub fn view(&self) -> MirrorView {
         read(&self.session.snapshot(), self.spec.hosts)
+    }
+
+    /// The program is still running.
+    pub fn running(&self) -> bool {
+        self.session.snapshot().ended.is_none()
+    }
+
+    /// The shape of the code this sign-in's page gives, when declared.
+    pub fn code_pattern(&self) -> Option<super::signin::CodePattern> {
+        self.spec.code
+    }
+
+    /// The program has shown its sign-in address (a link of the vendor's
+    /// hosts) on this screen, now or earlier.
+    pub fn address_shown(&self) -> bool {
+        if self.address_shown.load(Ordering::SeqCst) {
+            return true;
+        }
+        let shown = self.link().is_some();
+        if shown {
+            self.address_shown.store(true, Ordering::SeqCst);
+        }
+        shown
     }
 
     /// Waits until the screen is no longer at revision `seen` (or the

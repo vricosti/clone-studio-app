@@ -68,6 +68,7 @@
 pub mod acp;
 pub mod brain;
 pub mod catalog;
+pub mod code_watch;
 pub mod command;
 pub mod discover;
 pub mod install;

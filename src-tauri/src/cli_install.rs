@@ -730,13 +730,27 @@ pub async fn terminal_start(app: &AppHandle, choice: &BrainChoice) -> ApiResult<
             );
             cannot()
         })?;
+    let mirror = std::sync::Arc::new(mirror);
+    // A vendor that declares the shape of its sign-in code: a text of that
+    // shape copied while this screen shows the sign-in address is pasted
+    // on it. The watch holds no reference to the mirror between two looks
+    // and ends with it (`sign_in_stop` drops it), so nothing is looked at
+    // outside the step.
+    if let Some(pattern) = mirror.code_pattern() {
+        tauri::async_runtime::spawn(cs_agent::cli::code_watch::watch(
+            std::sync::Arc::downgrade(&mirror),
+            pattern,
+            std::sync::Arc::new(crate::clipboard::SystemClipboard),
+            cs_agent::cli::code_watch::PERIOD,
+        ));
+    }
     *app.state::<SignIns>()
         .1
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = Some(RunningScreen {
         provider: choice.provider.clone(),
         vendor,
-        mirror: std::sync::Arc::new(mirror),
+        mirror,
     });
     Ok(())
 }

@@ -187,6 +187,52 @@ pub struct TerminalSpec {
     /// The program opens the browser itself: the app offers the link's
     /// button and never opens the page on its own (it would open twice).
     pub opens_browser: bool,
+    /// The shape of the code the vendor's page gives the user to paste
+    /// on that screen, when it is established. With one, a text of that
+    /// shape copied while the screen shows its sign-in address is pasted
+    /// for the user ([`super::code_watch`]); without one, never.
+    pub code: Option<CodePattern>,
+}
+
+/// The shape of a sign-in code: a fixed prefix, then characters of the
+/// URL-safe alphabet (letters, digits, `-`, `_`), the whole within length
+/// bounds. Language-neutral: no word of the page or of the program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CodePattern {
+    pub prefix: &'static str,
+    /// The fewest characters after the prefix.
+    pub min_rest: usize,
+    /// The longest code, prefix included, in bytes.
+    pub max_len: usize,
+}
+
+impl CodePattern {
+    /// A Google OAuth authorization code. Google's documentation gives
+    /// the size ("Authorization codes: 256 bytes" at most,
+    /// <https://developers.google.com/identity/protocols/oauth2>, "Token
+    /// size") and one example, `4/P7q7W91a-oMsCeLvIaQm6bTrgtp7`
+    /// (<https://developers.google.com/identity/protocols/oauth2/native-app>,
+    /// the token request of step 5): the `4/` prefix, then letters, digits
+    /// and a hyphen. The alphabet taken is the URL-safe one (the example's
+    /// characters and `_`); the lower bound of 20 characters after the
+    /// prefix is ours, under the example's 28, so that a short text that
+    /// happens to start with `4/` is not a code.
+    pub const GOOGLE: Self = Self {
+        prefix: "4/",
+        min_rest: 20,
+        max_len: 256,
+    };
+
+    /// Whether `text` is, whole, a code of this shape.
+    pub fn matches(&self, text: &str) -> bool {
+        text.len() <= self.max_len
+            && text.strip_prefix(self.prefix).is_some_and(|rest| {
+                rest.len() >= self.min_rest
+                    && rest
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            })
+    }
 }
 
 /// The sign-in screen of `vendor`'s program. `None`: a program the app
@@ -202,24 +248,33 @@ pub fn terminal(vendor: Vendor) -> Option<TerminalSpec> {
     match vendor {
         // `claude auth login` (its help; the piped run above opened the
         // browser itself).
+        // No code shape: the one its page gives was not established from
+        // a document or from this repository.
         Vendor::Claude => Some(TerminalSpec {
             args: &["auth", "login"],
             hosts: &["claude.ai"],
             opens_browser: true,
+            code: None,
         }),
         // The bare program, signed out: "Sign in with ChatGPT", "Sign in
         // with Device Code", "Sign in another way".
+        // No code shape: its browser sign-in answers on a local port, and
+        // the device code is typed on the vendor's page, not here.
         Vendor::Codex => Some(TerminalSpec {
             args: &[],
             hosts: &["auth.openai.com"],
             opens_browser: true,
+            code: None,
         }),
         // The bare program, signed out: "Google OAuth", "Use a Google
         // Cloud project".
+        // Its Google sign-in asks for the authorization code of the page
+        // (`code_prompts` of the method above).
         Vendor::Agy => Some(TerminalSpec {
             args: &[],
             hosts: &["accounts.google.com"],
             opens_browser: true,
+            code: Some(CodePattern::GOOGLE),
         }),
         _ => None,
     }
