@@ -7,8 +7,11 @@ voice = "Avec quelle voix ?"
 text = "Que doit dire le message ? Dites-le ou écrivez-le."
 send_form = "L’envoyer comme message vocal ou comme document ?"
 value = "Quelle valeur ? Dites-la ou tapez-la."
+brain = "À quelle IA dois-je le demander ?"
+question = "Que voulez-vous demander ? Dites-le ou écrivez-le."
 
 [texts.field]
 recipient = "Nom de la personne ou de la discussion"
 text = "Le message"
+question = "Votre question"
 value = "La réponse"

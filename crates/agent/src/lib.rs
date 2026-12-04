@@ -25,6 +25,7 @@
 
 pub mod agent;
 pub mod answer_lang;
+pub mod ask;
 pub mod audio_commands;
 pub mod cli;
 pub mod clip_guard;

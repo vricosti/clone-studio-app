@@ -180,7 +180,7 @@ export function presenceSlot(node: PresenceNode): Block<PresenceNode> {
  * Copies `text`: the async Clipboard API, else a selection copy (a webview
  * that refuses the API in a frame still allows it on a click).
  */
-async function copyText(text: string): Promise<void> {
+export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     return;

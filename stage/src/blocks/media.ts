@@ -6,8 +6,11 @@
  * here are presentation between two patches (a running clock, a meter).
  */
 import {clock, secs, t} from '../i18n';
-import type {PlayerNode, ProgressNode, RangeNode, RecorderNode, TranscriptNode, TranscriptTurn} from '../protocol';
+import type {PlayerNode, ProgressNode, RangeNode, RecorderNode, TranscriptNode, TranscriptProps, TranscriptTurn} from '../protocol';
 import {Keyed, arr, domId, h, num, setAttr, setText, show, str} from './dom';
+import {hasIcon, icon} from './icons';
+import {copyText} from './layout';
+import {renderMarkdown} from './markdown';
 import type {Block, BlockContext} from './types';
 
 /** A press waits this long for the host's patch before the button comes back. */
@@ -665,29 +668,98 @@ export function range(node: RangeNode, ctx: BlockContext): Block<RangeNode> {
 
 export function transcript(node: TranscriptNode): Block<TranscriptNode> {
   const ol = h('ol', {class: 'b-transcript-turns'});
-  const el = h('div', {class: 'b-transcript', role: 'log', 'aria-live': 'off'}, ol);
-  type TurnEl = HTMLLIElement & {who: HTMLElement; say: HTMLElement};
+  // The chat's header (`ask_brain`): who answers, its icon, its model.
+  const headIcon = h('span', {class: 'b-chat-icon', 'aria-hidden': 'true'});
+  const headName = h('span', {class: 'b-chat-name'});
+  const headModel = h('span', {class: 'b-chat-model'});
+  const head = h('div', {class: 'b-chat-head', hidden: true}, headIcon, h('span', {class: 'b-chat-who'}, headName, headModel));
+  const el = h('div', {class: 'b-transcript', role: 'log', 'aria-live': 'off'}, head, ol);
+  type TurnEl = HTMLLIElement & {who: HTMLElement; say: HTMLElement; md: HTMLElement; copy: HTMLButtonElement; drawn: string | null; raw: string};
+  let markdown = false;
+  let name = '';
   const turns = new Keyed<TranscriptTurn, TurnEl>(
     ol,
     () => {
       const li = h('li', {class: 'b-turn'}) as TurnEl;
       li.who = h('span', {class: 'b-turn-who'});
       li.say = h('p', {class: 'b-turn-text'});
-      li.append(li.who, li.say);
+      li.md = h('div', {class: 'b-turn-md', hidden: true});
+      // "Copy" of an answer: the page's own button; it copies the
+      // answer's text as written (its Markdown).
+      li.copy = h('button', {type: 'button', class: 'b-text-copy b-turn-copy', hidden: true});
+      li.drawn = null;
+      li.raw = '';
+      let copied = 0;
+      const paint = () => {
+        const label = copied ? t().copied : t().copy;
+        setAttr(li.copy, 'data-label', label);
+        setAttr(li.copy, 'aria-label', label);
+      };
+      li.copy.addEventListener('click', () => {
+        void copyText(li.raw).then(
+          () => {
+            window.clearTimeout(copied);
+            copied = window.setTimeout(() => {
+              copied = 0;
+              paint();
+            }, 1500);
+            paint();
+          },
+          () => {},
+        );
+      });
+      paint();
+      li.append(li.who, li.say, li.md, li.copy);
       return li;
     },
     (li, turn) => {
       const user = turn.role === 'user';
-      li.className = `b-turn role-${user ? 'user' : 'assistant'}`;
-      setText(li.who, user ? t().you : t().assistant);
-      setText(li.say, str(turn.text));
+      const rich = markdown && !user;
+      li.className = `b-turn role-${user ? 'user' : 'assistant'}${rich ? ' is-markdown' : ''}`;
+      setText(li.who, user ? t().you : name || t().assistant);
+      li.raw = str(turn.text);
+      show(li.say, !rich);
+      show(li.md, rich);
+      li.copy.hidden = !rich;
+      if (rich) {
+        setText(li.say, '');
+        // Parsed again only when the text changed (a patch keeps the rest).
+        if (li.drawn !== li.raw) {
+          li.md.replaceChildren(renderMarkdown(li.raw));
+          li.drawn = li.raw;
+        }
+      } else {
+        li.md.replaceChildren();
+        li.drawn = null;
+        setText(li.say, li.raw);
+      }
     },
   );
+  let count = 0;
   const update = (n: TranscriptNode) => {
+    const p: Partial<TranscriptProps> = n.props ?? {};
+    markdown = p.format === 'markdown';
+    name = str(p.name);
+    el.classList.toggle('is-chat', markdown);
+    show(head, !!name);
+    setText(headName, name);
+    setText(headModel, str(p.model));
+    show(headModel, !!p.model);
+    headIcon.replaceChildren(hasIcon(p.icon) ? (icon(p.icon, 20) ?? '') : '');
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    turns.sync(arr<TranscriptTurn>(n.props?.turns), (_x, i) => String(i));
-    // Follow new turns only when the reader is already at the end.
-    if (atEnd) el.scrollTop = el.scrollHeight;
+    const list = arr<TranscriptTurn>(p.turns);
+    turns.sync(list, (_x, i) => String(i));
+    if (markdown && list.length > count && count > 0) {
+      // A new answer is read from its question down, not from its end.
+      const last = list.length - 1;
+      const at = turns.get(String(list[last].role === 'assistant' && last > 0 ? last - 1 : last));
+      const top = at?.offsetTop;
+      if (typeof top === 'number') el.scrollTop = Math.max(0, top - 8);
+    } else if (atEnd) {
+      // Follow new turns only when the reader is already at the end.
+      el.scrollTop = el.scrollHeight;
+    }
+    count = list.length;
   };
   update(node);
   return {el, update};

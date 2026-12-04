@@ -3071,3 +3071,249 @@ input::placeholder {
   direction: ltr;
   unicode-bidi: isolate;
 }
+
+/* ------------------------------------------------------------ chat answer (ask_brain) */
+
+/* A `transcript` with `format: markdown`: another AI's answer as a chat
+   page. Colours come from the theme variables, so light and dark follow. */
+.b-transcript.is-chat {
+  max-height: 70vh;
+}
+
+.b-chat-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.b-chat-icon {
+  display: inline-flex;
+  color: var(--text);
+}
+
+.b-chat-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.b-chat-name {
+  font-weight: 600;
+}
+
+.b-chat-model {
+  font-size: 0.82em;
+  color: var(--muted);
+}
+
+.is-chat .b-turn.is-markdown {
+  max-width: 100%;
+  width: 100%;
+  background: transparent;
+  padding: 4px 2px;
+}
+
+.is-chat .b-turn.role-user {
+  max-width: min(80%, 60ch);
+  white-space: pre-wrap;
+}
+
+.b-turn-copy {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.b-turn-md {
+  max-width: 72ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md-p {
+  margin: 0 0 0.8em;
+}
+
+.md-h {
+  font-weight: 650;
+  line-height: 1.3;
+  margin: 1.1em 0 0.5em;
+}
+
+.md-h1 {
+  font-size: 1.4em;
+}
+
+.md-h2 {
+  font-size: 1.25em;
+}
+
+.md-h3 {
+  font-size: 1.1em;
+}
+
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-size: 1em;
+}
+
+.md-list {
+  margin: 0 0 0.8em;
+  padding-inline-start: 1.6em;
+}
+
+.md-list li > .md-p {
+  margin: 0 0 0.3em;
+}
+
+.md-list li > .md-list {
+  margin-bottom: 0.3em;
+}
+
+.md-quote {
+  margin: 0 0 0.8em;
+  padding: 2px 0;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--border-strong);
+  color: var(--muted);
+}
+
+.md-hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.2em 0;
+}
+
+.md-code-inline,
+.md-pre {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.md-code-inline {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--surface-3);
+}
+
+/* Code reads left to right in every language. */
+.md-code {
+  margin: 0 0 0.9em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-2);
+  overflow: hidden;
+  direction: ltr;
+}
+
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8em;
+  color: var(--muted);
+}
+
+.md-copy {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 1px 10px;
+  cursor: pointer;
+}
+
+.md-copy::after {
+  content: attr(data-label);
+}
+
+.md-copy:focus-visible,
+.md-table:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.md-pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.5;
+}
+
+/* A wide table scrolls sideways inside the answer. */
+.md-table {
+  margin: 0 0 0.9em;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.md-table table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.md-table th,
+.md-table td {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.md-table th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.md-table .md-al-center {
+  text-align: center;
+}
+
+.md-table .md-al-right {
+  text-align: end;
+}
+
+/* Links are shown, never followed from the page. */
+.md-link {
+  color: var(--accent);
+  text-decoration: underline dotted;
+}
+
+.md-link.is-refused {
+  color: inherit;
+  text-decoration: none;
+}
+
+.md-link-url {
+  font-size: 0.85em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+.md-img {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-style: italic;
+}

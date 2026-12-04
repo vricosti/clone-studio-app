@@ -20,6 +20,7 @@
 //!   what it made); abandoned after [`IDLE_TIMEOUT`] without an answer.
 
 pub mod actions;
+pub mod ask_brain;
 pub mod audio_devices;
 pub mod audio_workbench;
 pub mod browse_directory;

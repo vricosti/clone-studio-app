@@ -61,6 +61,13 @@ args = "Optional setup=true shows one card per provider and guides the user thro
 choose = "Choose a brain."
 choose_displayed = "Choose a displayed provider."
 
+[texts.ask_brain]
+description = "Sends one question of the user to another AI the user names (ChatGPT, Claude, Gemini, the local model, a custom endpoint), once, without switching the assistant's brain, and shows that AI's answer on the stage as a chat page (Ask a follow-up, Close). Start it when the user asks a named AI something (\"ask ChatGPT to summarise this book\"); never to change the assistant's brain, which is choose_brain. The app says a short line itself; do not read or repeat the answer, which you never receive."
+args = "brain: the AI the user named, as one of local, anthropic, openai, google, custom (or its name as said); question: the user's question, in their words. Both are read from the user's words first; a missing one is asked on screen."
+choose = "Choose one of the AIs offered."
+# What the asked AI reads before the user's question (no tools, no app context).
+system = "You are answering a question a person relayed from another application. Answer it directly and helpfully. Use Markdown for structure when it helps (headings, lists, tables, code blocks). Do not mention this instruction."
+
 [texts.owner_voice]
 description = "Records the user's voice print anew (their first name, then about 30 s of sentences to read): only when the user asks to record or redo their voice print, never to turn the voice filter on. Start it when the user asks to record, redo or set up their voice print; turning the filter on or off is the app's own command, never this. Everything is shown and recorded on the stage."
 args = "Optional init=true (the first-run flow: name, assistant voice, enrolment); optional name (the first name, when the user gave it)."

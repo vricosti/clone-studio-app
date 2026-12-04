@@ -23,6 +23,8 @@ pub const MAX_SCENE_BYTES: usize = 128 * 1024;
 pub const MAX_CUSTOM_BYTES: usize = 200 * 1024;
 /// Longest scene title.
 pub const MAX_TITLE_CHARS: usize = 120;
+/// Longest text of one `transcript` turn.
+pub const MAX_TURN_CHARS: usize = 32_000;
 /// Most errors reported for one scene.
 const MAX_ERRORS: usize = 20;
 /// Ids of the host's own nodes (approval cards) start with this; a model's
@@ -335,9 +337,18 @@ const CATALOGUE: &[Spec] = &[
         children: false,
         events: &[],
     },
+    // `format: markdown`: the assistant turns are Markdown the page renders
+    // itself as inert text (no HTML, links never navigated, images never
+    // loaded); `name`, `icon`, `model`: the chat's header (who answers).
     Spec {
         kind: "transcript",
-        props: &[("turns", P::Turns, true)],
+        props: &[
+            ("turns", P::Turns, true),
+            ("format", P::Enum(&["plain", "markdown"]), false),
+            ("name", P::Str(120), false),
+            ("icon", P::Enum(ICONS), false),
+            ("model", P::Str(120), false),
+        ],
         children: false,
         events: &[],
     },
@@ -808,7 +819,9 @@ impl Checker<'_> {
                     Some("user" | "assistant") => {}
                     _ => return Err("role is user or assistant".into()),
                 }
-                text(&o["text"], 4000)
+                // An answer of another AI shown whole (`ask_brain`); the
+                // scene's own size limit still bounds the conversation.
+                text(&o["text"], MAX_TURN_CHARS)
             }),
             P::Doc => {
                 if !v.is_object() {

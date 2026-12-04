@@ -742,6 +742,19 @@ pub fn host_command(text: &str, name: &NameMatcher) -> Option<HostCommand> {
         .map(|s| HostCommand::Switch(s.into()))
 }
 
+/// The utterance opens (the name and fillers aside) with a question for a
+/// named AI ("ask ChatGPT to …", `ask_brain.toml`): the one-off question
+/// workflow `ask_brain`, started in code with the utterance as its request.
+/// No length limit: the question is the rest of the utterance.
+pub fn asks_a_brain(text: &str, name: &NameMatcher) -> bool {
+    let normalized = normalise(text);
+    let words: Vec<_> = normalized.split_whitespace().collect();
+    let lex = name.lexicon();
+    let (core, _) = name.strip(strip_fillers(&lex, &words));
+    let core = strip_fillers(&lex, core);
+    cs_server::workflows::ask_brain::read(lex.lang(), &core.join(" ")).is_some_and(|a| a.at == 0)
+}
+
 // ---------------------------------------------------------------- gate
 
 /// An error that will happen again on every turn until the user fixes it:
@@ -820,6 +833,20 @@ fn cause(kind: &str) -> Say {
         "cli-not-logged-in" => Say::CauseCliNotLoggedIn,
         "cli-too-old" => Say::CauseCliTooOld,
         _ => Say::CauseNoModel,
+    }
+}
+
+/// Why a provider gave no answer, as said after "<provider> could not
+/// answer:" (a one-off question, `ask_brain`): the cause of a blocking
+/// error, the busy or unreachable line of a passing one, else the generic
+/// error line. From the same sentences as the assistant's own errors.
+pub fn cause_line(lang: PromptLanguage, kind: &str) -> String {
+    if is_blocking_error(kind) {
+        say(lang, cause(kind), &[])
+    } else if is_transient_error(kind) {
+        phrase(lang, Phrase::Transient, kind)
+    } else {
+        say(lang, Say::OtherError, &[])
     }
 }
 
@@ -1579,6 +1606,55 @@ mod tests {
             "suivant le modèle que tu veux",
         ] {
             assert_eq!(history_command(said, &n), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn asking_a_named_ai_is_read_in_code() {
+        let fr = NameMatcher::new("Jarvis", &[]).in_language(Lang::from_code("fr"));
+        let en = NameMatcher::new("Jarvis", &[]).in_language(Lang::from_code("en"));
+        assert!(asks_a_brain(
+            "Jarvis, demande à ChatGPT de me faire un résumé de Dune",
+            &fr
+        ));
+        assert!(asks_a_brain(
+            "Demande au modèle local pourquoi le ciel est bleu.",
+            &fr
+        ));
+        assert!(asks_a_brain("Jarvis, ask Gemini to translate this", &en));
+        assert!(asks_a_brain("ask Claude", &en));
+        // Not a named AI, or not a request to ask it.
+        assert!(!asks_a_brain("Demande à Alice de me rappeler", &fr));
+        assert!(!asks_a_brain("Passe sur ChatGPT", &fr));
+        assert!(!asks_a_brain("What does ChatGPT cost? Ask Gemini.", &en));
+        // A brain switch is still a switch.
+        assert_eq!(
+            host_command("Passe sur ChatGPT", &fr),
+            Some(HostCommand::Switch("chatgpt".into()))
+        );
+    }
+
+    #[test]
+    fn a_failed_one_off_question_says_why() {
+        let en = PromptLanguage::English;
+        assert_eq!(
+            cause_line(en, "quota-exceeded"),
+            say(en, Say::CauseQuota, &[])
+        );
+        assert_eq!(cause_line(en, "auth"), say(en, Say::CauseAuth, &[]));
+        assert_eq!(
+            cause_line(en, "network"),
+            phrase(en, Phrase::Transient, "network")
+        );
+        assert_eq!(cause_line(en, "protocol"), say(en, Say::OtherError, &[]));
+        for k in [
+            "quota-exceeded",
+            "auth",
+            "server",
+            "protocol",
+            "not-configured",
+        ] {
+            assert!(!cause_line(PromptLanguage::French, k).is_empty(), "{k}");
         }
     }
 

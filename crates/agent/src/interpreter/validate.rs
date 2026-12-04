@@ -653,7 +653,17 @@ fn typed(p: &ParamDecl, v: &Value, ctx: &Context, said: &Said, start: bool) -> O
         Ty::Choice | Ty::LinkUse => {
             (p.options.is_empty() || p.options.iter().any(|o| o == s)).then(|| s.into())
         }
-        Ty::Text => said.mostly(s).then(|| s.into()),
+        Ty::Text | Ty::Question => said.mostly(s).then(|| s.into()),
+        // The AI to ask (`ask_brain`): a provider id or its name, one of
+        // whose names the user said.
+        Ty::Brain => {
+            let lang = cs_lang::Lang::from_code(&ctx.language);
+            let id = cs_server::workflows::ask_brain::provider_of(lang, s)?;
+            cs_server::brains::provider_names(lang, id)
+                .iter()
+                .any(|n| said.loosely(n))
+                .then(|| id.into())
+        }
         Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
 }

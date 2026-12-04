@@ -463,6 +463,27 @@ What changed since the first version of this document, for the page:
     extend the icon set; `sparkle` and `bolt` are reused. Existing vendor
     artwork is deliberately not reused for this badge.
 
+50. **Asking another AI, answer as a chat page** (2026-12-04, the user's
+    request: "ask ChatGPT to make me a summary of this book", the result
+    shown as on the vendor's site). `transcript` gains optional props:
+    `format` (`plain`, the default, or `markdown`), `name`, `icon` (one of
+    `ICONS`) and `model`; a turn's text may now hold 32 000 characters
+    (`scene::MAX_TURN_CHARS`). With `markdown`, the assistant turns are
+    drawn by the page's own renderer (`stage/src/blocks/markdown.ts`):
+    headings, paragraphs, bold, italic, strikethrough, inline code, fenced
+    code blocks with the page's Copy button, nested lists, quotes, rules
+    and tables (scrolling sideways). It builds DOM nodes and text only,
+    never `innerHTML`: an HTML tag shows as text; a link is never an `<a>`
+    (its words, and an `http`/`https` address shown beside them and in the
+    tooltip; any other scheme is dropped); an image is never loaded (its
+    description shows). The user's turns stay plain text. A header (icon,
+    name, model) stays on top, a page-own Copy copies an answer's
+    Markdown, and a new answer scrolls to its question. New workflow
+    `ask_brain` (below). Checked by `stage:check` (an `<img onerror>`, a
+    `<script>`, `javascript:` and `data:` links come out inert; the
+    blocks; deep nesting bounded). Not checked: the look in a real
+    webview, light or dark.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -680,7 +701,9 @@ Sound and media (the sound itself is recorded and played by the host)
 - `recorder` : `maxSecs` (1 to 30), `state: 'idle'|'recording'|'done'`, `elapsed?`, `label?`. Shows the level from `audio` frames. Host-bound: `record start|stop` records the reference on the host.
 - `player` : `clip` (`reference`, `reference-original`, `reference-cleaned`, `designed`, `isolation-original`, `isolation-vocals` or `isolation-voice-N`), `label?`, `durationSecs?`, `state: 'idle'|'playing'|'paused'`, `elapsed?`. Host-bound: `play start|stop|pause|resume` plays on the host's speakers (change 36); a slider with the time played on its left and the time left (negative) on its right sends `seek` (change 46).
 - `range` : `durationSecs`, `start`, `end`, `minSecs`, `maxSecs`, `source?` (a `source_id` the host gave), `label?`. A time-range picker; with a `source`, `play` plays the current range on the host.
-- `transcript` : `turns: [{role, text}]`. The conversation as text, when asked for.
+- `transcript` : `turns: [{role, text}]`. The conversation as text, when asked for. Optional
+  `format` (`plain` | `markdown`: the assistant turns are Markdown, drawn as inert text, links
+  never followed, images never loaded), `name`, `icon`, `model` (a chat header). Change 50.
 - `image` : `paste` (an id of the host's paste store; a model may name only the paste on screen), `alt`, `width?`, `height?`. A pasted image, fetched by the page with the token; click to zoom.
 - `settings` : `document` (a section of the backend settings document). Rendered generically.
 
@@ -1217,6 +1240,32 @@ the assistant's (remembered for that model) and is confirmed with it.
 Also started by the app right after a voice model with ready-made voices was installed at the
 assistant's request (arg `after_install`, title "Pocket TTS est installé", question "Voici ses voix
 pour votre langue…"), even when the language has only one voice.
+
+### `ask_brain`
+
+One question sent once to another AI the user names ("ask ChatGPT to summarise Dune", "demande à
+Gemini de …"), without switching the assistant's brain; the answer shown as a chat page. Started in
+code from the utterance (`voice_commands::asks_a_brain`, lexicon `ask_brain.toml`: an asking verb then
+the AI's name, or the name then the verb in languages that put it last), or by a model's
+`workflow_start` (its `brain` must have been said). Parameters: `brain` (`Ty::Brain`: a provider id,
+read from the words after the verb) and `question` (`Ty::Question`: the words after the name; what the
+user said wins over a model's value).
+
+| step | expects | then |
+|---|---|---|
+| `ab-brain` | choice among the brains, current first; not ready ones disabled with what to do, the vendors' programs (`*-cli`) disabled as "not available for a one-off question" | `ab-question`, or `ab-running` when the question is known |
+| `ab-question` | text (dictation) | `ab-running` |
+| `ab-running` | progress, cancellable; the question shows in `transcript#ab-thread` | `ab-answer`; a cancel or a failure goes back to the question (kept) with why |
+| `ab-answer` | choice: `follow-up`, `close`; `transcript#ab-thread` (`format: markdown`, `name`, `icon`, `model`) | `ab-follow-up`; done |
+| `ab-follow-up` | text (dictation), the thread above | `ab-running` |
+
+The request goes through the host's `AskHost` (src-tauri `ask_brain.rs`, `cs_agent::ask`): a provider
+built for this request from the settings, a neutral instruction (`model/workflows.toml`
+`ask_brain.system`), the thread then the question, no tools, no web, no app context. The thread lives
+only while the page is open (6 exchanges, 64 KiB, the oldest leaving first with a notice; an answer
+cut at 30 000 bytes); another brain starts a new thread. The app says only "Here is ChatGPT's answer";
+the answer is not read aloud and never reaches the assistant's model (the slots and the result carry
+the provider and the number of exchanges only).
 
 ### `models_list`
 

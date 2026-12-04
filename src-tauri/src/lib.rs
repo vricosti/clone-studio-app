@@ -3,6 +3,7 @@
 
 mod active_voice;
 mod artifacts;
+mod ask_brain;
 mod assistant;
 mod audio_devices;
 mod audio_encode;
