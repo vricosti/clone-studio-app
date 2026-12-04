@@ -399,6 +399,10 @@ pub struct SetupStatusDto {
     /// the policy's, then the catalogue's `first_run` entries), the
     /// policy's first; `run_setup` with `voiceModel` installs another.
     pub voice_model_candidates: Vec<SetupModelDto>,
+    /// The first-run candidate that is installed (`first_voice::active`),
+    /// which may not be the one a new installation gets: the install page
+    /// names it and offers its voices. `None`: no candidate is installed.
+    pub installed_voice_model: Option<SetupModelDto>,
     /// The speaker model (CAM++) is installed, or the build has none.
     pub speaker_model_ready: bool,
     /// The speaker model setup installs; `None` when the build has none.
@@ -553,6 +557,8 @@ impl From<cs_engine::SetupStatus> for SetupStatusDto {
                 c.sort_by_key(|m| !m.memory().planning_bytes().is_none_or(|b| hw.holds(b)));
                 c.into_iter().map(SetupModelDto::voice).collect()
             },
+            // Needs the engine: filled by `get_app_state`.
+            installed_voice_model: None,
             speaker_model_ready: s.speaker_model_ready,
             speaker_model: cs_engine::speaker::models::ALL
                 .first()
@@ -573,7 +579,15 @@ pub struct AppStateDto {
 #[tauri::command]
 pub async fn get_app_state(state: State<'_, AppState>) -> Result<AppStateDto> {
     let settings = SettingsView::from(&*state.settings.lock().await);
-    let setup = state.engine.setup_status().await.into();
+    let mut setup: SetupStatusDto = state.engine.setup_status().await.into();
+    if setup.voice_model_ready {
+        // `active` falls back to the policy's model when no candidate is
+        // installed (a voice model outside the first-run list): checked.
+        let model = cs_engine::first_voice::active(&state.engine).await.model();
+        if state.engine.model_installed(model).await {
+            setup.installed_voice_model = Some(SetupModelDto::voice(model));
+        }
+    }
     Ok(AppStateDto { settings, setup })
 }
 
@@ -2780,7 +2794,8 @@ mod tests {
                 "whisperModelReady":true,"voiceModelReady":true,"voiceModelName":"ZONOS3-Mini",
                 "voiceModelBytes": v["voiceModelBytes"], "voiceModel": v["voiceModel"],
                 "fallbackVoiceModel": v["fallbackVoiceModel"],
-                "voiceModelCandidates": v["voiceModelCandidates"], "speakerModelReady": false,
+                "voiceModelCandidates": v["voiceModelCandidates"],
+                "installedVoiceModel": null, "speakerModelReady": false,
                 "speakerModel": v["speakerModel"], "diarizerModelReady": true,
                 "diarizerModel": v["diarizerModel"]})
         );

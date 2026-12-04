@@ -112,6 +112,11 @@ export interface SetupStatus {
    * `runSetup(language, id)` installs another than the first.
    */
   voiceModelCandidates?: SetupModel[];
+  /**
+   * The first-run candidate that is installed, when one is: the install
+   * page names it and offers its voices, whatever it would have installed.
+   */
+  installedVoiceModel?: SetupModel | null;
   /** The speaker model (CAM++) is installed, or the build has none. */
   speakerModelReady?: boolean;
   /** The speaker model setup installs; null when the build has none. */

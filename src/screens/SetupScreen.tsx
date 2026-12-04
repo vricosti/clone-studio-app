@@ -367,10 +367,14 @@ export function SetupScreen({
   const mainCandidates = candidates.filter((c) => !c.others);
   const otherCandidates = candidates.filter((c) => c.others);
   const [chosen, setChosen] = useState<string | null>(null);
+  // An installed candidate is the one shown, with its voices: the policy's
+  // model may not be the one a previous run installed.
   const voiceModel: SetupModel | null =
+    (setup.voiceModelReady ? setup.installedVoiceModel : null) ??
     (fallback
       ? setup.fallbackVoiceModel
-      : (candidates.find((c) => c.id === chosen) ?? setup.voiceModel)) ?? null;
+      : (candidates.find((c) => c.id === chosen) ?? setup.voiceModel)) ??
+    null;
   // The speech-to-text model, chosen while none is installed: the three
   // recommended for the wizard's language, then the others.
   const stt = useSttChoice(!setup.whisperModelReady);
