@@ -282,7 +282,7 @@ export class PresenceView {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'presence-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.el.append(this.canvas, this.brain.el, this.brain.label);
+    this.el.append(this.canvas, this.brain.label);
     this.marks.style = style;
     this.engine = new PresenceEngine(this.canvas, audio, style, (ctx, f) => {
       this.marks.draw(ctx, f);
@@ -301,9 +301,6 @@ export class PresenceView {
     new ResizeObserver((entries) => {
       const r = entries[entries.length - 1].contentRect;
       this.engine.resize(r.width, r.height);
-      // The words sit under the figure, whose marks are fractions of this side.
-      this.el.style.setProperty('--presence-side', `${Math.min(r.width, r.height)}px`);
-      this.el.dataset.brainSize = Math.min(r.width, r.height) < 120 ? 'hidden' : Math.min(r.width, r.height) < 240 ? 'mark' : 'full';
     }).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.updateRunning());
     this.updateRunning();
@@ -318,9 +315,11 @@ export class PresenceView {
     this.marks.target = s === 'blocked' ? 'blocked' : s === 'loading' || s === 'transcribing' || s === 'tool' ? s : null;
   }
 
-  setBrain(brain: BrainBadge | null) {
+  /** Sets the brain in use; returns its words (provider and model names) for the tooltip. */
+  setBrain(brain: BrainBadge | null): string {
     this.brain.set(brain);
     this.paintBrain();
+    return this.brain.words;
   }
 
   /** The brain's icon for the canvas; again when the theme changes (a mark's one-colour parts). */

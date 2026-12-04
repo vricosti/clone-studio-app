@@ -957,7 +957,7 @@ What changed since the first version of this document, for the page:
       in one order, and the host, not a page, speaks the prompts (a
       second page says nothing twice). An event comes from whichever page
       the user acted on, as with a browser tab.
-    - **Left out, on purpose**: the brain's name under the presence and
+    - **Left out, on purpose**: the brain's mark and
       the attention marker are whatever the compact look draws at that
       size (it was made for a 104 by 52 tile); nothing was added for 48
       by 48. The status text for assistive technology exists in both
@@ -978,6 +978,25 @@ What changed since the first version of this document, for the page:
     it; only the code was read); a press on the presence in its new
     place; the presence's look while it speaks at 48 px; a screen
     reader's reading of two status texts.
+61. **No provider and model line under the presence** (2026-12-04, the
+    user's request: the caption under the figure, "<provider> (CLI)",
+    repeats what the mark at its centre already says). No message
+    changes, `protocol` stays 1; it replaces the line of muted text of
+    change 53.
+    - The page draws no text for the brain in any form (ring, orb, bars,
+      wave), at any size; the `.presence-brain` element, its size classes
+      (`data-brain-size`) and `--presence-side` are gone. The mark drawn
+      in the canvas is unchanged (change 53).
+    - The words stay where they are not drawn: the visually hidden label
+      that is part of the presence control's accessible name (unchanged),
+      and now the control's tooltip, whose second line is "<provider> ·
+      <model>" after the press action (`PresenceControl::setAbout`).
+    Checked: `npm run stage:check` (the label and the tooltip's words; no
+    element for the words), `npx tsc -p stage`. Looked at in headless
+    Edge, the development page's `still` demo with a brain named in the
+    address, the four forms, dark and light, and the compact look: the
+    mark, no text. Not verified: the tooltip as WebView2 and WebKit show
+    it (two lines), a screen reader's reading of the control's name.
 
 ## Why
 
@@ -1236,11 +1255,13 @@ Escape hatch
 
 The brain in use is part of the figure (changes 48 and 53): its icon is
 drawn by the presence's own canvas in the form's colour, at the centre of
-the ring (cut out of the orb's disc; above the bars and the wave), with the
-provider and model names as one line of muted text under the figure. No box,
-surface or border. It does not intercept gestures or change the control's
-action. The small corner form hides it to keep scene content clear; the
-accessible identity is non-live, so animation frames do not announce it.
+the ring (cut out of the orb's disc; above the bars and the wave). The
+provider and model names are not drawn (the user's request of 2026-12-04:
+the mark already says which brain it is, and the line under the figure
+repeated it): they are part of the control's accessible name and the second
+line of its tooltip, after the press action. No box, surface or border. It
+does not intercept gestures or change the control's action. The accessible
+identity is non-live, so animation frames do not announce it.
 
 As in the app's Conversation tab, a press on the voice animation is the one
 manual control. The rule is the host's alone (`src-tauri/src/press.rs`),

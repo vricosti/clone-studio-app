@@ -56,18 +56,19 @@ test('brain badge validates metadata, renders plain text, and clears', () => {
   const view = new S.BrainView();
   view.set(brain);
   assert.equal(view.label.textContent, 'Codex · GPT-5.5 Codex');
-  assert.equal(view.el.getAttribute('aria-hidden'), 'true');
   assert.equal(view.label.getAttribute('role'), null);
+  // The names are not drawn under the figure (the mark says which brain it
+  // is): they are the accessible label and the tooltip's words only.
+  assert.equal(view.el, undefined);
+  assert.equal(view.label.className, 'visually-hidden');
+  assert.equal(view.words, 'Codex · GPT-5.5 Codex');
   view.set({...brain, model: '<script>example</script>'});
-  assert.ok(view.el.textContent.includes('<script>example</script>'));
+  assert.ok(view.label.textContent.includes('<script>example</script>'));
+  assert.equal(view.label.children.length, 0);
   view.set(null);
-  assert.equal(view.el.hidden, true);
   assert.equal(view.label.textContent, '');
-  // The mark is the presence's own drawing (its canvas): the element holds
-  // the words only, no icon of its own and no box to style.
+  assert.equal(view.words, '');
   view.set(brain);
-  assert.equal(view.el.querySelector('svg'), null);
-  assert.deepEqual([...view.el.children].map((c) => c.className), ['presence-brain-name', 'presence-brain-model']);
   // The icon is the server's choice: a provider's mark in its own colours,
   // a neutral icon as a shape; none or an unknown one: the neutral `brain`.
   assert.equal(view.mark, S.MARKS.chatgpt);

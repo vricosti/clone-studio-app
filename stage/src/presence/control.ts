@@ -96,6 +96,7 @@ export class PresenceControl {
   private state: PresenceState = 'idle';
   private press: PressAction = 'pause';
   private label: HTMLElement;
+  private about = '';
   private quietUntil = 0;
   private hold: ReturnType<typeof setTimeout> | null = null;
   private pulse: ReturnType<typeof setTimeout> | null = null;
@@ -169,10 +170,17 @@ export class PresenceControl {
     this.hold = null;
   }
 
+  /** What the tooltip says after the press action: the brain in use, which is not drawn as text. */
+  setAbout(words: string) {
+    this.about = words;
+    this.render();
+  }
+
   private render() {
     const words = t().press[this.press];
     this.label.textContent = words;
-    this.el.title = words;
+    this.el.title = this.about ? `${words}
+${this.about}` : words;
     this.el.dataset.press = this.press;
   }
 }
