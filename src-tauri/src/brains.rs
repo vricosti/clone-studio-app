@@ -33,6 +33,15 @@ pub fn pending_assistant_setup(state: tauri::State<'_, GuidedSetup>) -> Option<S
         .map(|(choice, _)| choice.provider.clone())
 }
 
+/// `listBrains` in api.ts: the brains that are usable or found, for the
+/// Models screen. Information only.
+#[tauri::command]
+pub async fn list_brains(app: AppHandle) -> Vec<cs_server::BrainLine> {
+    let host = AppBrains(app);
+    let report = host.brains().await;
+    brains::lines(&report, &host.clis().await)
+}
+
 #[tauri::command]
 pub async fn resume_assistant_setup(app: AppHandle) -> Result<(), String> {
     let setup = app.state::<GuidedSetup>();

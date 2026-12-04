@@ -435,6 +435,7 @@ pub fn run() {
             owner::set_assistant_declined,
             owner::turn_off_voice_filter,
             brains::pending_assistant_setup,
+            brains::list_brains,
             brains::resume_assistant_setup,
             stage::get_stage_embed,
             stage::get_stage_install_shown,
