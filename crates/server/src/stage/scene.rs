@@ -108,7 +108,7 @@ pub const ICONS: &[&str] = &[
     "chip", "endpoint", "gemini", "dialogue", "claude", "chatgpt", "grok", "book", "mic", "video",
     "file", "voice", "wave", "model", "settings", "trash", "download", "play", "stop", "check",
     "warning", "info", "close", "globe", "pencil", "scissors", "sparkle", "bolt", "clock", "plus",
-    "folder", "image", "audio",
+    "folder", "image", "audio", "mouth", "ear", "brain",
 ];
 
 use EventName as E;
@@ -134,6 +134,12 @@ const CATALOGUE: &[Spec] = &[
             ("title", P::Str(200), false),
             ("tone", P::Enum(TONES), false),
             ("dismissible", P::Bool, false),
+            // `hud`: a panel of a list's section (an outline, an icon and
+            // a count in its header, an entrance animation).
+            ("look", P::Enum(&["plain", "hud"]), false),
+            ("icon", P::Enum(ICONS), false),
+            // Short text at the end of the header ("3 installed").
+            ("meta", P::Str(80), false),
         ],
         children: true,
         events: &[E::Dismiss],

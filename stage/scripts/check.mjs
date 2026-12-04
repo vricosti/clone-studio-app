@@ -261,6 +261,25 @@ test('progress: detail line, indeterminate without a fraction, percentage rounde
   assert.ok(el2.textContent.includes('Installed 39 packages'));
 });
 
+test('card: the hud look draws its icon and count in the header, the title still names it', () => {
+  const {r, scene} = mount();
+  r.render(
+    node('card', 'section-voice', {title: 'Speech synthesis', look: 'hud', icon: 'mouth', meta: '1 installed · 3 to install'}, [
+      node('text', 't', {text: 'x'}),
+    ]),
+  );
+  const el = scene.querySelector('.b-card');
+  assert.ok(el.classList.contains('look-hud'));
+  assert.ok(scene.querySelector('.b-card-icon').children.length === 1 && !scene.querySelector('.b-card-icon').hidden, 'the icon is drawn');
+  assert.equal(scene.querySelector('.b-card-meta').textContent, '1 installed · 3 to install');
+  assert.ok(el.getAttribute('aria-labelledby'), 'named by its title');
+  r.render(node('card', 'section-voice', {title: 'Plain'}, [node('text', 't', {text: 'x'})]));
+  const plain = scene.querySelector('.b-card');
+  assert.ok(plain.classList.contains('look-plain'));
+  assert.ok(scene.querySelector('.b-card-meta').hidden, 'no meta, nothing shown');
+  assert.ok(scene.querySelector('.b-card-icon').hidden, 'no icon, nothing shown');
+});
+
 test('a new form focus moves the keyboard to its first field, once', () => {
   const {r, scene} = mount();
   const st = new S.SceneStore();

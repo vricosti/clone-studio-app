@@ -1,0 +1,24 @@
+# The models list (models_list): its sections and their filters. Its other
+# texts are not translated yet: English is used for them.
+
+[texts]
+section_voice = "Síntese de voz"
+section_speech_to_text = "Reconhecimento de voz"
+section_language = "Cérebro"
+section_cleaner = "Limpeza de áudio"
+section_voice_detector = "Deteção de voz"
+filter_all = "Todos os modelos"
+count_installed.one = "1 instalado"
+count_installed.other = "{{n}} instalados"
+count_available.one = "1 por instalar"
+count_available.other = "{{n}} por instalar"
+count_ready.one = "1 cérebro"
+count_ready.other = "{{n}} cérebros"
+brains_title = "Os cérebros do assistente"
+local_installed = "Modelos locais instalados"
+nothing_installed_local = "Nenhum modelo local instalado."
+
+[lexicon]
+show = ["mostra", "mostre", "mostra só", "mostre só", "mostra apenas", "mostre apenas", "mostra somente", "mostre somente"]
+language = ["os llm", "os llms", "llm", "llms", "os modelos de linguagem", "modelos de linguagem"]
+brain = ["cérebro", "cérebros", "o cérebro", "os cérebros"]

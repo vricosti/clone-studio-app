@@ -43,6 +43,14 @@ const PATHS: Record<string, string> = {
   /** Slower, but more faithful. */
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2',
   plus: 'M12 5v14M5 12h14',
+  /** Lips: speech synthesis (the same path as the app's `Icon.tsx`). */
+  mouth:
+    'M3 12.5c2.5-3 4.8-5 7-4.6.8.2 1.3.9 2 .9s1.2-.7 2-.9c2.2-.4 4.5 1.6 7 4.6M3 12.5c3 4.2 6 5.8 9 5.8s6-1.6 9-5.8M3 12.5c3 .7 6 1 9 1s6-.3 9-1',
+  /** An ear: speech recognition (the same path as the app's `Icon.tsx`). */
+  ear: 'M5.5 9.5a6.5 6.5 0 0 1 13 0c0 3.3-2.6 4.4-3.3 7-.6 2.2-2 3.5-4.2 3.5-1.7 0-2.9-.9-3.4-2.2M9.3 9.8a2.9 2.9 0 0 1 5.8-.3c0 1.8-1.8 2.3-1.8 4',
+  /** Two hemispheres seen from above: the assistant's brain (language models). */
+  brain:
+    'M12 5v14.5M12 5a2.8 2.8 0 0 0-5.2-.8A3 3 0 0 0 4.3 8.3a3 3 0 0 0-.3 4.9 3 3 0 0 0 2.2 4.6A2.9 2.9 0 0 0 12 19.5M12 5a2.8 2.8 0 0 1 5.2-.8 3 3 0 0 1 2.5 4.1 3 3 0 0 1 .3 4.9 3 3 0 0 1-2.2 4.6 2.9 2.9 0 0 1-5.8 1.7M7.5 9.5c1.2 0 2 .7 2 1.8M16.5 9.5c-1.2 0-2 .7-2 1.8M7.8 15c.9-.6 1.9-.6 2.7 0M16.2 15c-.9-.6-1.9-.6-2.7 0',
   // The file browser's own (not offered to scenes by the server).
   folder: 'M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z',
   home: 'M4 11 12 4.5l8 6.5M6 9.5V19.5h12V9.5M10 19.5v-5h4v5',

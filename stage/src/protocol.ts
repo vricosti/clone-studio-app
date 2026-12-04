@@ -49,6 +49,16 @@ export interface CardProps {
   tone?: Tone;
   /** Escape or the close button sends `dismiss`. */
   dismissible?: boolean;
+  /**
+   * `hud`: a section panel (a list's family): a glowing outline with cut
+   * corners, an entrance sweep, its rows revealed one after the other (no
+   * motion under `prefers-reduced-motion`). Default `plain`.
+   */
+  look?: 'plain' | 'hud';
+  /** A line icon before the title (one of `ICONS`). */
+  icon?: string;
+  /** Short text at the end of the header ("3 installed · 12 to install"). */
+  meta?: string;
 }
 
 export interface HeadingProps {

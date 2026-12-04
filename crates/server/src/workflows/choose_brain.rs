@@ -58,8 +58,8 @@ enum Setup {
 const OTHERS: &str = "others";
 
 /// The setup's vendor programs: (provider, card label, icon, the program
-/// installed, as the card says it).
-const CLIS: [(&str, &str, &str, &str); 5] = [
+/// installed, as the card says it). Also read by [`crate::brains::lines`].
+pub(crate) const CLIS: [(&str, &str, &str, &str); 5] = [
     ("claude-cli", "Claude", "claude", "Claude Code"),
     ("codex-cli", "ChatGPT", "chatgpt", "Codex"),
     ("agy-cli", "Antigravity", "sparkle", "Antigravity CLI"),

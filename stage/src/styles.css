@@ -861,6 +861,177 @@ textarea {
   gap: var(--gap-md);
 }
 
+.b-card-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.b-card-meta {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A list's section panel (`card.look: 'hud'`, the models list's families):
+ * a thin outline glowing in the accent colour, bracketed corners, an icon
+ * in a ring and a count in the header; it rises in with a light sweep
+ * across it, then its rows appear one after the other. Panels that follow
+ * each other start a little later each. Colours come from the theme's
+ * tokens, so light and dark both read. No motion under reduced motion
+ * (below). Decoration is drawn by pseudo-elements: the block's focus,
+ * names and roles are the card's own.
+ */
+.b-card.look-hud {
+  --hud: var(--accent);
+  --hud-delay: 0ms;
+  position: relative;
+  gap: var(--gap-sm);
+  padding: clamp(16px, 2.2vw, 24px);
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--hud) 50%, var(--border));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--hud) 10%, transparent), transparent 120px),
+    var(--surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hud) 10%, transparent),
+    0 0 24px color-mix(in srgb, var(--hud) 20%, transparent);
+  /* Keeps the sweep inside; the padding leaves room for focus rings. */
+  overflow: hidden;
+  animation: hud-in 480ms var(--ease) var(--hud-delay) both;
+}
+.b-card.look-hud:nth-of-type(2) {
+  --hud-delay: 110ms;
+}
+.b-card.look-hud:nth-of-type(3) {
+  --hud-delay: 220ms;
+}
+.b-card.look-hud:nth-of-type(4) {
+  --hud-delay: 330ms;
+}
+.b-card.look-hud:nth-of-type(n + 5) {
+  --hud-delay: 440ms;
+}
+
+/* The corner brackets. */
+.b-card.look-hud::before {
+  --l: 16px;
+  --w: 2px;
+  content: '';
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--hud), var(--hud)) top left / var(--l) var(--w),
+    linear-gradient(var(--hud), var(--hud)) top left / var(--w) var(--l),
+    linear-gradient(var(--hud), var(--hud)) top right / var(--l) var(--w),
+    linear-gradient(var(--hud), var(--hud)) top right / var(--w) var(--l),
+    linear-gradient(var(--hud), var(--hud)) bottom left / var(--l) var(--w),
+    linear-gradient(var(--hud), var(--hud)) bottom left / var(--w) var(--l),
+    linear-gradient(var(--hud), var(--hud)) bottom right / var(--l) var(--w),
+    linear-gradient(var(--hud), var(--hud)) bottom right / var(--w) var(--l);
+  background-repeat: no-repeat;
+}
+
+/* The light sweep, once, as the panel appears; it ends outside the panel. */
+.b-card.look-hud::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    color-mix(in srgb, var(--hud) 24%, transparent) 50%,
+    transparent 65%
+  );
+  transform: translateX(-100%);
+  animation: hud-sweep 900ms var(--ease) calc(var(--hud-delay) + 160ms) both;
+}
+
+.b-card.look-hud > .b-card-head {
+  align-items: center;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--hud) 30%, var(--border));
+}
+.b-card.look-hud .b-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: var(--hud);
+  border: 1px solid color-mix(in srgb, var(--hud) 55%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--hud) 28%, transparent);
+}
+.b-card.look-hud .b-card-title {
+  font-size: 1.2em;
+  letter-spacing: 0.03em;
+}
+.b-card.look-hud .b-card-meta {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--hud) 35%, var(--border));
+  color: color-mix(in srgb, var(--hud) 60%, var(--text));
+}
+
+/* Rows one after the other: their rank (capped) times a step. */
+.b-card.look-hud .b-list-item {
+  --i: 0;
+  animation: hud-row 360ms var(--ease) calc(var(--hud-delay) + 220ms + var(--i) * 55ms) both;
+}
+.b-card.look-hud .b-list-item:nth-child(2) { --i: 1; }
+.b-card.look-hud .b-list-item:nth-child(3) { --i: 2; }
+.b-card.look-hud .b-list-item:nth-child(4) { --i: 3; }
+.b-card.look-hud .b-list-item:nth-child(5) { --i: 4; }
+.b-card.look-hud .b-list-item:nth-child(6) { --i: 5; }
+.b-card.look-hud .b-list-item:nth-child(7) { --i: 6; }
+.b-card.look-hud .b-list-item:nth-child(8) { --i: 7; }
+.b-card.look-hud .b-list-item:nth-child(n + 9) { --i: 8; }
+
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hud-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes hud-row {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .b-card.look-hud,
+  .b-card.look-hud .b-list-item {
+    animation: none;
+  }
+  .b-card.look-hud::after {
+    display: none;
+  }
+}
+
 .b-heading {
   margin: 0;
   font-weight: 700;

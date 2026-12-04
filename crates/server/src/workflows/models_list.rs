@@ -12,7 +12,15 @@
 //!
 //! | step | answer | next |
 //! |---|---|---|
-//! | `models-list` | `install-<n>` (an available item's Install), `use-<n>` (an installed item's Use), `show_all` (the whole list when a query narrowed it), `close` | done (the install card is shown, a voice chosen) / the same step |
+//! | `models-list` | `install-<n>` (an available item's Install), `use-<n>` (an installed item's Use), `family-<key>` (one family's section, `family-all` every one), `show_all` (the whole list when a query narrowed it), `close` | done (the install card is shown, a voice chosen) / the same step |
+//!
+//! Every family listed, the step shows one section per family that has
+//! rows (speech synthesis, speech recognition, the brain, then the
+//! helpers), each with its installed then its to-install lists; the brain
+//! section also lists the assistant's brains ([`crate::brains::lines`]),
+//! information only. Saying a family while the list is open ("only the
+//! speech recognition models", "just the LLMs", "the brains") or pressing
+//! its option shows only that section.
 //!
 //! An installed model that is not the one in use has Use, by click or by
 //! voice ("use Whisper base", "use the second one"): a speech-to-text model
@@ -36,6 +44,7 @@ use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
 use super::{Ctx, Expect, Input, Next, Opt, Step, Workflow, WorkflowDef, intent, known, voice};
+use crate::brains::{BrainLine, BrainLineState, BrainsHost};
 use crate::current::{Role, mark_item};
 use crate::model_install::{ModelInstallHost, fits, resolve};
 use crate::models_tool::{ModelFacts, ordered};
@@ -64,6 +73,11 @@ pub trait ModelsListHost: Send + Sync + 'static {
     async fn use_speech_to_text(&self, id: &str) -> ApiResult<()>;
     /// The user asked to use voice model `id`.
     async fn use_voice(&self, id: &str) -> ApiResult<VoiceUse>;
+    /// The assistant's brains worth a line in the brain section
+    /// ([`crate::brains::lines`]): information only.
+    async fn brain_lines(&self) -> Vec<BrainLine> {
+        Vec::new()
+    }
 }
 
 /// What "use voice model X" did ([`crate::voice_model`]'s branches).
@@ -98,6 +112,9 @@ pub struct StudioModels {
     pub installs: Arc<dyn ModelInstallHost>,
     /// `None`: installed models have no Use.
     pub uses: Option<Arc<dyn ModelUseHost>>,
+    /// The assistant's brains, listed in the brain section (`None`: only
+    /// the local language models are).
+    pub brains: Option<Arc<dyn BrainsHost>>,
 }
 
 impl StudioModels {
@@ -145,6 +162,56 @@ impl ModelsListHost for StudioModels {
     }
     async fn use_voice(&self, id: &str) -> ApiResult<VoiceUse> {
         self.uses()?.use_voice(id).await
+    }
+    async fn brain_lines(&self) -> Vec<BrainLine> {
+        match &self.brains {
+            Some(b) => crate::brains::lines(&b.brains().await, &b.clis().await),
+            None => Vec::new(),
+        }
+    }
+}
+
+/// The sections of the list when every family is shown, in this order:
+/// what speaks, what listens, what thinks, then the helpers.
+const SECTIONS: [Family; 5] = [
+    Family::Voice,
+    Family::SpeechToText,
+    Family::Language,
+    Family::Cleaner,
+    Family::VoiceDetector,
+];
+
+fn section_rank(f: Family) -> usize {
+    SECTIONS
+        .iter()
+        .position(|x| *x == f)
+        .unwrap_or(SECTIONS.len())
+}
+
+/// The families the list's options filter by (`family-<key>`; `all`
+/// for every family), with their icon.
+const FILTERS: [(Option<Family>, &str); 4] = [
+    (None, "model"),
+    (Some(Family::Voice), "mouth"),
+    (Some(Family::SpeechToText), "ear"),
+    (Some(Family::Language), "brain"),
+];
+
+/// The option that shows family `f` (`None`: every family).
+fn filter_id(f: Option<Family>) -> String {
+    format!("{FILTER}{}", f.map_or("all", family_key))
+}
+
+const FILTER: &str = "family-";
+
+/// A section's icon (`scene::ICONS`).
+fn section_icon(f: Family) -> &'static str {
+    match f {
+        Family::Voice => "mouth",
+        Family::SpeechToText => "ear",
+        Family::Language => "brain",
+        Family::Cleaner => "sparkle",
+        Family::VoiceDetector => "wave",
     }
 }
 
@@ -242,6 +309,7 @@ impl WorkflowDef for Def {
             family,
             installed: Vec::new(),
             available: Vec::new(),
+            brains: Vec::new(),
             query: None,
             notice: None,
             said: None,
@@ -357,13 +425,22 @@ pub fn rows(
     .collect::<Vec<_>>();
     // The marked ones stay first; a stable sort keeps the rest's order.
     let mut installed = installed;
-    installed.sort_by_key(|r| (r.roles.is_empty(), r.fit, rank_key(r)));
+    // By section first (a no-op for one family), so that the rows' order
+    // is the order shown and spoken ordinals count it.
+    installed.sort_by_key(|r| {
+        (
+            section_rank(r.family),
+            r.roles.is_empty(),
+            r.fit,
+            rank_key(r),
+        )
+    });
     let mut available: Vec<Row> = scope
         .iter()
         .filter(|m| !m.installed)
         .map(|m| row(m, Vec::new(), language, total))
         .collect();
-    available.sort_by_key(|r| (r.fit, rank_key(r)));
+    available.sort_by_key(|r| (section_rank(r.family), r.fit, rank_key(r)));
     (installed, available)
 }
 
@@ -414,6 +491,9 @@ struct ModelsList {
     family: Option<Family>,
     installed: Vec<Row>,
     available: Vec<Row>,
+    /// The assistant's brains, shown in the brain section (read when it is
+    /// shown).
+    brains: Vec<BrainLine>,
     /// The words the user named a model by: only the available ones they
     /// fit are shown (all of them when none does).
     query: Option<String>,
@@ -438,6 +518,11 @@ impl ModelsList {
         );
         self.installed = installed;
         self.available = available;
+        self.brains = if self.family.is_none_or(|f| f == Family::Language) {
+            self.host.brain_lines().await
+        } else {
+            Vec::new()
+        };
         Ok(())
     }
 
@@ -617,15 +702,225 @@ impl ModelsList {
             .collect()
     }
 
-    fn family_label(&self, f: Family) -> String {
+    /// A section's title: "Speech synthesis", "Speech recognition", "Brain".
+    fn section_title(&self, f: Family) -> String {
         let lang = self.lang;
         match f {
-            Family::Voice => tr!(lang, models_list::FAMILY_VOICE),
-            Family::SpeechToText => tr!(lang, models_list::FAMILY_SPEECH_TO_TEXT),
-            Family::Language => tr!(lang, models_list::FAMILY_LANGUAGE),
-            Family::Cleaner => tr!(lang, models_list::FAMILY_CLEANER),
-            Family::VoiceDetector => tr!(lang, models_list::FAMILY_VOICE_DETECTOR),
+            Family::Voice => tr!(lang, models_list::SECTION_VOICE),
+            Family::SpeechToText => tr!(lang, models_list::SECTION_SPEECH_TO_TEXT),
+            Family::Language => tr!(lang, models_list::SECTION_LANGUAGE),
+            Family::Cleaner => tr!(lang, models_list::SECTION_CLEANER),
+            Family::VoiceDetector => tr!(lang, models_list::SECTION_VOICE_DETECTOR),
         }
+    }
+
+    /// A node id of family `f`'s section: as it was when one family is
+    /// listed, with the family's key when every family is (ids are unique
+    /// in a scene).
+    fn section_id(&self, base: &str, f: Family) -> String {
+        if self.family.is_some() {
+            base.to_string()
+        } else {
+            format!("{base}-{}", family_key(f))
+        }
+    }
+
+    /// The header's short count: "2 ready · 3 installed · 12 to install".
+    fn counts(&self, f: Family, installed: usize, available: usize) -> String {
+        let lang = self.lang;
+        let mut parts = Vec::new();
+        if f == Family::Language && !self.brains.is_empty() {
+            parts.push(trn!(lang, models_list::COUNT_READY, self.brains.len()));
+        }
+        if installed > 0 || parts.is_empty() {
+            parts.push(trn!(lang, models_list::COUNT_INSTALLED, installed));
+        }
+        if available > 0 {
+            parts.push(trn!(lang, models_list::COUNT_AVAILABLE, available));
+        }
+        parts.join(" · ")
+    }
+
+    /// The assistant's brains (information only: switching is
+    /// `choose_brain`'s, the user's choice). Not given to the model: a
+    /// brain's state is the user's to read.
+    fn brains_list(&self, id: String) -> Node {
+        let lang = self.lang;
+        let items: Vec<Value> = self
+            .brains
+            .iter()
+            .take(40)
+            .map(|b| {
+                let state = match b.state {
+                    BrainLineState::InUse => tr!(lang, choose_brain::IN_USE),
+                    BrainLineState::Ready => tr!(lang, choose_brain::READY),
+                    BrainLineState::Installed => {
+                        tr!(lang, choose_brain::INSTALLED_ON_THIS_COMPUTER)
+                    }
+                    BrainLineState::NeedsSignIn => {
+                        tr!(lang, choose_brain::INSTALLED_SIGN_IN_NEEDED)
+                    }
+                };
+                let meta = match &b.model {
+                    Some(m) => format!("{m} · {state}"),
+                    None => state,
+                };
+                let mut item = json!({
+                    "id": b.provider.chars().take(60).collect::<String>(),
+                    "title": b.name.chars().take(200).collect::<String>(),
+                    "meta": meta,
+                });
+                if b.current {
+                    mark_item(&mut item, &[Role::InUse]);
+                }
+                item
+            })
+            .collect();
+        Node::trusted(id, "list").prop("items", items)
+    }
+
+    /// Family `f`'s panel: its installed models (in the brain section, the
+    /// assistant's brains before them), then those to install, by the
+    /// user's language; `shown` the available rows shown.
+    fn section(&self, f: Family, shown: &[usize]) -> Node {
+        let lang = self.lang;
+        let id = |base: &str| self.section_id(base, f);
+        let installed: Vec<usize> = (0..self.installed.len())
+            .filter(|&i| self.installed[i].family == f)
+            .collect();
+        let shown: Vec<usize> = shown
+            .iter()
+            .copied()
+            .filter(|&i| self.available[i].family == f)
+            .collect();
+        let brains = f == Family::Language && !self.brains.is_empty();
+        let mut body = Vec::new();
+        if brains {
+            body.push(
+                Node::trusted(id("brains-title"), "text")
+                    .prop("text", tr!(lang, models_list::BRAINS_TITLE))
+                    .prop("size", "sm"),
+            );
+            body.push(self.brains_list(id("brains")));
+        }
+        body.push(
+            Node::trusted(id("installed-title"), "text")
+                .prop(
+                    "text",
+                    if f == Family::Language {
+                        tr!(lang, models_list::LOCAL_INSTALLED)
+                    } else {
+                        tr!(lang, models_list::INSTALLED)
+                    },
+                )
+                .prop("size", "sm"),
+        );
+        body.push(self.installed_list(&id("act-installed"), &installed, f));
+        let heading = match &self.query {
+            Some(q) => tr!(lang, models_list::AVAILABLE_MATCHING, words = q),
+            None => trn!(lang, models_list::AVAILABLE, shown.len()),
+        };
+        body.push(
+            Node::trusted(id("available-title"), "text")
+                .prop("text", heading)
+                .prop("size", "sm"),
+        );
+        // By the user's language: made for it, general, the others; a
+        // heading each when there is more than one group.
+        let groups: Vec<(LanguageFit, Vec<usize>)> = [
+            LanguageFit::MadeFor,
+            LanguageFit::General,
+            LanguageFit::Other,
+        ]
+        .into_iter()
+        .map(|g| {
+            let v: Vec<usize> = shown
+                .iter()
+                .copied()
+                .filter(|&i| self.available[i].fit == g)
+                .collect();
+            (g, v)
+        })
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
+        if groups.len() <= 1 {
+            body.push(self.available_list(&id("act-available"), &shown));
+        } else {
+            for (g, v) in &groups {
+                let key = match g {
+                    LanguageFit::MadeFor => "made-for",
+                    LanguageFit::General => "general",
+                    LanguageFit::Other => "other",
+                };
+                body.push(
+                    Node::trusted(id(&format!("{key}-title")), "text")
+                        .prop("text", self.group_title(*g, v.len()))
+                        .prop("tone", "muted")
+                        .prop("size", "sm"),
+                );
+                body.push(self.available_list(&id(&format!("act-available-{key}")), v));
+            }
+        }
+        if !shown.is_empty() && !installable(f) {
+            body.push(
+                Node::trusted(id("elsewhere"), "text")
+                    .prop("text", tr!(lang, models_list::INSTALLED_ELSEWHERE))
+                    .prop("tone", "muted")
+                    .prop("size", "sm"),
+            );
+        }
+        Node::trusted(format!("section-{}", family_key(f)), "card")
+            .prop("title", self.section_title(f))
+            .prop("look", "hud")
+            .prop("icon", section_icon(f))
+            .prop("meta", self.counts(f, installed.len(), shown.len()))
+            .children(body)
+    }
+
+    /// The sections shown: the one family asked, else every family that
+    /// has a row (the brain section also for its brains alone).
+    fn sections(&self, shown: &[usize]) -> Vec<Family> {
+        if let Some(f) = self.family {
+            return vec![f];
+        }
+        let out: Vec<Family> = SECTIONS
+            .into_iter()
+            .filter(|&f| {
+                self.installed.iter().any(|r| r.family == f)
+                    || shown.iter().any(|&i| self.available[i].family == f)
+                    || (f == Family::Language && !self.brains.is_empty())
+            })
+            .collect();
+        if out.is_empty() {
+            vec![Family::Voice]
+        } else {
+            out
+        }
+    }
+
+    /// The family words in `u` (normalised) while the list is open: the
+    /// family they name ("only the speech recognition models", "just the
+    /// LLMs", "the brains"), or every family for "all the models" said
+    /// alone (with a verb of showing). `None`: no family named.
+    fn family_said(&self, lex: &cs_lang::Lexicon, u: &str) -> Option<Option<Family>> {
+        let rest = lex.strip_start(w::SHOW, u).unwrap_or_else(|| u.to_string());
+        if lex.is(w::EVERY, &rest) {
+            return Some(None);
+        }
+        // The longest phrase said wins ("voice recognition models" over
+        // "voice models").
+        [
+            (w::VOICE, Family::Voice),
+            (w::SPEECH_TO_TEXT, Family::SpeechToText),
+            (w::LANGUAGE, Family::Language),
+            (w::BRAIN, Family::Language),
+            (w::CLEANER, Family::Cleaner),
+            (w::VOICE_DETECTOR, Family::VoiceDetector),
+        ]
+        .into_iter()
+        .filter_map(|(c, f)| lex.find(c, u).map(|(s, e)| (e - s, f)))
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, f)| Some(f))
     }
 
     fn title(&self) -> String {
@@ -640,14 +935,11 @@ impl ModelsList {
         }
     }
 
-    /// The muted facts of a line: the family (when every family is
-    /// listed), what a voice model does, the licence, the size, loaded.
+    /// The muted facts of a line (its section names the family): what a
+    /// voice model does, the licence, the size, loaded.
     fn meta(&self, r: &Row) -> String {
         let lang = self.lang;
         let mut parts = Vec::new();
-        if self.family.is_none() {
-            parts.push(self.family_label(r.family));
-        }
         match r.clones {
             Some(true) => parts.push(tr!(lang, models_list::CLONES)),
             Some(false) => parts.push(tr!(lang, models_list::PRESETS)),
@@ -738,16 +1030,15 @@ impl ModelsList {
         }
     }
 
-    /// The installed models (`act-installed`: their Use actions reach the
-    /// workflow as `use-<n>`, `n` the model's index).
-    fn installed_list(&self) -> Node {
+    /// Installed models `rows` of family `f` (`act-installed…`: their Use
+    /// actions reach the workflow as `use-<n>`, `n` the model's index).
+    fn installed_list(&self, id: &str, rows: &[usize], f: Family) -> Node {
         let lang = self.lang;
-        let items: Vec<Value> = self
-            .installed
+        let items: Vec<Value> = rows
             .iter()
             .take(100)
-            .enumerate()
-            .map(|(i, r)| {
+            .map(|&i| {
+                let r = &self.installed[i];
                 let mut item = self.item(i.to_string(), r);
                 mark_item(&mut item, &r.roles);
                 if self.usable(r) {
@@ -768,10 +1059,15 @@ impl ModelsList {
             .collect();
         // Not compact: the in-use mark needs the room (a few lines only).
         // Its labels are catalogue data: given to the model with the ids.
-        Node::trusted("act-installed", "list")
+        let empty = if f == Family::Language {
+            tr!(lang, models_list::NOTHING_INSTALLED_LOCAL)
+        } else {
+            tr!(lang, models_list::NOTHING_INSTALLED)
+        };
+        Node::trusted(id, "list")
             .labels_to_model()
             .prop("items", items)
-            .prop("empty", tr!(self.lang, models_list::NOTHING_INSTALLED))
+            .prop("empty", empty)
     }
 
     /// One group of the available models (`act-…`: its Install actions
@@ -846,7 +1142,17 @@ fn model_words(lex: &cs_lang::Lexicon, rest: String) -> String {
 impl Workflow for ModelsList {
     fn step(&self) -> Step {
         let lang = self.lang;
-        let mut options = Vec::new();
+        let mut options: Vec<Opt> = FILTERS
+            .into_iter()
+            .filter(|(f, _)| *f != self.family)
+            .map(|(f, icon)| {
+                let label = match f {
+                    None => tr!(lang, models_list::FILTER_ALL),
+                    Some(f) => self.section_title(f),
+                };
+                Opt::new(&filter_id(f), label).icon(icon)
+            })
+            .collect();
         if self.query.is_some() {
             options.push(
                 Opt::new("show_all", tr!(lang, models_list::SHOW_ALL))
@@ -871,69 +1177,9 @@ impl Workflow for ModelsList {
         );
         s.can_back = false;
         s.notice = self.notice.clone();
-        s.body.push(
-            Node::trusted("installed-title", "text")
-                .prop("text", tr!(lang, models_list::INSTALLED))
-                .prop("size", "sm"),
-        );
-        s.body.push(self.installed_list());
         let shown = self.shown();
-        let heading = match &self.query {
-            Some(q) => tr!(lang, models_list::AVAILABLE_MATCHING, words = q),
-            None => trn!(lang, models_list::AVAILABLE, shown.len()),
-        };
-        s.body.push(
-            Node::trusted("available-title", "text")
-                .prop("text", heading)
-                .prop("size", "sm"),
-        );
-        // By the user's language: made for it, general, the others; a
-        // heading each when there is more than one group.
-        let groups: Vec<(LanguageFit, Vec<usize>)> = [
-            LanguageFit::MadeFor,
-            LanguageFit::General,
-            LanguageFit::Other,
-        ]
-        .into_iter()
-        .map(|g| {
-            let v: Vec<usize> = shown
-                .iter()
-                .copied()
-                .filter(|&i| self.available[i].fit == g)
-                .collect();
-            (g, v)
-        })
-        .filter(|(_, v)| !v.is_empty())
-        .collect();
-        if groups.len() <= 1 {
-            s.body.push(self.available_list("act-available", &shown));
-        } else {
-            for (g, v) in &groups {
-                let key = match g {
-                    LanguageFit::MadeFor => "made-for",
-                    LanguageFit::General => "general",
-                    LanguageFit::Other => "other",
-                };
-                s.body.push(
-                    Node::trusted(format!("{key}-title"), "text")
-                        .prop("text", self.group_title(*g, v.len()))
-                        .prop("tone", "muted")
-                        .prop("size", "sm"),
-                );
-                s.body
-                    .push(self.available_list(&format!("act-available-{key}"), v));
-            }
-        }
-        if shown
-            .iter()
-            .any(|&i| !installable(self.available[i].family))
-        {
-            s.body.push(
-                Node::trusted("elsewhere", "text")
-                    .prop("text", tr!(lang, models_list::INSTALLED_ELSEWHERE))
-                    .prop("tone", "muted")
-                    .prop("size", "sm"),
-            );
+        for f in self.sections(&shown) {
+            s.body.push(self.section(f, &shown));
         }
         s
     }
@@ -942,6 +1188,19 @@ impl Workflow for ModelsList {
         let lang = self.lang;
         match input {
             Input::Choice(c) if c == "close" => Ok(Next::Done(json!({"closed": true}))),
+            Input::Choice(c) if c.starts_with(FILTER) => {
+                let key = &c[FILTER.len()..];
+                self.family = match key {
+                    "all" => None,
+                    k => Some(family_named(k).ok_or_else(|| tr!(lang, models_list::CHOOSE))?),
+                };
+                self.query = None;
+                self.notice = None;
+                self.said = None;
+                self.reload().await?;
+                log::info!("models list: showing {key}");
+                Ok(Next::Show)
+            }
             Input::Choice(c) if c == "show_all" => {
                 self.query = None;
                 self.notice = None;
@@ -1065,6 +1324,15 @@ impl Workflow for ModelsList {
             }
             return Some(Spoken::Input(input));
         }
+        // A family named while the list is open narrows it to that family
+        // ("show only the speech recognition models", "just the LLMs"),
+        // whatever the verb; "all the models" brings every family back. A
+        // family already shown is not an answer: that goes on.
+        if let Some(f) = self.family_said(&lex, &u)
+            && f != self.family
+        {
+            return Some(Spoken::Input(Input::Choice(filter_id(f))));
+        }
         voice::match_spoken(step, said, lang)
     }
 
@@ -1094,6 +1362,13 @@ impl Workflow for ModelsList {
                 .map(str::trim)
                 .filter(|x| !x.is_empty())
         };
+        if let Some(f) = s("family") {
+            let f = match f {
+                "all" => None,
+                f => Some(family_named(f)?),
+            };
+            return Some(Input::Choice(filter_id(f)));
+        }
         if let Some(words) = s("model").or_else(|| s("name")) {
             return Some(self.install_named(words));
         }

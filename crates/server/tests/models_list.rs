@@ -15,7 +15,10 @@ use cs_server::stage::protocol::{ClientMsg, EventName};
 use cs_server::workflows::fake::FakeHost;
 use cs_server::workflows::models_list::{Def, ModelUseHost, StudioModels, VoiceUse};
 use cs_server::workflows::{Origin, Workflows};
-use cs_server::{AgentCloneQueue, ApiError, ApiResult, Generated, ModelFacts, Studio, Tools};
+use cs_server::{
+    AgentCloneQueue, ApiError, ApiResult, BrainEntry, BrainsHost, BrainsReport, CliPresence,
+    Generated, ModelFacts, Studio, SwitchOrigin, SwitchOutcome, Tools,
+};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -133,6 +136,16 @@ fn env_with(lang: &str, total: Option<u64>) -> Env {
 /// [`env_with`], with these speech-to-text models installed besides the
 /// active one.
 fn env_installed(lang: &str, total: Option<u64>, installed: &[&str]) -> Env {
+    env_brains(lang, total, installed, None)
+}
+
+/// [`env_installed`], with the assistant's brains.
+fn env_brains(
+    lang: &str,
+    total: Option<u64>,
+    installed: &[&str],
+    brains: Option<Arc<dyn BrainsHost>>,
+) -> Env {
     let dir = tempfile::tempdir().unwrap();
     let studio = Arc::new(Fake {
         root: dir.path().to_path_buf(),
@@ -151,6 +164,7 @@ fn env_installed(lang: &str, total: Option<u64>, installed: &[&str]) -> Env {
                 studio: studio.clone(),
                 installs: installs.clone(),
                 uses: Some(studio.clone()),
+                brains,
             }),
         })],
         Duration::from_secs(600),
@@ -302,7 +316,7 @@ async fn a_query_narrows_the_list_and_show_all_brings_it_back() {
 async fn every_family_lists_voice_models_with_the_installed_one_first() {
     let e = env();
     e.start(json!({})).await;
-    let installed = e.items("act-installed");
+    let installed = e.items("act-installed-voice");
     assert!(installed.iter().any(|i| i["title"] == "ZONOS3-Mini"));
     // Language models are listed, installed elsewhere: no Install.
     let available = e.available();
@@ -887,4 +901,244 @@ async fn a_voice_models_use_hands_over_to_the_chooser() {
     settle().await;
     assert_eq!(e.used(), ["voice:zonos3-mini"]);
     assert_eq!(e.step().await, None);
+}
+
+/// Claude Code set up and in use, the API not set up; Codex found and
+/// usable, Antigravity found and signed out, Grok missing.
+struct Brains;
+
+fn brain(provider: &str, name: &str, state: &str, current: bool) -> BrainEntry {
+    BrainEntry {
+        provider: provider.into(),
+        name: name.into(),
+        runs_on: "x".into(),
+        state: state.into(),
+        why: None,
+        user_must: None,
+        quota_resets_at: None,
+        current,
+        model: if current {
+            "sonnet".into()
+        } else {
+            String::new()
+        },
+        effort: None,
+        models_from: "configured".into(),
+        models: Vec::new(),
+    }
+}
+
+#[async_trait]
+impl BrainsHost for Brains {
+    async fn brains(&self) -> BrainsReport {
+        BrainsReport {
+            brains: vec![
+                brain("anthropic", "Claude (Anthropic)", "needs_key", false),
+                brain("claude-cli", "Claude Code (CLI)", "ready", true),
+            ],
+            pending: None,
+        }
+    }
+    async fn switch(
+        &self,
+        _: &cs_server::BrainChoice,
+        _: SwitchOrigin,
+    ) -> ApiResult<SwitchOutcome> {
+        panic!("the models list never switches a brain")
+    }
+    fn open_settings(&self) {}
+    async fn clis(&self) -> Vec<(String, CliPresence)> {
+        vec![
+            ("claude-cli".into(), CliPresence::Usable),
+            ("codex-cli".into(), CliPresence::Usable),
+            ("agy-cli".into(), CliPresence::NeedsSignIn),
+            ("grok-cli".into(), CliPresence::Missing),
+        ]
+    }
+}
+
+fn with_brains(lang: &str) -> Env {
+    env_brains(lang, Some(16_000_000_000), &[], Some(Arc::new(Brains)))
+}
+
+impl Env {
+    /// The sections shown, in order: (family key, title, meta).
+    fn sections(&self) -> Vec<(String, String, String)> {
+        let scene = self.stage.scene().expect("a scene");
+        scene
+            .walk()
+            .into_iter()
+            .filter(|n| n.kind == "card" && n.id.starts_with("section-"))
+            .map(|n| {
+                assert_eq!(n.props["look"], "hud", "{}", n.id);
+                (
+                    n.id["section-".len()..].to_string(),
+                    n.props["title"].as_str().unwrap().to_string(),
+                    n.props["meta"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+    fn families(&self) -> Vec<String> {
+        self.sections().into_iter().map(|s| s.0).collect()
+    }
+    async fn options(&self) -> Vec<String> {
+        let status = self.wf.status().await.unwrap();
+        status["step"]["expects"]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+/// Every family: one panel per family with rows, speech synthesis, speech
+/// recognition, the brain, then the helpers; each with its installed then
+/// its to-install lists, the rows ordered by section so ordinals count as
+/// shown; the brain section lists the assistant's brains too.
+#[tokio::test]
+async fn every_family_is_shown_by_section_with_the_brains() {
+    let e = with_brains("fr");
+    e.start(json!({})).await;
+    assert_eq!(e.step().await.as_deref(), Some("models-list"));
+    let sections = e.sections();
+    let keys: Vec<&str> = sections.iter().map(|s| s.0.as_str()).collect();
+    assert_eq!(&keys[..3], ["voice", "speech_to_text", "language"]);
+    assert_eq!(sections[0].1, "Synthèse vocale");
+    assert_eq!(sections[1].1, "Reconnaissance vocale");
+    assert_eq!(sections[2].1, "Cerveau");
+    assert!(
+        sections[1].2.starts_with("1 installé · "),
+        "{:?}",
+        sections[1]
+    );
+    assert!(sections[1].2.ends_with(" à installer"), "{:?}", sections[1]);
+    assert!(sections[2].2.starts_with("3 cerveaux"), "{:?}", sections[2]);
+    let scene = e.stage.scene().unwrap();
+    assert_eq!(
+        scene.find("section-speech_to_text").unwrap().props["icon"],
+        "ear"
+    );
+    // Rows by section: the voice rows' indices before the speech
+    // recognition ones.
+    let ids = |list: &str| -> Vec<usize> {
+        e.items(list)
+            .iter()
+            .map(|i| i["id"].as_str().unwrap().parse().unwrap())
+            .collect()
+    };
+    let voice = ids("act-installed-voice");
+    let stt = ids("act-installed-speech_to_text");
+    assert!(!voice.is_empty() && !stt.is_empty());
+    assert!(voice.iter().max() < stt.iter().min(), "{voice:?} {stt:?}");
+    assert_eq!(
+        e.items("act-installed-speech_to_text")[0]["title"],
+        "Qwen3-ASR 0.6B Q8_0"
+    );
+    // No family word in a line's facts: the section says it.
+    assert!(!e.available().iter().any(|i| {
+        i["meta"]
+            .as_str()
+            .unwrap()
+            .contains("reconnaissance vocale")
+    }));
+    // The brains: the one in use first and marked, the programs found
+    // once each, nothing for a key not set or a program missing.
+    let brains = e.items("brains-language");
+    let rows: Vec<(&str, &str)> = brains
+        .iter()
+        .map(|i| (i["title"].as_str().unwrap(), i["meta"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Claude Code (CLI)", "Claude Sonnet · En cours"),
+            ("Codex", "Installé sur cet ordinateur"),
+            ("Antigravity CLI", "Installé ; connexion à faire"),
+        ]
+    );
+    assert_eq!(brains[0]["current"], true);
+    assert!(brains.iter().all(|i| i.get("actions").is_none()));
+    // The local models' own empty line says what it is.
+    assert_eq!(
+        scene.find("act-installed-language").unwrap().props["empty"],
+        "Aucun modèle local n’est installé."
+    );
+    // The brains are the user's to read: not in what the model is given.
+    let status = e.wf.status().await.unwrap().to_string();
+    assert!(!status.contains("Antigravity"), "{status}");
+    // Every family shown: its filters, all but "all".
+    assert_eq!(
+        &e.options().await[..3],
+        ["family-voice", "family-speech_to_text", "family-language"]
+    );
+    fixture(&e, "models_list_sections.json");
+}
+
+/// A family said while the list is open narrows it to that section,
+/// whatever the verb ("only", "just"); "LLM" and "brain" name the brain
+/// section; "all the models" and the option bring every family back.
+#[tokio::test]
+async fn a_family_said_or_pressed_shows_only_its_section() {
+    let e = with_brains("fr");
+    e.start(json!({})).await;
+    e.wf.spoken("N'affiche que les modèles de reconnaissance vocale.")
+        .await
+        .expect("answered");
+    settle().await;
+    assert_eq!(e.families(), ["speech_to_text"]);
+    // One family: the lists keep their ids.
+    assert_eq!(e.items("act-installed")[0]["title"], "Qwen3-ASR 0.6B Q8_0");
+    let options = e.options().await;
+    assert!(options.contains(&"family-all".to_string()), "{options:?}");
+    assert!(!options.contains(&"family-speech_to_text".to_string()));
+    e.wf.spoken("seulement les LLM").await.expect("answered");
+    settle().await;
+    assert_eq!(e.families(), ["language"]);
+    assert!(e.stage.scene().unwrap().find("brains").is_some());
+    // The family shown already: not an answer of the list.
+    assert!(e.wf.spoken("montre les cerveaux").await.is_none());
+    e.wf.spoken("affiche tous les modèles")
+        .await
+        .expect("answered");
+    settle().await;
+    assert_eq!(&e.families()[..3], ["voice", "speech_to_text", "language"]);
+    // By click.
+    e.stage.on_client(ClientMsg::Event {
+        rev: e.stage.rev(),
+        id: "answer".into(),
+        name: EventName::Select,
+        value: Some(json!("family-voice")),
+    });
+    settle().await;
+    assert_eq!(e.families(), ["voice"]);
+    assert_eq!(e.step().await.as_deref(), Some("models-list"));
+    fixture(&e, "models_list_voice.json");
+    // English: the brain words, then the speech to text words, then LLMs.
+    let e = with_brains("en");
+    e.start(json!({"family": "voice"})).await;
+    e.wf.spoken("show only the brains").await.expect("answered");
+    settle().await;
+    assert_eq!(e.families(), ["language"]);
+    e.wf.spoken("just the speech to text models please")
+        .await
+        .expect("answered");
+    settle().await;
+    assert_eq!(e.families(), ["speech_to_text"]);
+    e.wf.spoken("only the LLMs").await.expect("answered");
+    settle().await;
+    assert_eq!(e.families(), ["language"]);
+    // The model relays a family as a value.
+    e.wf.answer_from_model(
+        None,
+        None,
+        None,
+        json!({"family": "voice"}).as_object(),
+        None,
+    )
+    .await
+    .unwrap();
+    settle().await;
+    assert_eq!(e.families(), ["voice"]);
 }

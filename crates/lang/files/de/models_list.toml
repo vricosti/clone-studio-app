@@ -1,0 +1,24 @@
+# The models list (models_list): its sections and their filters. Its other
+# texts are not translated yet: English is used for them.
+
+[texts]
+section_voice = "Sprachsynthese"
+section_speech_to_text = "Spracherkennung"
+section_language = "Gehirn"
+section_cleaner = "Audiobereinigung"
+section_voice_detector = "Stimmerkennung"
+filter_all = "Alle Modelle"
+count_installed.one = "1 installiert"
+count_installed.other = "{{n}} installiert"
+count_available.one = "1 zu installieren"
+count_available.other = "{{n}} zu installieren"
+count_ready.one = "1 Gehirn"
+count_ready.other = "{{n}} Gehirne"
+brains_title = "Die Gehirne des Assistenten"
+local_installed = "Installierte lokale Modelle"
+nothing_installed_local = "Kein lokales Modell installiert."
+
+[lexicon]
+show = ["zeig", "zeige", "zeig mir", "zeige mir", "zeig nur", "zeige nur", "zeig mir nur", "zeige mir nur", "liste nur"]
+language = ["die llms", "llms", "llm", "die sprachmodelle", "sprachmodelle"]
+brain = ["gehirn", "gehirne", "das gehirn", "die gehirne"]
