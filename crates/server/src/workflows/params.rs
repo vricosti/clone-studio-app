@@ -112,6 +112,12 @@ pub enum Ty {
     Seconds,
     /// A number counting from 1 among what the step shows (voice 2).
     Index,
+    /// What a new project should do, said after the request to start one
+    /// (`crate::projects::goal_said`).
+    Goal,
+    /// A project the user wants to work on, by its name
+    /// (`crate::projects::name_said`).
+    Project,
 }
 
 impl Ty {
@@ -136,11 +142,13 @@ impl Ty {
             Self::LinkUse => "link-use",
             Self::Seconds => "seconds",
             Self::Index => "index",
+            Self::Goal => "goal",
+            Self::Project => "project",
         }
     }
 
     /// Every type, for the readers that take one by its name.
-    pub const ALL: [Ty; 19] = [
+    pub const ALL: [Ty; 21] = [
         Self::Text,
         Self::VoiceName,
         Self::Person,
@@ -160,6 +168,8 @@ impl Ty {
         Self::LinkUse,
         Self::Seconds,
         Self::Index,
+        Self::Goal,
+        Self::Project,
     ];
 
     /// The type of that name ([`Self::as_str`]).
@@ -361,6 +371,8 @@ pub fn parse(lang: Lang, ty: Ty, said: &str, known: Known<'_>) -> Option<Value> 
         Ty::LinkUse => super::clone_voice::link_use_said(lang, said).map(Value::from),
         // A link said in the request (a sentence or a pasted line).
         Ty::Url => cs_engine::media::find_link(said).map(Value::from),
+        Ty::Goal => crate::projects::goal_said(lang, said).map(Value::from),
+        Ty::Project => crate::projects::name_said(lang, said).map(Value::from),
         // Read with their step's own words (`edit_words`).
         Ty::Text | Ty::Choice | Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
@@ -407,6 +419,10 @@ pub fn ask_step(
             tr!(lang, params::field::VALUE),
         ),
         Ty::Text => (tr!(lang, params::ask::TEXT), tr!(lang, params::field::TEXT)),
+        Ty::Goal => (
+            tr!(lang, projects::ASK_GOAL),
+            tr!(lang, projects::GOAL_FIELD),
+        ),
         Ty::SendForm => (
             tr!(lang, params::ask::SEND_FORM),
             tr!(lang, params::field::VALUE),
@@ -424,7 +440,7 @@ pub fn ask_step(
     let mut s = super::Step::new(p.ask, title, say, expects);
     s.can_back = false;
     match p.ty {
-        Ty::Text => {
+        Ty::Text | Ty::Goal => {
             s.focus = 1;
             s.dictation = true;
         }
@@ -458,7 +474,9 @@ pub fn read_answer(
                 return None;
             }
             match p.ty {
-                Ty::Text | Ty::Recipient | Ty::Person | Ty::VoiceName => Some(t.into()),
+                Ty::Text | Ty::Goal | Ty::Project | Ty::Recipient | Ty::Person | Ty::VoiceName => {
+                    Some(t.into())
+                }
                 ty if closed(ty) => super::voice::named_option(lang, options, t)
                     .map(Value::from)
                     .or_else(|| parse(lang, ty, t, known))

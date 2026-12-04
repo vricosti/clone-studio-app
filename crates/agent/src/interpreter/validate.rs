@@ -653,7 +653,8 @@ fn typed(p: &ParamDecl, v: &Value, ctx: &Context, said: &Said, start: bool) -> O
         Ty::Choice | Ty::LinkUse => {
             (p.options.is_empty() || p.options.iter().any(|o| o == s)).then(|| s.into())
         }
-        Ty::Text => said.mostly(s).then(|| s.into()),
+        // The user's own words: a goal, a project's name.
+        Ty::Text | Ty::Goal | Ty::Project => said.mostly(s).then(|| s.into()),
         Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
 }

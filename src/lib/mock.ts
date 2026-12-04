@@ -120,6 +120,7 @@
  *   makes the first start fail (microphone denied).
  */
 import type {
+  Project,
   AssistantBlock,
   PageView,
   AssistantErrorKind,
@@ -4594,7 +4595,59 @@ const SETTINGS_COMMANDS = new Set([
 
 let systemVolume = 50;
 let developerFolder: string | null = null;
+
+// Projects (`new_project`): one made by voice, one older.
+const mockProjects: Project[] = seeded
+  ? [
+      {
+        id: 'p1',
+        title: 'Optimise your code',
+        goal: 'optimise your code',
+        provider: 'codex-cli',
+        model: 'gpt-5.5-codex',
+        folder: '/demo/clone-studio',
+        createdAt: Date.now() - 3_600_000,
+        lastUsedAt: Date.now() - 600_000,
+        session: null,
+      },
+      {
+        id: 'p2',
+        title: 'Garden planner',
+        goal: null,
+        provider: 'claude-cli',
+        model: 'opus',
+        folder: null,
+        createdAt: Date.now() - 86_400_000 * 3,
+        lastUsedAt: Date.now() - 86_400_000 * 2,
+        session: null,
+      },
+    ]
+  : [];
+let currentProject: string | null = seeded ? 'p1' : null;
+const projectCommands: Record<string, (args: Record<string, unknown>) => unknown> = {
+  list_projects: async () => {
+    await sleep(80);
+    const projects = [...mockProjects].sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+    return structuredClone({projects, current: currentProject});
+  },
+  resume_project: async ({id}) => {
+    await sleep(200);
+    const p = mockProjects.find((x) => x.id === id);
+    if (!p) throw 'No such project.';
+    p.lastUsedAt = Date.now();
+    currentProject = p.id;
+    emit('projects://changed', null);
+  },
+  remove_project: async ({id}) => {
+    await sleep(80);
+    const i = mockProjects.findIndex((x) => x.id === id);
+    if (i >= 0) mockProjects.splice(i, 1);
+    if (currentProject === id) currentProject = null;
+    emit('projects://changed', null);
+  },
+};
 const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
+  ...projectCommands,
   ...assistantCommands,
   ...settingsCommands,
 

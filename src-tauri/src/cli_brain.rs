@@ -67,6 +67,8 @@ pub struct CliBrains {
     /// Where discovery looks: the whole system, or (tests) only `home`.
     scope: discover::Scope,
     registry: Arc<ChildRegistry>,
+    /// The current project's session is where a coding turn continues.
+    projects: cs_server::projects::ProjectStore,
 }
 
 fn status_error(kind: CliKind, st: &CliStatus) -> ProviderError {
@@ -88,7 +90,12 @@ fn status_error(kind: CliKind, st: &CliStatus) -> ProviderError {
 }
 
 impl CliBrains {
-    pub fn new(tools: Tools, data_dir: &Path, registry: Arc<ChildRegistry>) -> Self {
+    pub fn new(
+        tools: Tools,
+        data_dir: &Path,
+        registry: Arc<ChildRegistry>,
+        projects: cs_server::projects::ProjectStore,
+    ) -> Self {
         let bridge = TurnBridge::new(ToolRegistry::studio(tools.clone()));
         Self {
             developer: crate::developer::Developer::new(data_dir),
@@ -101,6 +108,7 @@ impl CliBrains {
             home: cs_agent::cli::platform::user_home().unwrap_or_default(),
             scope: discover::Scope::System,
             registry,
+            projects,
         }
     }
 
@@ -345,6 +353,7 @@ impl CliBrains {
         } else {
             None
         };
+        let mut project = None;
         let mut coding_conversation = if let Some(ws) = &workspace {
             let access = ws
                 .conversation
@@ -360,6 +369,19 @@ impl CliBrains {
                 ws.branch
             );
             input.web = false;
+            project = self.coding_project(cfg.kind, ws).await;
+            let mut access = access;
+            // A project resumed: its coding conversation continues the
+            // vendor's session it left off in.
+            if access.delegated.is_none()
+                && let Some(s) = project.as_ref().and_then(|p| p.session.clone())
+            {
+                access.delegated = Some(cs_agent::delegated::DelegatedSession::resumed(
+                    cfg.kind,
+                    s,
+                    &input.system_prompt,
+                ));
+            }
             Some(access)
         } else {
             None
@@ -435,27 +457,52 @@ impl CliBrains {
         };
         let turn_cancel = cancel.child_token();
         let config = AgentConfig::default();
-        let call = run_delegated_turn(
-            &brain,
-            &self.bridge,
-            &mcp,
-            &config,
-            coding_conversation.as_deref_mut().unwrap_or(conv),
-            input,
-            emit,
-            &turn_cancel,
-        );
-        tokio::pin!(call);
-        let report = if let Some(ws) = &workspace {
-            tokio::select! {
-                report=&mut call => report,
-                _=ws.cancel.cancelled()=>{ turn_cancel.cancel(); call.await }
+        // In a block: the turn's borrow of the conversation ends with it.
+        let report = {
+            let call = run_delegated_turn(
+                &brain,
+                &self.bridge,
+                &mcp,
+                &config,
+                coding_conversation.as_deref_mut().unwrap_or(conv),
+                input,
+                emit,
+                &turn_cancel,
+            );
+            tokio::pin!(call);
+            if let Some(ws) = &workspace {
+                tokio::select! {
+                    report=&mut call => report,
+                    _=ws.cancel.cancelled()=>{ turn_cancel.cancel(); call.await }
+                }
+            } else {
+                call.await
             }
-        } else {
-            call.await
         };
         self.forget_status_after(cfg.kind, &report);
+        if let Some(p) = project
+            && let Some(s) = coding_conversation
+                .as_ref()
+                .and_then(|c| c.delegated.as_ref())
+                .map(|d| d.session.clone())
+            && p.session.as_deref() != Some(s.as_str())
+            && let Err(e) = self.projects.set_session(&p.id, &s).await
+        {
+            log::warn!("projects: session not saved: {e}");
+        }
         Ok(report)
+    }
+
+    /// The current project, when this coding turn is one of its turns: its
+    /// brain's program and developer mode's repository.
+    async fn coding_project(
+        &self,
+        kind: ProviderKind,
+        ws: &crate::developer::Workspace,
+    ) -> Option<cs_server::projects::Project> {
+        let p = self.projects.current().await?;
+        let here = ws.path.to_string_lossy();
+        (p.provider == kind.as_str() && p.folder.as_deref() == Some(&*here)).then_some(p)
     }
 }
 
@@ -626,7 +673,13 @@ mod tests {
         let queue = Arc::new(CloneQueue::new(data.join("clone-requests"), notify));
         let tools = Tools::new(Arc::new(NoStudio), None, AgentCloneQueue::new(queue));
         let registry = Arc::new(ChildRegistry::new(data.join("run/children.json")));
-        let brains = CliBrains::new(tools, &data, registry).with_home(&home);
+        let brains = CliBrains::new(
+            tools,
+            &data,
+            registry,
+            cs_server::projects::ProjectStore::new(&data),
+        )
+        .with_home(&home);
         let cfg = ProviderConfig {
             kind: ProviderKind::ClaudeCli,
             model: "sonnet".into(),

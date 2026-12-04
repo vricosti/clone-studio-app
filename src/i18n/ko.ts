@@ -74,6 +74,7 @@ export const ko: Strings = {
     generate: '생성',
     models: '모델',
     assistant: '어시스턴트',
+    projects: '프로젝트',
     artifacts: '아티팩트',
     pendingRequests: (n) => `대기 중인 복제 요청 ${n}건`,
     audioSettings: '오디오 설정',
@@ -1318,6 +1319,24 @@ export const ko: Strings = {
     pickedRecent: (name) =>
       `이 모델로 마지막에 생성할 때 사용한 음성 ‘${name}’(으)로 전환했습니다.`,
     pickedNewest: (name) => `이 모델의 가장 최근 음성 ‘${name}’(으)로 전환했습니다.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: '프로젝트',
+    lead: '어시스턴트와 함께 작업한 것들입니다. 최근에 사용한 것이 먼저입니다. 다시 열면 그 두뇌로 계속 작업합니다.',
+    errorTitle: '프로젝트',
+    emptyTitle: '아직 프로젝트가 없습니다',
+    empty: '음성으로 시작하세요. “새 프로젝트를 시작해”라고 말한 뒤 원하는 작업을 말하거나, “Clone Studio 작업하고 싶어”라고 말하세요. 어시스턴트가 어떤 LLM으로 작업할지 묻습니다.',
+    current: '현재',
+    brain: (brain: string) => '' + brain + ' 사용',
+    lastUsed: (when: string) => '' + when + ' 사용함',
+    noCode: 'Clone Studio 자체 코드가 아닙니다. 어시스턴트가 이야기할 수는 있지만 파일을 수정할 수는 없습니다.',
+    resume: '다시 열기',
+    remove: '제거',
+    removeTitle: (name: string) => '“' + name + '”을(를) 제거할까요?',
+    removeBody: '프로젝트가 이 목록에서 사라집니다. 파일과 공급자 프로그램의 기록은 남습니다.',
+    removeConfirm: '제거',
   },
 
   artifacts: {

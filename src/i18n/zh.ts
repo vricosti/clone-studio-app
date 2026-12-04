@@ -75,6 +75,7 @@ export const zh: Strings = {
     generate: '生成',
     models: '模型',
     assistant: '助手',
+    projects: '项目',
     artifacts: '文件与数据',
     pendingRequests: (n) => `${n} 个克隆请求待处理`,
     audioSettings: '音频设置',
@@ -1239,6 +1240,24 @@ export const zh: Strings = {
     pickedCurrent: (name) => `保留了“${name}”，即助手原本使用的声音。`,
     pickedRecent: (name) => `已切换到“${name}”，即你最近一次用此模型生成时使用的声音。`,
     pickedNewest: (name) => `已切换到“${name}”，即此模型最新的声音。`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: '项目',
+    lead: '你和助手一起做过的工作，最近使用的在前。恢复一个项目，用它的大脑继续工作。',
+    errorTitle: '项目',
+    emptyTitle: '还没有项目',
+    empty: '用语音开始一个：说“开始一个新项目”，再说你想做什么，或说“我想做 Clone Studio”。助手会问你用哪个 LLM。',
+    current: '当前',
+    brain: (brain: string) => '使用 ' + brain + '',
+    lastUsed: (when: string) => '' + when + '使用',
+    noCode: '不是 Clone Studio 自己的代码：助手可以讨论，但不能修改文件。',
+    resume: '恢复',
+    remove: '移除',
+    removeTitle: (name: string) => '移除“' + name + '”？',
+    removeBody: '项目会从此列表中移除。文件和厂商程序自己的历史记录会保留。',
+    removeConfirm: '移除',
   },
 
   artifacts: {

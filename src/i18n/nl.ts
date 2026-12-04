@@ -57,6 +57,7 @@ export const nl: Strings = {
     generate: 'Genereren',
     models: 'Modellen',
     assistant: 'Assistent',
+    projects: 'Projecten',
     pendingRequests: (n) =>
       n === 1 ? '1 kloonverzoek wacht' : `${n} kloonverzoeken wachten`,
     artifacts: 'Artefacten',
@@ -1491,6 +1492,24 @@ export const nl: Strings = {
     pickedRecent: (name) =>
       `Gewisseld naar ‘${name}’, de stem van dit model waarmee je het laatst genereerde.`,
     pickedNewest: (name) => `Gewisseld naar ‘${name}’, de nieuwste stem van dit model.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'Projecten',
+    lead: 'Waar je met de assistent aan hebt gewerkt, het laatst gebruikte eerst. Hervat er een om er weer aan te werken met zijn brein.',
+    errorTitle: 'Projecten',
+    emptyTitle: 'Nog geen project',
+    empty: 'Start er een met je stem: zeg ‘start een nieuw project’ en dan wat er moet gebeuren, of ‘ik wil werken aan Clone Studio’. De assistent vraagt met welk LLM je wilt werken.',
+    current: 'Huidig',
+    brain: (brain: string) => 'Met ' + brain + '',
+    lastUsed: (when: string) => 'gebruikt ' + when + '',
+    noCode: 'Niet de code van Clone Studio: de assistent kan erover praten maar geen bestanden bewerken.',
+    resume: 'Hervatten',
+    remove: 'Verwijderen',
+    removeTitle: (name: string) => '‘' + name + '’ verwijderen?',
+    removeBody: 'Het project verdwijnt uit deze lijst. Bestanden en de geschiedenis van het programma van de leverancier blijven.',
+    removeConfirm: 'Verwijderen',
   },
 
   artifacts: {

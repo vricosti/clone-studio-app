@@ -2,7 +2,7 @@ import type {HandsFreeStatus} from '../lib/api';
 import {Icon, type IconName} from './Icon';
 import {strings} from '../i18n';
 
-export type Destination = 'voices' | 'generate' | 'models' | 'assistant' | 'artifacts';
+export type Destination = 'voices' | 'generate' | 'models' | 'assistant' | 'projects' | 'artifacts';
 
 const t = strings.nav;
 
@@ -11,6 +11,7 @@ const ITEMS: {id: Destination; icon: IconName; label: string}[] = [
   {id: 'generate', icon: 'wave', label: t.generate},
   {id: 'models', icon: 'models', label: t.models},
   {id: 'assistant', icon: 'assistant', label: t.assistant},
+  {id: 'projects', icon: 'projects', label: t.projects},
   {id: 'artifacts', icon: 'artifacts', label: t.artifacts},
 ];
 

@@ -66,6 +66,8 @@ const PATHS = {
   /** Two hemispheres: the assistant's intelligence (its language model's provider). */
   brain:
     'M12 5C10.5 3.5 7.5 4 7 6 5 6.3 4 8.5 4.8 10.2 3.5 11.5 3.8 14 5.5 14.8 5.5 17 7.5 18.8 9.5 18.2 10.3 19.5 11.5 19.6 12 19zM12 5c1.5-1.5 4.5-1 5 1 2 .3 3 2.5 2.2 4.2 1.3 1.3 1 3.8-.7 4.6 0 2.2-2 4-4 3.4-.8 1.3-2 1.4-2.5.8M8 9.5c1.3 0 2 1 2 2.3M16 9.5c-1.3 0-2 1-2 2.3M7.5 14.6c1.2 0 2.2-.5 2.5-1.6M16.5 14.6c-1.2 0-2.2-.5-2.5-1.6',
+  /** A briefcase: the projects the assistant works on. */
+  projects: 'M4.5 8h15A1.5 1.5 0 0 1 21 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-9A1.5 1.5 0 0 1 4.5 8zM9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8M3 13h18',
   /** A circled i: more about this, on hover or focus. */
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.5v.5',
 } as const;

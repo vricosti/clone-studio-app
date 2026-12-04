@@ -25,6 +25,8 @@
 //!   WebSocket, approval cards on the page).
 //! - [`page`]: a web page the in-app assistant shows in place of its view
 //!   (the request and its limits; the host isolates the page).
+//! - [`projects`]: the user's projects (a goal, the brain it runs with, the
+//!   folder it works in), stored under the data root.
 //! - [`reference`]: the reference of a new voice being prepared (take,
 //!   video or file range, cleaning, transcript), behind a host trait.
 
@@ -47,6 +49,7 @@ pub mod page;
 pub mod page_notes;
 pub mod page_sense;
 pub mod page_steps;
+pub mod projects;
 pub mod range_text;
 pub mod reference;
 pub mod resume;

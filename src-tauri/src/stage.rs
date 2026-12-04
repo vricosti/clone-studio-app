@@ -166,6 +166,10 @@ impl StageHost {
                 Arc::new(cs_server::workflows::choose_brain::Def {
                     brains: Arc::new(crate::brains::AppBrains(app.clone())),
                 }),
+                Arc::new(cs_server::workflows::new_project::Def {
+                    brains: Arc::new(crate::brains::AppBrains(app.clone())),
+                    host: Arc::new(crate::projects::host(app)),
+                }),
                 Arc::new(cs_server::workflows::audio_devices::Def {
                     host: Arc::new(crate::audio_devices::AppAudioDevices { app: app.clone() }),
                 }),

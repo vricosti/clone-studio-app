@@ -1,0 +1,32 @@
+# Projecten (`cs_server::projects`, de workflow `new_project`).
+
+[texts]
+title = "Project"
+ask_goal = "Wat moet dit project doen? Zeg het of typ het."
+goal_field = "Het doel"
+ask_brain = "Met welk LLM wil je werken?"
+in_use = "in gebruik"
+ready = "klaar"
+codex_only = "Voorlopig kan alleen Codex de code bewerken in ontwikkelaarsmodus."
+created = "Project ‘{{title}}’ gemaakt met {{brain}}."
+resumed = "Terug naar project ‘{{title}}’ met {{brain}}."
+dictate = "Dicteer wat er moet gebeuren."
+developer_on = "Ontwikkelaarsmodus staat aan in de repository: dicteer wat er moet gebeuren."
+choose_repository = "Kies de repository in de assistentinstellingen, onder ontwikkelaarsmodus, zodat hij de code kan bewerken, en dicteer dan wat er moet gebeuren."
+not_app = "Voorlopig kan alleen de repository van Clone Studio worden bewerkt; dit brein kan het project wel met je bespreken."
+open_settings = "Instellingen openen"
+close = "Sluiten"
+no_brain = "Er is geen brein klaar. Stel er eerst een in bij de assistentinstellingen."
+
+[lexicon]
+new_project = [
+    "start een nieuw project", "begin een nieuw project", "maak een nieuw project",
+    "een nieuw project", "nieuw project",
+]
+goal_lead = ["ik wil dat je", "ik zou willen dat je", "het doel is", "zodat je", "om"]
+work_on = [
+    "ik wil werken aan", "ik zou willen werken aan", "laten we werken aan", "werken aan",
+    "hervat het project", "terug naar het project",
+]
+name_end = ["alsjeblieft", "werken"]
+app = ["clone studio", "clonestudio", "je code", "je eigen code", "je broncode"]

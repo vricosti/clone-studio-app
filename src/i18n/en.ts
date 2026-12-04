@@ -69,6 +69,7 @@ export const en = {
     generate: 'Generate',
     models: 'Models',
     assistant: 'Assistant',
+    projects: 'Projects',
     artifacts: 'Artifacts',
     /** Badge on the Assistant entry: clone requests waiting for the user. */
     pendingRequests: (n: number) =>
@@ -1500,6 +1501,24 @@ export const en = {
     pickedRecent: (name: string) =>
       `Switched to “${name}”, the voice of this model you last generated with.`,
     pickedNewest: (name: string) => `Switched to “${name}”, the newest voice of this model.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'Projects',
+    lead: 'What you worked on with the assistant, the last one used first. Resume one to work on it again with its brain.',
+    errorTitle: 'Projects',
+    emptyTitle: 'No project yet',
+    empty: 'Start one by voice: say “start a new project”, then what you want done (“… I want you to optimise your code”), or “I want to work on Clone Studio”. The assistant asks with which LLM to work.',
+    current: 'Current',
+    brain: (brain: string) => 'With ' + brain + '',
+    lastUsed: (when: string) => 'used ' + when + '',
+    noCode: 'Not Clone Studio’s own code: the assistant can talk it through but not edit files.',
+    resume: 'Resume',
+    remove: 'Remove',
+    removeTitle: (name: string) => 'Remove “' + name + '”?',
+    removeBody: 'The project leaves this list. Files and the vendor program’s own history stay.',
+    removeConfirm: 'Remove',
   },
 
   artifacts: {
