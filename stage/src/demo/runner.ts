@@ -128,6 +128,11 @@ export class DemoTransport implements Transport {
     const theme = new URLSearchParams(location.search).get('theme');
     send({type: 'welcome', protocol: 1, sessionId: 'demo', locale: this.lang, theme: theme === 'light' || theme === 'dark' ? theme : 'auto'});
     send(this.presenceMsg());
+    // `?brain=<icon>&brainName=…&brainModel=…`: the badge of the brain in
+    // use, as the host would send it (the icon is the server's choice).
+    const q = new URLSearchParams(location.search);
+    const brain = q.get('brain');
+    if (brain) send({type: 'brain', brain: {provider: 'demo', icon: brain, name: q.get('brainName') ?? 'Demo', model: q.get('brainModel') ?? ''}});
     setInterval(() => this.audioFrame(), 1000 / 30);
     const demo = DEMOS[this.name] ?? DEMOS.index;
     demo(this.ctl());

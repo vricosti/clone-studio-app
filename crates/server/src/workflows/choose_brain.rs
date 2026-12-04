@@ -147,20 +147,16 @@ fn shown_options(
 /// The card that unfolds the options other than the vendors' programs.
 const OTHERS: &str = "others";
 
-/// The setup's vendor programs: (provider, card label, icon, the program
+/// The setup's vendor programs: (provider, card label, the program
 /// installed, as the card says it). Also read by [`crate::brains::lines`].
-pub(crate) const CLIS: [(&str, &str, &str, &str); 6] = [
-    ("claude-cli", "Claude", "claude", "Claude Code"),
-    ("codex-cli", "ChatGPT", "chatgpt", "Codex"),
-    ("agy-cli", "Antigravity", "sparkle", "Antigravity CLI"),
-    ("opencode-cli", "opencode", "bolt", "opencode"),
-    ("grok-cli", "Grok", "grok", "Grok CLI"),
-    (
-        "copilot-cli",
-        "GitHub Copilot",
-        "dialogue",
-        "GitHub Copilot CLI",
-    ),
+/// Their icon is [`crate::brains::icon`]'s.
+pub(crate) const CLIS: [(&str, &str, &str); 6] = [
+    ("claude-cli", "Claude", "Claude Code"),
+    ("codex-cli", "ChatGPT", "Codex"),
+    ("agy-cli", "Antigravity", "Antigravity CLI"),
+    ("opencode-cli", "opencode", "opencode"),
+    ("grok-cli", "Grok", "Grok CLI"),
+    ("copilot-cli", "GitHub Copilot", "GitHub Copilot CLI"),
 ];
 
 /// "~/.nvm/versions/node/v20.19.5/bin": the folder of `path`, the home
@@ -265,10 +261,14 @@ fn other_options(report: &BrainsReport, lang: Lang) -> Vec<Opt> {
         } else {
             b.user_must.clone().unwrap_or_else(|| b.state.clone())
         };
-        out.push(Opt::new(id, b.name.clone()).icon("globe").describe(format!(
-            "{} · {state}",
-            tr!(lang, choose_brain::API_KEY_BILLED_PER_USE)
-        )));
+        out.push(
+            Opt::new(id, b.name.clone())
+                .icon(brains::icon(id))
+                .describe(format!(
+                    "{} · {state}",
+                    tr!(lang, choose_brain::API_KEY_BILLED_PER_USE)
+                )),
+        );
     }
     let mut desc = vec![tr!(lang, choose_brain::ON_THIS_COMPUTER)];
     let model = report.get("local").and_then(|b| {
@@ -300,7 +300,7 @@ fn other_options(report: &BrainsReport, lang: Lang) -> Vec<Opt> {
     }
     out.push(
         Opt::new("local", tr!(lang, choose_brain::LOCAL_LLM))
-            .icon("model")
+            .icon(brains::icon("local"))
             .describe(desc.join(" · ")),
     );
     out
@@ -368,17 +368,16 @@ impl Chooser {
                     &str,
                     &str,
                     &str,
-                    &str,
                 )| {
                     in_use.as_deref() == Some(*id) && installed(id)
                 })],
             );
-            for (id, label, icon, tool) in list {
-                options.push(Opt::new(id, label).icon(icon).describe(cli_card_text(
-                    lang,
-                    tool,
-                    presence(id),
-                )));
+            for (id, label, tool) in list {
+                options.push(
+                    Opt::new(id, label)
+                        .icon(brains::icon(id))
+                        .describe(cli_card_text(lang, tool, presence(id))),
+                );
                 choices.push(BrainChoice {
                     provider: id.into(),
                     model: None,
@@ -475,6 +474,7 @@ impl Chooser {
                         &format!("brain{}", choices.len()),
                         label.chars().take(120).collect::<String>(),
                     )
+                    .icon(brains::icon(&b.provider))
                     .describe(desc),
                 );
                 choices.push(BrainChoice {
@@ -2173,6 +2173,8 @@ mod tests {
         let Expect::Choice { options } = &chooser.step.expects else {
             panic!()
         };
+        // Each card carries its provider's icon (the one mapping).
+        assert_eq!(options[0].icon, Some("claude"));
         let id = options[1].id.clone();
         chooser.answer(&ctx, Input::Choice(id)).await.unwrap();
         let choices = h.0.lock().unwrap();

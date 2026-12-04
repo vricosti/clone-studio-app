@@ -603,12 +603,35 @@ pub enum BrainLineState {
     NeedsSignIn,
 }
 
+/// The icon of a provider, wherever one is drawn (the stage's badge, cards,
+/// lists and chat header, the desktop's brain list): the only mapping, so
+/// that a provider looks the same everywhere. An id of `scene::ICONS`; the
+/// desktop's icon set draws the same ids. One product, one icon: an API
+/// and the program of the same vendor share theirs, two products never do
+/// (tested). An unknown id gets the neutral `brain`.
+pub fn icon(provider: &str) -> &'static str {
+    match provider {
+        "local" => "chip",
+        "custom" => "endpoint",
+        "anthropic" | "claude-cli" => "claude",
+        "openai" | "codex-cli" => "chatgpt",
+        "google" => "gemini",
+        "agy-cli" => "antigravity",
+        "opencode-cli" => "opencode",
+        "grok-cli" => "grok",
+        "copilot-cli" => "copilot",
+        _ => "brain",
+    }
+}
+
 /// One brain as a list shows it (the stage's models list, the desktop's
 /// screen): information only, never a way to switch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BrainLine {
     /// `local`, `anthropic`, `claude-cli`, `agy-cli`...
     pub provider: String,
+    /// The provider's icon ([`icon`]).
+    pub icon: &'static str,
     pub name: String,
     /// The model it uses, as said ("Claude Sonnet"), when one is set.
     pub model: Option<String>,
@@ -621,7 +644,7 @@ fn program_name(provider: &str) -> Option<&'static str> {
     crate::workflows::choose_brain::CLIS
         .iter()
         .find(|(id, ..)| *id == provider)
-        .map(|(.., tool)| *tool)
+        .map(|(_, _, tool)| *tool)
 }
 
 /// The brains worth a line: every provider that is ready (the one in use
@@ -636,6 +659,7 @@ pub fn lines(report: &BrainsReport, clis: &[(String, CliPresence)]) -> Vec<Brain
         .filter(|b| b.ready())
         .map(|b| BrainLine {
             provider: b.provider.clone(),
+            icon: icon(&b.provider),
             name: b.name.clone(),
             model: (!b.model.is_empty()).then(|| model_label(b, &b.model)),
             state: if b.current {
@@ -662,6 +686,7 @@ pub fn lines(report: &BrainsReport, clis: &[(String, CliPresence)]) -> Vec<Brain
             .unwrap_or_else(|| id.clone());
         out.push(BrainLine {
             provider: id.clone(),
+            icon: icon(id),
             name,
             model: None,
             state,
@@ -1030,6 +1055,49 @@ pub(crate) mod tests {
         assert_eq!(r.clone().current_first(), r);
     }
 
+    /// The provider ids of `cs_agent::ProviderKind::ALL` (a test of the
+    /// desktop crate checks this list against it) and of the setup's
+    /// programs, with the vendor each belongs to.
+    const PROVIDER_VENDORS: [(&str, &str); 11] = [
+        ("local", "local"),
+        ("custom", "custom"),
+        ("anthropic", "anthropic"),
+        ("claude-cli", "anthropic"),
+        ("openai", "openai"),
+        ("codex-cli", "openai"),
+        ("google", "gemini"),
+        ("agy-cli", "antigravity"),
+        ("opencode-cli", "opencode"),
+        ("grok-cli", "xai"),
+        ("copilot-cli", "github"),
+    ];
+
+    #[test]
+    fn every_provider_has_its_own_icon_of_the_stage_set() {
+        let icons = crate::stage::scene::ICONS;
+        for (id, ..) in crate::workflows::choose_brain::CLIS {
+            assert!(
+                PROVIDER_VENDORS.iter().any(|(p, _)| *p == id),
+                "{id}: a setup program without a vendor in this test"
+            );
+        }
+        for (id, vendor) in PROVIDER_VENDORS {
+            let i = icon(id);
+            assert!(icons.contains(&i), "{id}: {i} is not a stage icon");
+            assert_ne!(i, "brain", "{id}: the fallback, not an icon of its own");
+            for (other, other_vendor) in PROVIDER_VENDORS {
+                assert_eq!(
+                    i == icon(other),
+                    vendor == other_vendor,
+                    "{id} and {other}: one icon per vendor, never shared"
+                );
+            }
+        }
+        // An id nobody declared: the neutral icon, itself drawn.
+        assert_eq!(icon("unknown-cli"), "brain");
+        assert!(icons.contains(&"brain"));
+    }
+
     #[test]
     fn lines_show_the_usable_brains_and_the_programs_found_once() {
         let mut r = report();
@@ -1062,6 +1130,9 @@ pub(crate) mod tests {
         // The key not set: no line; a program only found: its own name.
         assert!(!l.iter().any(|l| l.provider == "anthropic"));
         assert_eq!(l[5].name, "Antigravity CLI");
+        assert_eq!(l[5].icon, "antigravity");
+        assert_eq!(l[0].icon, "claude");
+        assert_eq!(l[1].icon, "chip");
         assert_eq!(l[0].model.as_deref(), Some("Claude Sonnet"));
         assert_eq!(l[1].model.as_deref(), Some("Gemma 4 12B"));
         // A program signed out that is also a brain entry: one line, the

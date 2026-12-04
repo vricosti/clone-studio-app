@@ -76,6 +76,9 @@ export type Ctx2D = Pick<
   | 'arc'
   | 'stroke'
   | 'fill'
+  | 'translate'
+  | 'scale'
+  | 'globalCompositeOperation'
   | 'createRadialGradient'
   | 'createLinearGradient'
   | 'globalAlpha'
@@ -110,6 +113,12 @@ export interface Frame {
   reduced: boolean;
   /** Multiplies every alpha (style cross-fade). */
   opacity: number;
+  /**
+   * 0..1: how much of the form's centre is left to a mark drawn there by
+   * the overlay (the brain in use). A style with a centre of its own fades
+   * it by this much.
+   */
+  hollow: number;
 }
 
 export type StyleId = 'ring' | 'bars' | 'wave' | 'orb';

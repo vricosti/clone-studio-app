@@ -43,6 +43,7 @@ import {
   TAU,
   clamp01,
   css,
+  presenceOf,
   setAlpha,
   toneOf,
   type Ctx2D,
@@ -109,12 +110,71 @@ const MARKS = {
   blockLen: 0.05,
 };
 
+/**
+ * The brain in use: its icon drawn by the presence itself, in the form's
+ * colour, so that it is part of the figure and not a badge laid over it.
+ * Fractions of the smaller side.
+ */
+const BRAIN = {
+  /** No mark under this side (CSS px): the corner, a small `presence` node. */
+  minSide: 120,
+  /** At the centre: a third of the ring's diameter (0.4), inside its bars at their longest and the orb's disc. */
+  size: 0.13,
+  /** Above the form, for the styles that draw across the centre. */
+  topSize: 0.075,
+  topY: -0.42,
+  /** The icons' grid and stroke (`blocks/icons.ts`). */
+  grid: 24,
+  stroke: 1.8,
+  alpha: 0.9,
+};
+
+/** Where a style leaves room for the mark. */
+const brainPlace = (style: PresenceStyleId): 'centre' | 'cut' | 'top' =>
+  style === 'ring' ? 'centre' : style === 'orb' ? 'cut' : 'top';
+
 type MarkKind = 'loading' | 'transcribing' | 'tool' | 'blocked';
 const MARK_KINDS: MarkKind[] = ['loading', 'transcribing', 'tool', 'blocked'];
 
 class Marks {
   private w: Record<MarkKind, number> = {loading: 0, transcribing: 0, tool: 0, blocked: 0};
   target: MarkKind | null = null;
+  /** The brain's icon, when one is shown. */
+  brain: {path: Path2D; filled: boolean} | null = null;
+  style: PresenceStyleId = 'ring';
+  private brainW = 0;
+  /** How much of the centre the brain's mark takes (the engine's `hollow`). */
+  hollow = 0;
+
+  private drawBrain(ctx: Ctx2D, f: Frame, S: number) {
+    const goal = this.brain && S >= BRAIN.minSide ? 1 : 0;
+    this.brainW = f.reduced ? goal : this.brainW + (goal - this.brainW) * (1 - Math.exp(-f.dt / 0.12));
+    if (Math.abs(goal - this.brainW) < 0.003) this.brainW = goal;
+    const place = brainPlace(this.style);
+    // The pause sign is drawn at the centre: the mark leaves it the place.
+    const shown = this.brainW * (place === 'top' ? 1 : 1 - f.weights.paused);
+    this.hollow = place === 'centre' ? this.brainW : 0;
+    if (!this.brain || shown < 0.01) return;
+    const size = S * (place === 'top' ? BRAIN.topSize : BRAIN.size);
+    const k = size / BRAIN.grid;
+    ctx.save();
+    ctx.translate(f.w / 2 - size / 2, f.h / 2 + (place === 'top' ? S * BRAIN.topY : 0) - size / 2);
+    ctx.scale(k, k);
+    if (place === 'cut') {
+      // Inside a filled disc of the same colour: the mark is cut out of
+      // it, so the page shows through.
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = ctx.fillStyle = '#000';
+      setAlpha(ctx, f, shown);
+    } else setAlpha(ctx, f, shown * BRAIN.alpha * presenceOf(f));
+    if (this.brain.filled) ctx.fill(this.brain.path, 'evenodd');
+    else {
+      ctx.lineWidth = BRAIN.stroke;
+      ctx.lineJoin = 'round';
+      ctx.stroke(this.brain.path);
+    }
+    ctx.restore();
+  }
 
   draw = (ctx: Ctx2D, f: Frame) => {
     for (const k of MARK_KINDS) {
@@ -130,6 +190,7 @@ class Marks {
     ctx.fillStyle = css(tone);
     ctx.lineCap = 'round';
     const M = MARKS;
+    this.drawBrain(ctx, f, S);
 
     if (this.w.loading > 0.01) {
       const n = M.loadDots;
@@ -211,7 +272,11 @@ export class PresenceView {
     this.canvas.className = 'presence-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
     this.el.append(this.canvas, this.brain.el, this.brain.label);
-    this.engine = new PresenceEngine(this.canvas, audio, style, this.marks.draw);
+    this.marks.style = style;
+    this.engine = new PresenceEngine(this.canvas, audio, style, (ctx, f) => {
+      this.marks.draw(ctx, f);
+      this.engine.hollow = this.marks.hollow;
+    });
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -225,6 +290,8 @@ export class PresenceView {
     new ResizeObserver((entries) => {
       const r = entries[entries.length - 1].contentRect;
       this.engine.resize(r.width, r.height);
+      // The words sit under the figure, whose marks are fractions of this side.
+      this.el.style.setProperty('--presence-side', `${Math.min(r.width, r.height)}px`);
       this.el.dataset.brainSize = Math.min(r.width, r.height) < 120 ? 'hidden' : Math.min(r.width, r.height) < 240 ? 'mark' : 'full';
     }).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.updateRunning());
@@ -242,6 +309,10 @@ export class PresenceView {
 
   setBrain(brain: BrainBadge | null) {
     this.brain.set(brain);
+    const shape = this.brain.shape;
+    // No `Path2D` where there is no canvas to draw on (the Node checks).
+    this.marks.brain = shape && typeof Path2D !== 'undefined' ? {path: new Path2D(shape.d), filled: shape.filled} : null;
+    this.engine.wake();
   }
 
   get current() {
@@ -249,6 +320,7 @@ export class PresenceView {
   }
 
   setStyle(id: PresenceStyleId) {
+    this.marks.style = id;
     this.engine.setStyle(id);
   }
 

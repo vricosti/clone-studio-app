@@ -579,16 +579,19 @@
               "items": [
                 {
                   "current": true,
+                  "icon": "claude",
                   "id": "claude-cli",
                   "meta": "Claude Sonnet · En cours",
                   "title": "Claude Code (CLI)"
                 },
                 {
+                  "icon": "chatgpt",
                   "id": "codex-cli",
                   "meta": "Installé sur cet ordinateur",
                   "title": "Codex"
                 },
                 {
+                  "icon": "antigravity",
                   "id": "agy-cli",
                   "meta": "Installé ; connexion à faire",
                   "title": "Antigravity CLI"

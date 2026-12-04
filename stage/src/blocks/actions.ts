@@ -208,6 +208,8 @@ export function list(node: ListNode, ctx: BlockContext): Block<ListNode> {
   type ItemEl = HTMLLIElement & {
     main: HTMLButtonElement | HTMLDivElement;
     titleEl: HTMLElement;
+    glyph: HTMLElement;
+    iconName: string | undefined;
     sub: HTMLElement;
     meta: HTMLElement;
     badge: HTMLElement;
@@ -221,7 +223,7 @@ export function list(node: ListNode, ctx: BlockContext): Block<ListNode> {
 
   const buildMain = (li: ItemEl, selectable: boolean) => {
     const main = selectable ? h('button', {type: 'button', class: 'b-list-main'}) : h('div', {class: 'b-list-main'});
-    main.append(h('span', {class: 'b-list-text'}, li.titleEl, li.sub), h('span', {class: 'b-list-facts'}, li.mark, li.badge, li.meta));
+    main.append(li.glyph, h('span', {class: 'b-list-text'}, li.titleEl, li.sub), h('span', {class: 'b-list-facts'}, li.mark, li.badge, li.meta));
     if (selectable) main.addEventListener('click', () => pick(li.itemId));
     li.main?.remove();
     li.prepend(main);
@@ -235,6 +237,8 @@ export function list(node: ListNode, ctx: BlockContext): Block<ListNode> {
       const li = h('li', {class: 'b-list-item'}) as ItemEl;
       li.itemId = item.id;
       li.titleEl = h('span', {class: 'b-list-title'});
+      li.glyph = h('span', {class: 'b-list-icon', 'aria-hidden': 'true', hidden: true});
+      li.iconName = undefined;
       li.sub = h('span', {class: 'b-list-sub'});
       li.meta = h('span', {class: 'b-list-meta'});
       li.badge = h('span', {class: 'b-badge'});
@@ -282,6 +286,12 @@ export function list(node: ListNode, ctx: BlockContext): Block<ListNode> {
       const selectable = mode() !== 'none';
       if (!li.main || li.selectable !== selectable) buildMain(li, selectable);
       setText(li.titleEl, str(item.title));
+      if (item.icon !== li.iconName) {
+        li.iconName = item.icon;
+        const svg = icon(item.icon, 22);
+        li.glyph.replaceChildren(...(svg ? [svg] : []));
+        show(li.glyph, !!svg);
+      }
       setText(li.sub, str(item.subtitle));
       show(li.sub, !!item.subtitle);
       setText(li.meta, str(item.meta));

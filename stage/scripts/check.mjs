@@ -45,10 +45,14 @@ const test = (name, fn) => {
 const node = (type, id, props, children) => ({id, type, ...(props ? {props} : {}), ...(children ? {children} : {})});
 
 test('brain badge validates metadata, renders plain text, and clears', () => {
-  const brain = {provider: 'codex-cli', name: 'Codex', model: 'GPT-5.5 Codex'};
+  const brain = {provider: 'codex-cli', icon: 'chatgpt', name: 'Codex', model: 'GPT-5.5 Codex'};
   assert.deepEqual(S.checkServerMessage({type: 'brain', brain}), {type: 'brain', brain});
   assert.deepEqual(S.checkServerMessage({type: 'brain', brain: null}), {type: 'brain', brain: null});
   assert.equal(S.checkServerMessage({type: 'brain', brain: {provider: 'local'}}), null);
+  assert.equal(S.checkServerMessage({type: 'brain', brain: {...brain, icon: 3}}), null);
+  // A host that names no icon is still understood.
+  const {icon: _, ...bare} = brain;
+  assert.deepEqual(S.checkServerMessage({type: 'brain', brain: bare}), {type: 'brain', brain: bare});
   const view = new S.BrainView();
   view.set(brain);
   assert.equal(view.label.textContent, 'Codex · GPT-5.5 Codex');
@@ -59,9 +63,33 @@ test('brain badge validates metadata, renders plain text, and clears', () => {
   view.set(null);
   assert.equal(view.el.hidden, true);
   assert.equal(view.label.textContent, '');
-  assert.equal(S.brainIcon('local'), 'chip');
-  assert.equal(S.brainIcon('custom'), 'endpoint');
-  assert.equal(S.brainIcon('google'), 'gemini');
+  // The mark is the presence's own drawing (its canvas): the element holds
+  // the words only, no icon of its own and no box to style.
+  view.set(brain);
+  assert.equal(view.el.querySelector('svg'), null);
+  assert.deepEqual([...view.el.children].map((c) => c.className), ['presence-brain-name', 'presence-brain-model']);
+  // The icon is the server's choice; none or an unknown one: the neutral mark.
+  assert.deepEqual(view.shape, S.iconShape('chatgpt'));
+  assert.equal(view.shape.filled, true);
+  view.set(bare);
+  assert.deepEqual(view.shape, S.iconShape('brain'));
+  view.set({...brain, icon: 'no-such-icon'});
+  assert.deepEqual(view.shape, S.iconShape('brain'));
+  view.set(null);
+  assert.equal(view.shape, null);
+});
+
+test('every provider icon the server may name is drawn, the vendor marks filled', () => {
+  for (const name of ['chip', 'endpoint', 'claude', 'chatgpt', 'gemini', 'antigravity', 'opencode', 'grok', 'copilot', 'brain'])
+    assert.ok(S.hasIcon(name), name);
+  for (const name of ['claude', 'chatgpt', 'grok', 'gemini']) assert.equal(S.iconShape(name).filled, true, name);
+  for (const name of ['antigravity', 'opencode', 'copilot', 'chip', 'endpoint']) assert.equal(S.iconShape(name).filled, false, name);
+  // The zodiac sign this name once drew is gone: one closed star.
+  assert.ok(/^M12 2C.*Z$/.test(S.iconShape('gemini').d));
+  // The window draws the same icons from its own copy of the paths.
+  const copy = readFileSync(new URL('../../src/components/BrainIcon.tsx', import.meta.url), 'utf8');
+  for (const name of ['chip', 'endpoint', 'claude', 'chatgpt', 'gemini', 'antigravity', 'opencode', 'grok', 'copilot', 'brain'])
+    assert.ok(copy.includes(`  ${name}: '${S.iconShape(name).d}',`), `${name}: src/components/BrainIcon.tsx differs`);
 });
 
 // ------------------------------------------------------------ patches
@@ -388,6 +416,18 @@ const filesNode = (props = {}) =>
     ...props,
   });
 
+test('a list item draws its icon before the title, and nothing for none', () => {
+  const {r, scene} = mount();
+  r.render(node('list', 'l', {items: [
+    {id: 'agy-cli', title: 'Antigravity CLI', icon: 'antigravity'},
+    {id: 'plain', title: 'No icon'},
+  ]}));
+  const [a, b] = [...scene.querySelectorAll('.b-list-item')];
+  assert.equal(a.querySelector('.b-list-icon').children.length, 1);
+  assert.ok(!a.querySelector('.b-list-icon').hidden);
+  assert.ok(b.querySelector('.b-list-icon').hidden);
+});
+
 test('a compact list: one line per voice, play first, icon actions named, marks', () => {
   S.setLocale('fr');
   const {r, scene, events} = mount();
@@ -609,7 +649,7 @@ test('provider selection shows a vertical list of four icons and sends the selec
     {id: 'claude-cli', label: 'Claude', icon: 'claude'},
     {id: 'codex-cli', label: 'ChatGPT', icon: 'chatgpt'},
     {id: 'grok-cli', label: 'Grok', icon: 'grok'},
-    {id: 'local', label: 'LLM local', icon: 'model'},
+    {id: 'local', label: 'LLM local', icon: 'chip'},
   ];
   r.render(node('choice', 'providers', {layout: 'list', options}));
   const rows = scene.querySelector('.layout-list').querySelectorAll('button');

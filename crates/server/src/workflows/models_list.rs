@@ -796,6 +796,7 @@ impl ModelsList {
                 let mut item = json!({
                     "id": b.provider.chars().take(60).collect::<String>(),
                     "title": b.name.chars().take(200).collect::<String>(),
+                    "icon": b.icon,
                     "meta": meta,
                 });
                 if b.current {

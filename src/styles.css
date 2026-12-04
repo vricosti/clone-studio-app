@@ -2550,6 +2550,12 @@ progress.bar-thin::-webkit-progress-value {
   font-weight: 600;
 }
 
+.brain-line .brain-icon {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+
 .brain-line .tag {
   margin-inline-start: auto;
 }

@@ -150,6 +150,13 @@ const presence: Demo = (ctl) => {
   });
 };
 
+/** The presence alone, held in `?state=<state>` (idle without it): for a still look at it. */
+const still: Demo = (ctl) => {
+  ctl.scene(null);
+  const s = new URLSearchParams(location.search).get('state');
+  ctl.presence(STATES.find((x) => x === s) ?? 'idle');
+};
+
 const empty: Demo = (ctl) => {
   ctl.scene(null);
   ctl.presence('waiting');
@@ -1067,6 +1074,7 @@ export const DEMOS: Record<string, Demo> = {
   backend,
   index,
   presence,
+  still,
   empty,
   voices,
   choice,

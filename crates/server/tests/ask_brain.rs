@@ -290,7 +290,7 @@ async fn a_brain_not_ready_and_the_vendors_programs_are_shown_disabled() {
             e.asked(),
             [("google".to_string(), 0, "explain monads".to_string())]
         );
-        assert_eq!(e.thread()["icon"], "sparkle");
+        assert_eq!(e.thread()["icon"], "gemini");
         e.event("answer", EventName::Select, json!("close")).await;
         assert!(e.wf.status().await.is_none());
         // Named without a question: asked for it.

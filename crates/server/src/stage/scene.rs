@@ -137,10 +137,45 @@ const NOTICE_TONES: &[&str] = &["neutral", "info", "success", "warning", "danger
 const SIZES: &[&str] = &["sm", "md", "lg"];
 /// The icons buttons and options may name (the page draws these only).
 pub const ICONS: &[&str] = &[
-    "chip", "endpoint", "gemini", "dialogue", "claude", "chatgpt", "grok", "book", "mic", "video",
-    "file", "voice", "wave", "model", "settings", "trash", "download", "play", "stop", "check",
-    "warning", "info", "close", "globe", "pencil", "scissors", "sparkle", "bolt", "clock", "plus",
-    "folder", "image", "audio", "mouth", "ear", "brain",
+    "chip",
+    "endpoint",
+    "gemini",
+    "antigravity",
+    "copilot",
+    "opencode",
+    "dialogue",
+    "claude",
+    "chatgpt",
+    "grok",
+    "book",
+    "mic",
+    "video",
+    "file",
+    "voice",
+    "wave",
+    "model",
+    "settings",
+    "trash",
+    "download",
+    "play",
+    "stop",
+    "check",
+    "warning",
+    "info",
+    "close",
+    "globe",
+    "pencil",
+    "scissors",
+    "sparkle",
+    "bolt",
+    "clock",
+    "plus",
+    "folder",
+    "image",
+    "audio",
+    "mouth",
+    "ear",
+    "brain",
 ];
 
 use EventName as E;
@@ -924,6 +959,7 @@ impl Checker<'_> {
                 &[
                     ("id", true),
                     ("title", true),
+                    ("icon", false),
                     ("subtitle", false),
                     ("meta", false),
                     ("badge", false),
@@ -950,6 +986,12 @@ impl Checker<'_> {
                     Some(u) if crate::web_source::checked_url(u).is_some() => {}
                     _ => return Err("url: an http or https address".into()),
                 }
+            }
+            // A line icon before the title (a brain's provider). Display only.
+            match o.get("icon").map(Value::as_str) {
+                None => {}
+                Some(Some(i)) if ICONS.contains(&i) => {}
+                _ => return Err(format!("icon is one of {}", ICONS.join(", "))),
             }
             opt_text(o, "subtitle", 300)?;
             opt_text(o, "meta", 120)?;
@@ -1713,6 +1755,15 @@ mod tests {
                 .is_ok()
             );
         }
+        // An item's icon: one of the set, nothing else.
+        let e = errs(json!({"id": "l", "type": "list", "props": {"items": [
+            {"id": "a", "title": "A", "icon": "no-such-icon"}]}}));
+        assert!(e.contains("icon is one of"), "{e}");
+        assert!(
+            parse(json!({"id": "l", "type": "list", "props": {"items": [
+                {"id": "a", "title": "A", "icon": "antigravity"}]}}))
+            .is_ok()
+        );
         let e = errs(json!({"id": "c", "type": "choice", "props": {"options": [
             {"id": "a", "label": "A"}, {"id": "a", "label": "B"}]}}));
         assert!(e.contains("used twice"), "{e}");

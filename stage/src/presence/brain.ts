@@ -26,27 +26,23 @@
 **
 ****************************************************************************/
 
-import {icon} from '../blocks/icons';
+import {iconShape} from '../blocks/icons';
 import type {BrainBadge} from '../protocol';
 
-/** These describe providers without reproducing their trademark artwork. */
-export function brainIcon(provider: string): string {
-  switch (provider) {
-    case 'local': return 'chip';
-    case 'anthropic':
-    case 'claude-cli': return 'sparkle';
-    case 'openai':
-    case 'codex-cli': return 'dialogue';
-    case 'google':
-    case 'agy-cli': return 'gemini';
-    case 'grok-cli': return 'bolt';
-    default: return 'endpoint';
-  }
-}
+/** Drawn when the host names no icon, or one this page does not know. */
+const FALLBACK = 'brain';
 
+/**
+ * The brain in use, as the presence shows it. The mark itself is drawn by
+ * the presence in its own canvas and colour (`PresenceView`): this holds
+ * the words only, a line of muted text without a box, and the label that
+ * is part of the presence button's accessible name.
+ */
 export class BrainView {
   readonly el = document.createElement('span');
   readonly label = document.createElement('span');
+  /** The mark's shape in the 24×24 grid; null without a brain. */
+  shape: {d: string; filled: boolean} | null = null;
 
   constructor() {
     this.el.className = 'presence-brain';
@@ -60,9 +56,9 @@ export class BrainView {
     this.el.hidden = !brain;
     // Part of the presence button's accessible name, never a live region.
     this.label.textContent = brain ? [brain.name, brain.model].filter(Boolean).join(' · ') : '';
+    // The server alone maps a provider to its icon (`cs_server::brains::icon`).
+    this.shape = brain ? (iconShape(brain.icon) ?? iconShape(FALLBACK)) : null;
     if (!brain) return;
-    const mark = icon(brainIcon(brain.provider), 24);
-    if (mark) this.el.append(mark);
     for (const [kind, value] of [['name', brain.name], ['model', brain.model]]) {
       if (!value) continue;
       const text = document.createElement('span');

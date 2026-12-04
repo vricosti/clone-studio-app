@@ -9,19 +9,19 @@
           "options": [
             {
               "description": "Clé d’API, facturée à l’usage · Ajoutez la clé API dans les réglages.",
-              "icon": "globe",
+              "icon": "claude",
               "id": "anthropic",
               "label": "Claude (Anthropic)"
             },
             {
               "description": "Clé d’API, facturée à l’usage · Ajoutez la clé API dans les réglages.",
-              "icon": "globe",
+              "icon": "chatgpt",
               "id": "openai",
               "label": "ChatGPT (OpenAI)"
             },
             {
               "description": "Sur cet ordinateur · Gemma 4 12B · 9,5 Go de mémoire · ne tient pas en mémoire ici",
-              "icon": "model",
+              "icon": "chip",
               "id": "local",
               "label": "LLM local"
             }

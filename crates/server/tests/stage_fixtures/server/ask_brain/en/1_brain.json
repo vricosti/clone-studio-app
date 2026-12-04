@@ -27,7 +27,7 @@
             {
               "description": "Gemma 4",
               "disabled": true,
-              "icon": "model",
+              "icon": "chip",
               "id": "local",
               "label": "Local model",
               "reason": "Local model is not set up yet: Add the API key in the settings."
@@ -48,7 +48,7 @@
             },
             {
               "description": "Gemini 3 Pro",
-              "icon": "sparkle",
+              "icon": "gemini",
               "id": "google",
               "label": "Gemini (Google)"
             }

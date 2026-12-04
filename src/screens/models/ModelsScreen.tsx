@@ -56,6 +56,7 @@ import {
 import {errorMessage} from '../../lib/format';
 import {assistantPreset, currentModelId} from '../../lib/models';
 import {useBackendEvent} from '../../lib/hooks';
+import {BrainIcon} from '../../components/BrainIcon';
 import {Icon} from '../../components/Icon';
 import type {ModelsSection} from '../../components/Rail';
 import {isInstalling, useInstallationStatus} from '../../components/InstallationProgress';
@@ -422,6 +423,7 @@ export function ModelsScreen({
             <ul className="brain-lines">
               {brains.map((b) => (
                 <li key={b.provider} className="brain-line" data-state={b.state}>
+                  <BrainIcon name={b.icon} />
                   <span className="brain-line-name">{b.name}</span>
                   {b.model && <span className="brain-line-model muted">{b.model}</span>}
                   <span className="tag">{t.brainState[b.state]}</span>

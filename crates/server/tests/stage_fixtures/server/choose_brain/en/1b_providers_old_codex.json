@@ -21,13 +21,13 @@
             },
             {
               "description": "Antigravity CLI (command-line tool) · Not installed: Clone Studio can install it",
-              "icon": "sparkle",
+              "icon": "antigravity",
               "id": "agy-cli",
               "label": "Antigravity"
             },
             {
               "description": "opencode (command-line tool) · Not installed: Clone Studio can install it",
-              "icon": "bolt",
+              "icon": "opencode",
               "id": "opencode-cli",
               "label": "opencode"
             },
@@ -39,7 +39,7 @@
             },
             {
               "description": "GitHub Copilot CLI (command-line tool) · Not installed: Clone Studio can install it",
-              "icon": "dialogue",
+              "icon": "copilot",
               "id": "copilot-cli",
               "label": "GitHub Copilot"
             },

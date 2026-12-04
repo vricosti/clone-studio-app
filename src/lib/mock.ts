@@ -3593,9 +3593,9 @@ const assistantCommands: Record<string, (args: Record<string, unknown>) => unkno
   list_brains: async () => {
     await sleep(60);
     return [
-      {provider: 'claude-cli', name: 'Claude Code', model: 'Claude Opus 5.5', state: 'in-use', current: true},
-      {provider: 'codex-cli', name: 'Codex', model: null, state: 'ready', current: false},
-      {provider: 'agy-cli', name: 'Antigravity CLI', model: null, state: 'installed', current: false},
+      {provider: 'claude-cli', icon: 'claude', name: 'Claude Code', model: 'Claude Opus 5.5', state: 'in-use', current: true},
+      {provider: 'codex-cli', icon: 'chatgpt', name: 'Codex', model: null, state: 'ready', current: false},
+      {provider: 'agy-cli', icon: 'antigravity', name: 'Antigravity CLI', model: null, state: 'installed', current: false},
     ];
   },
 

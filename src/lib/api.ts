@@ -2779,6 +2779,12 @@ export type BrainLineState = 'in-use' | 'ready' | 'installed' | 'needs-sign-in';
 export interface BrainLine {
   /** `local`, `anthropic`, `claude-cli`, `codex-cli`, `agy-cli`... */
   provider: string;
+  /**
+   * The provider's icon, chosen by the backend (the same on the stage):
+   * `chip`, `endpoint`, `claude`, `chatgpt`, `gemini`, `antigravity`,
+   * `opencode`, `grok`, `copilot`, or `brain` for a provider without one.
+   */
+  icon: string;
   /** The provider's or the program's name, as written. */
   name: string;
   /** The model it would use, when known. */

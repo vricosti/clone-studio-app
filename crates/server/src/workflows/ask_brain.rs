@@ -103,18 +103,6 @@ pub fn one_off(provider: &str) -> bool {
     !provider.ends_with("-cli")
 }
 
-/// The page's icon for a provider (`scene::ICONS`).
-pub fn icon_of(provider: &str) -> &'static str {
-    match provider {
-        "anthropic" | "claude-cli" => "claude",
-        "openai" | "codex-cli" => "chatgpt",
-        "google" | "agy-cli" => "sparkle",
-        "local" => "model",
-        "custom" => "globe",
-        _ => "bolt",
-    }
-}
-
 /// One question and its answer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Exchange {
@@ -505,7 +493,7 @@ impl Asking {
                 let names = brains::provider_names(self.lang, &b.provider);
                 let refs: Vec<&str> = names.iter().map(String::as_str).collect();
                 let mut o = Opt::new(&b.provider, b.name.clone())
-                    .icon(icon_of(&b.provider))
+                    .icon(brains::icon(&b.provider))
                     .aliases(&refs);
                 if !b.model.is_empty() {
                     o = o.describe(brains::model_label(b, &b.model));
@@ -534,7 +522,7 @@ impl Asking {
             .prop("turns", Value::Array(turns))
             .prop("format", "markdown")
             .prop("name", self.name())
-            .prop("icon", icon_of(provider));
+            .prop("icon", brains::icon(provider));
         let model = match self.entry(provider) {
             Some(b) if !self.model.is_empty() => brains::model_label(b, &self.model),
             _ => self.model.clone(),

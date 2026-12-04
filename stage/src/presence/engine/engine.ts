@@ -179,6 +179,8 @@ export class PresenceEngine {
   private last = 0;
   private t = 0;
   private spin = 0;
+  /** `Frame.hollow` of the next frame, set by the overlay that draws there. */
+  hollow = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -264,7 +266,8 @@ export class PresenceEngine {
   }
 
   /** Something changed: draw at full rate again. */
-  private wake() {
+  /** Draw again: something shown changed while the loop was at rest. */
+  wake() {
     if (!this.running || this.raf) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -357,6 +360,7 @@ export class PresenceEngine {
       palette: this.palette,
       reduced: this.reduced,
       opacity: 1,
+      hollow: this.hollow,
     };
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);

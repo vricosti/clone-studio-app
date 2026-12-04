@@ -364,6 +364,8 @@ pub enum ServerMsg {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BrainBadge {
     pub provider: String,
+    /// The provider's icon ([`crate::brains::icon`], one of `scene::ICONS`).
+    pub icon: &'static str,
     pub name: String,
     pub model: String,
 }
@@ -377,6 +379,7 @@ impl BrainBadge {
         }
         Some(Self {
             provider: b.provider.clone(),
+            icon: crate::brains::icon(&b.provider),
             name: b.name.clone(),
             model: crate::brains::model_label(b, &b.model),
         })

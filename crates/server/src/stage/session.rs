@@ -3394,6 +3394,7 @@ pub(crate) mod tests {
         let messages = texts(&mut rx);
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["brain"]["provider"], "claude-cli");
+        assert_eq!(messages[0]["brain"]["icon"], "claude");
         assert_eq!(messages[0]["brain"]["model"], "Claude Sonnet");
         stage.set_brain(&r);
         assert!(texts(&mut rx).is_empty());

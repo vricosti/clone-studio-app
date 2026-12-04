@@ -178,7 +178,8 @@ export function createRing(): PresenceStyle {
       grad.addColorStop(0.35, css(tone, 0.55));
       grad.addColorStop(1, css(tone, 0));
       ctx.fillStyle = grad;
-      setAlpha(ctx, f, pres * (0.35 + 0.25 * f.breath * w.idle + 0.6 * f.env * live + 0.3 * w.working));
+      // A mark drawn at the centre takes the core's place.
+      setAlpha(ctx, f, (1 - f.hollow) * pres * (0.35 + 0.25 * f.breath * w.idle + 0.6 * f.env * live + 0.3 * w.working));
       ctx.beginPath();
       ctx.arc(cx, cy, rc * 2.2, 0, TAU);
       ctx.fill();

@@ -422,3 +422,19 @@ pub struct WarmReport {
     pub request_secs: f64,
     pub usage: Option<Usage>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ProviderKind;
+
+    /// A provider added here without an icon of its own in
+    /// `cs_server::brains::icon` would show the neutral mark everywhere.
+    #[test]
+    fn every_provider_kind_has_an_icon_of_its_own() {
+        for kind in ProviderKind::ALL {
+            let icon = cs_server::brains::icon(kind.as_str());
+            assert_ne!(icon, "brain", "{}", kind.as_str());
+            assert!(cs_server::stage::scene::ICONS.contains(&icon), "{icon}");
+        }
+    }
+}

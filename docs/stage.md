@@ -524,6 +524,62 @@ What changed since the first version of this document, for the page:
     `crates/server/tests/cli_sign_in_terminal.rs`. Not verified: the look
     in a real webview.
 
+53. **One icon per provider, chosen by the host; the brain's mark drawn by
+    the presence** (2026-12-04, the user's reports: the badge of the
+    Antigravity CLI showed a sign that is no vendor's, and "the logo must
+    blend into the middle; today we see a logo with a background").
+    Additive, `protocol` stays 1:
+    - `brain.brain` gains `icon` (one of the icons): the host's choice,
+      from the one mapping `cs_server::brains::icon`. The page no longer
+      maps a provider id to an icon; without `icon` (an older host) or
+      with a name it does not draw, it shows the neutral `brain`.
+    - A `list` item takes an optional `icon` (one of the icons, drawn
+      before the title, decoration only; refused when it is not one of
+      them). The brains of `models_list` carry theirs.
+    - New icons `antigravity`, `copilot`, `opencode`; `gemini` is redrawn
+      (a four-pointed star with concave sides, filled) in place of the
+      sign it drew before. These four, `chip` and `endpoint` are the
+      project's own drawings, not the vendors' artwork; `claude`,
+      `chatgpt` and `grok` are unchanged (Lobe Icons, MIT). The mapping:
+      `local` → `chip`, `custom` → `endpoint`, `anthropic` and
+      `claude-cli` → `claude`, `openai` and `codex-cli` → `chatgpt`,
+      `google` → `gemini`, `agy-cli` → `antigravity`, `opencode-cli` →
+      `opencode`, `grok-cli` → `grok`, `copilot-cli` → `copilot`, anything
+      else → `brain`. `dialogue`, `sparkle` and `bolt` no longer stand for
+      a provider anywhere.
+    - The badge of change 48 is no longer a box: no surface, border or
+      shadow. The icon is drawn by the presence in its own canvas, in the
+      form's colour of the moment (the tone of the state, the danger tint
+      when blocked, dimmed when asleep), so it follows the states and the
+      theme. Ring: at the centre, 0.13 of the smaller side, in place of the
+      ring's core; it leaves the centre to the pause sign. Orb: at the
+      centre, cut out of the disc (the page shows through). Bars and wave,
+      which draw across the centre: smaller (0.075), above the form. The
+      provider and the model are one line of small muted text under the
+      figure (0.42 of the side below the centre), without a box, hidden
+      under 240 px; under 120 px and in the corner nothing is drawn. The
+      accessible label is unchanged (the visually hidden text that is part
+      of the presence control's name); nothing takes pointer events; the
+      mark fades in with the marks' own easing and appears at once under
+      `prefers-reduced-motion`.
+    - Development only: the demo page takes `?brain=<icon>&brainName=…&
+      brainModel=…` and has a `still` demo (`?demo=still&state=<state>`),
+      the presence alone held in one state.
+    Checked: `npm run stage:check` (the badge's message with and without
+    `icon`, the neutral fallback, a list item's icon, every provider icon
+    drawn, and the window's copy of the paths equal to the page's);
+    cs-server's tests (every provider id has an icon of `scene::ICONS`,
+    two vendors never share one) and the regenerated fixtures of
+    `choose_brain`, `ask_brain` and `models_list`. Looked at, in headless
+    Edge on Windows through the demo page: the icons at 24 and 96 px on a
+    dark and a light background; the presence with a badge at 440 px (ring
+    idle, speaking, thinking, paused, hearing, blocked; orb idle and
+    speaking; bars and wave speaking; dark and light), 200 px and 110 px.
+    Not verified: the running app's webview (WebView2, WebKit), the `fill`
+    presence of a real conversation, the sleeping and loading states with a
+    badge, a right-to-left interface, the `models_list` rows and the
+    desktop Models screen in a real window.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -628,8 +684,9 @@ user, checked in code.**
 
 ### Messages, server to page
 
-`brain` carries `{brain: {provider: string, name: string, model: string} | null}`:
-display identity for the presence (change 48). `null` clears it. It is included
+`brain` carries `{brain: {provider: string, icon?: string, name: string, model: string} | null}`:
+display identity for the presence (changes 48 and 53; `icon` is one of the icons, the host's
+choice for the provider). `null` clears it. It is included
 in every connection/resync snapshot and broadcast only when changed, without
 changing the scene revision. It never crosses into a custom iframe.
 
@@ -692,7 +749,8 @@ The assistant
   visible when it speaks or listens.
 
 Choosing and acting
-- `list` : `items: [{id, title, subtitle?, meta?, badge?, current?, actions?: [{id, label, tone?, icon?}], url?}]`,
+- `list` : `items: [{id, title, icon?, subtitle?, meta?, badge?, current?, actions?: [{id, label, tone?, icon?}], url?}]`
+  (an item's `icon`: one of the icons, before the title, change 53),
   `select: 'none'|'single'|'multi'`, `empty?` (text when there are no items),
   `density?: 'normal'|'compact'`. **Compact** (2026-11-27, the user's « une liste avec par ligne le
   nom de la voix, la licence et une icône pour écouter, le tout sur une seule ligne »): one line per
@@ -776,9 +834,11 @@ Escape hatch
 
 ## The presence as a control
 
-The host's current brain badge sits at the centre of the animation (change
-47), with provider and model names as plain text. Its surface follows the
-light/dark theme. It does not intercept gestures or change the control's
+The brain in use is part of the figure (changes 48 and 53): its icon is
+drawn by the presence's own canvas in the form's colour, at the centre of
+the ring (cut out of the orb's disc; above the bars and the wave), with the
+provider and model names as one line of muted text under the figure. No box,
+surface or border. It does not intercept gestures or change the control's
 action. The small corner form hides it to keep scene content clear; the
 accessible identity is non-live, so animation frames do not announce it.
 
@@ -1394,7 +1454,8 @@ so spoken ordinals count in the order shown. The brain section, before the local
 locaux installés", empty: "Aucun modèle local n’est installé."), lists "Les cerveaux de
 l’assistant" (`list#brains`, `brains-language` when every family is shown): each provider ready
 (key or sign-in present) and each vendor program found on this computer, once
-(`cs_server::brains::lines`), the one in use first with its `current` mark; its meta the model
+(`cs_server::brains::lines`), the one in use first with its `current` mark, each with its
+provider's `icon` (`cs_server::brains::icon`, change 53); its meta the model
 and a state word ("En cours", "Prêt", "Installé sur cet ordinateur", "Installé ; connexion à
 faire"); no action (switching is `choose_brain`'s), and its labels are not given to the model.
 Options: one chip per filter not shown, "Tous les modèles" (`family-all`, icon `model`), "Synthèse
@@ -1571,7 +1632,9 @@ screens are retired once every workflow exists on the stage.
 “Montre les modèles” or “show the models” opens the trusted `choose_brain`
 workflow. Cards are grouped by provider and show the active model and what
 each unavailable provider needs. A click, a model name or “le deuxième”
-selects the corresponding card. “Passe sur Opus” and “utilise le modèle
+selects the corresponding card. Every card, in the setup and in the list of
+brains, carries its provider's icon (`cs_server::brains::icon`, change 53).
+“Passe sur Opus” and “utilise le modèle
 local” also work without opening the chooser, including after a quota error.
 The host checks the saved settings, announces the destination and switches
 before the next request. An unavailable choice opens the assistant settings.
