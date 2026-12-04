@@ -3259,6 +3259,49 @@ input::placeholder {
   line-height: 1.5;
 }
 
+.b-terminal {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-2);
+  color: var(--text);
+  overflow: hidden;
+  direction: ltr;
+}
+
+.b-terminal-pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+.b-terminal-screen {
+  display: block;
+  position: relative;
+  width: max-content;
+  min-height: 12em;
+}
+
+.b-terminal-row {
+  display: block;
+  height: 1.5em;
+}
+
+.b-terminal-cursor {
+  position: absolute;
+  width: 1ch;
+  height: 1.5em;
+  background: var(--accent);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 /* A wide table scrolls sideways inside the answer. */
 .md-table {
   margin: 0 0 0.9em;

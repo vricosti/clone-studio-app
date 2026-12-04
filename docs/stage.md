@@ -489,6 +489,22 @@ What changed since the first version of this document, for the page:
     blocks; deep nesting bounded). Not checked: the look in a real
     webview, light or dark.
 
+51. **Read-only terminal screen** (2026-12-04, the user's request: the
+    sign-in step shows what the program's terminal shows). New `terminal`
+    node: `lines` (at most 40 strings of 160 characters), optional `label`
+    (accessible name, at most 200 characters) and `cursor` (`row` 0..39,
+    `col` 0..159, whole numbers). Cursor bounds are the screen grid, including
+    blank cells beyond the trimmed rows. No children or events. The page
+    uses literal DOM text in a `pre` inside a region with `aria-live="off"`,
+    no input controls, monospace, no wrapping, horizontal scrolling, a thin
+    theme-coloured outline and at least eight rows of height. Patches retain
+    the block and existing rows; the cursor is a decorative block caret.
+    Fixture: `stage_fixtures/terminal.json`. Checked in the Windows workspace:
+    `npx tsc -p stage --noEmit` passed; `npm run stage:check` passed 168 checks
+    with 116 fixture items, including literal output and in-place row updates.
+    Not verified: the look in a real webview, light or dark; the Rust tests
+    could not run in this sandbox.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -649,6 +665,7 @@ Layout and text
 - `heading` : `text`, `level: 1|2|3`.
 - `text` : `text`, `tone?: 'normal'|'muted'`, `size?: 'sm'|'md'|'lg'`, `mono?` (fixed-width), `clamp?` (lines shown before "Show all"), `copy?` (the page's own "Copy" button, copying exactly the text: a command to paste in a terminal). Plain text only, no markup.
 - `divider`.
+- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells). Display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height. Change 51.
 
 The assistant
 - `presence` : `size: 'sm'|'md'|'lg'|'fill'`. The voice animation. A scene

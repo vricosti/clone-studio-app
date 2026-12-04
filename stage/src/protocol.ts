@@ -120,6 +120,14 @@ export interface ImageProps {
   height?: number;
 }
 
+export interface TerminalProps {
+  /** At most 40 rows, each at most 160 Unicode characters. */
+  lines: string[];
+  label?: string;
+  /** Zero-based screen cell: row 0..39, col 0..159, including blank cells. */
+  cursor?: {row: number; col: number};
+}
+
 export interface PresenceProps {
   size?: 'sm' | 'md' | 'lg' | 'fill';
 }
@@ -463,6 +471,7 @@ export type SettingsNode = NodeBase<'settings', SettingsProps>;
 export type CustomNode = NodeBase<'custom', CustomProps>;
 export type FilesNode = NodeBase<'files', FilesProps>;
 export type ImageNode = NodeBase<'image', ImageProps>;
+export type TerminalNode = NodeBase<'terminal', TerminalProps>;
 
 export type StageNode =
   | StackNode
@@ -486,7 +495,8 @@ export type StageNode =
   | SettingsNode
   | CustomNode
   | FilesNode
-  | ImageNode;
+  | ImageNode
+  | TerminalNode;
 
 export type NodeType = StageNode['type'];
 
@@ -513,6 +523,7 @@ export const NODE_TYPES: readonly NodeType[] = [
   'custom',
   'files',
   'image',
+  'terminal',
 ];
 
 export const NODE_ID = /^[a-z0-9_-]{1,40}$/;

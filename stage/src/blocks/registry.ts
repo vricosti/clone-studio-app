@@ -35,6 +35,7 @@ import {image} from './image';
 import {form, input, settings} from './inputs';
 import {card, divider, heading, notice, presenceSlot, stack, text} from './layout';
 import {player, progress, range, recorder, transcript} from './media';
+import {terminal} from './terminal';
 import type {BlockFactory} from './types';
 
 
@@ -61,4 +62,5 @@ export const BLOCKS: Record<NodeType, BlockFactory<any>> = {
   custom,
   files,
   image,
+  terminal,
 };
