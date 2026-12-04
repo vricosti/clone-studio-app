@@ -13,6 +13,7 @@ import {
   type UserCatalogueEntry,
 } from '../../lib/api';
 import {currentFirst} from '../../lib/current';
+import {supportNotes, supportTag} from '../../lib/support';
 import {tooLargeLine} from '../../lib/tooLarge';
 import {openInBrowser} from '../../lib/opener';
 import {errorMessage, formatBytes} from '../../lib/format';
@@ -104,6 +105,11 @@ export function TtsModels({
                     {m.clones ? t.clonesTag : t.noCloneTag}
                   </span>
                   {m.presetCount > 0 && <span className="tag">{t.presetsTag(m.presetCount)}</span>}
+                  {supportTag(m.support) && (
+                    <span className="tag" title={supportTag(m.support)?.title}>
+                      {supportTag(m.support)?.label}
+                    </span>
+                  )}
                   {m.userEntry && <span className="tag">{t.userEntryTag}</span>}
                   <span className="tag" title={m.license}>
                     {m.commercialUse ? t.commercialUse : nv.modelNonCommercial}
@@ -118,6 +124,11 @@ export function TtsModels({
                   {tooLargeLine(m.tooLarge)}
                 </div>
               )}
+              {supportNotes(m.support).map((note) => (
+                <div key={note} className="model-row-facts small" role="note">
+                  {note}
+                </div>
+              ))}
               <LanguageParts
                 model={m}
                 busy={installBusy}

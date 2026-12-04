@@ -20,6 +20,9 @@ sample_rate = 24000
 # 3.8 GB of weights on the graphics adapter: never next to the local
 # language model.
 residency = "like-omnivoice"
+# Offered by the first-run wizard among its other models, with voices
+# cloned from the free recordings shipped with the app.
+first_run_others = true
 spoken_names = ["breeze", "breeze tts", "breeze two"]
 notes = [
     "The runtime is audio.cpp's own release archive for the platform (audiocpp::ASSETS), downloaded at install or copied from a local build; its size is added to the file below.",
@@ -54,6 +57,29 @@ speed = false
 style_controls = []
 watermark = false
 
+# Ready-made voices: each is cloned, when adopted, from a free recording
+# shipped with the app (crates/engine/reference-voices/<reference>/, where
+# its provenance is recorded in full); the licence, credit and source of the
+# recording are repeated here.
+[[presets]]
+id = "en_female"
+name = "Female voice (English)"
+language = "en"
+gender = "female"
+reference = "en_f"
+licence = "CC0-1.0"
+credit = "Voice from the Unmute Voice Donation Project by Kyutai (CC0; attribution not required, given as courtesy)."
+source = "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/voice-donations/Blake.wav"
+[[presets]]
+id = "en_male"
+name = "Male voice (English)"
+language = "en"
+gender = "male"
+reference = "en_m"
+licence = "CC0-1.0"
+credit = "Voice from a public-domain LibriVox recording by reader Stuart Bell, selected in Voice-Zero (github.com/OwenTyme/voice-zero) and kyutai/tts-voices (CC0)."
+source = "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/voice-zero/stuart_bell.wav"
+
 [[files]]
 path = "breeze-tts-2-q4_0.gguf"
 repo = "audio-cpp/audio.cpp-gguf"
@@ -67,3 +93,10 @@ source = "measured"
 min_bytes = 4000000000
 max_bytes = 4000000000
 note = "working set of audio.cpp 0.9.7 on 2026-12-04 on Windows x64 (i7-10700K, Radeon RX 5700 XT, Vulkan), the Q4_0 file, after three cloned sentences: 4.0 GB (the weights also sit in video memory, not measured); the CPU not measured"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = ["vulkan"]
+cpu = false
+note = "Measured on 2026-12-04 on Windows x64 (i7-10700K, Radeon RX 5700 XT) on Vulkan only; the weights also sit in video memory, not measured (the file is 3.8 GB). The processor alone, Metal and CUDA were not run."

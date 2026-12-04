@@ -84,6 +84,18 @@ pub const BUILT_IN: &[(&str, &str)] = &[
         "breeze-tts-2",
         include_str!("../../tts-models/breeze-tts-2/manifest.toml"),
     ),
+    (
+        "fish-audio-s2-pro",
+        include_str!("../../tts-models/fish-audio-s2-pro/manifest.toml"),
+    ),
+    (
+        "magpie-tts-357m",
+        include_str!("../../tts-models/magpie-tts-357m/manifest.toml"),
+    ),
+    (
+        "phonon-31m-en",
+        include_str!("../../tts-models/phonon-31m-en/manifest.toml"),
+    ),
 ];
 
 /// Every `python-host` model shipped, in display order (after [`BUILT_IN`]).
@@ -242,7 +254,37 @@ pub struct Manifest {
     /// ready-made voices (`first_voice`).
     #[serde(default)]
     pub first_run: bool,
+    /// Offered by the first-run wizard too, in its list of other models
+    /// rather than as a line of its own, and only where it speaks the
+    /// wizard's language (`first_voice`).
+    #[serde(default)]
+    pub first_run_others: bool,
+    /// What it runs on, besides its memory (`hardware::support`).
+    #[serde(default)]
+    pub hardware: Option<HardwareSpec>,
 }
+
+/// The graphics backends an entry runs on and the video memory it takes
+/// there: facts with their source, like `[memory]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HardwareSpec {
+    /// The backends it was run on or is stated to run on, among
+    /// [`GPU_BACKENDS`]. Empty: the processor only.
+    #[serde(default)]
+    pub gpu: Vec<String>,
+    /// It runs on the processor alone (slower), without a graphics adapter.
+    pub cpu: bool,
+    /// Dedicated video memory it holds on a graphics adapter, when known.
+    #[serde(default)]
+    pub gpu_bytes: Option<u64>,
+    /// Where each of these facts comes from (a measurement with its machine
+    /// and date, or upstream's statement).
+    pub note: String,
+}
+
+/// The graphics backends a `[hardware]` table may name.
+pub const GPU_BACKENDS: &[&str] = &["metal", "vulkan", "cuda"];
 
 /// A gated source: the user accepts these terms on the page with their
 /// Hugging Face account, then downloads with their token.
@@ -385,6 +427,24 @@ pub struct Preset {
     /// Upstream's default voice for its language: preselected.
     #[serde(default)]
     pub language_default: bool,
+    /// A voice cloned from one of the recordings shipped with the app
+    /// (`reference_voices`), by its key ("fr_f"), for a model that clones.
+    /// Absent: a voice embedded in the model, named by `id`. The preset
+    /// then repeats the recording's `licence`, `credit` and `source`.
+    #[serde(default)]
+    pub reference: Option<String>,
+    /// The voice's own name in the model, when `id` is not it: a model
+    /// whose few voices speak every language lists one preset per language
+    /// for the same voice. Absent: `id`.
+    #[serde(default)]
+    pub voice: Option<String>,
+}
+
+impl Preset {
+    /// The name the runtime takes for this voice.
+    pub fn runtime_voice(&self) -> &str {
+        self.voice.as_deref().unwrap_or(&self.id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -536,8 +596,18 @@ impl Manifest {
                 }
             }
             EngineKind::AudiocppServer => {
-                if self.files.len() != 1 || self.snapshot.is_some() {
-                    return fail("the server's one model file is required");
+                // The model file first; any other file sits beside it (a
+                // voice the model reads from its own folder), so all come
+                // from one repository at one revision.
+                let same_source = self.files.iter().all(|f| {
+                    f.repo.is_some()
+                        && f.repo == self.files[0].repo
+                        && f.revision == self.files[0].revision
+                });
+                if self.files.is_empty() || self.snapshot.is_some() || !same_source {
+                    return fail(
+                        "the server's model file is required first, its companions from the same repository and revision",
+                    );
                 }
                 if ["family", "task"]
                     .iter()
@@ -716,6 +786,56 @@ impl Manifest {
             if !ok || p.name.trim().is_empty() || p.language.is_empty() {
                 return Err(format!("{}: bad preset {:?}", self.id, p.id));
             }
+            if p.voice
+                .as_deref()
+                .is_some_and(|v| v.trim().is_empty() || p.reference.is_some())
+            {
+                return Err(format!("{}: preset {:?} voice", self.id, p.id));
+            }
+            if let Some(key) = &p.reference {
+                let bad = |what: &str| {
+                    Err(format!(
+                        "{}: preset {:?} (recording {key:?}): {what}",
+                        self.id, p.id
+                    ))
+                };
+                if !self.capabilities.clones {
+                    return bad("the model does not clone");
+                }
+                let Some(r) = crate::reference_voices::get(key) else {
+                    return bad("no such recording is shipped");
+                };
+                if p.language != r.language || p.gender.as_deref() != Some(r.gender.as_str()) {
+                    return bad("language or gender differs from the recording's");
+                }
+                // The catalogue says where each voice comes from, and says
+                // the same as the recording's own record.
+                if p.licence.as_deref() != Some(r.source.licence.as_str())
+                    || p.credit.as_deref() != Some(r.source.attribution.as_str())
+                    || p.source.as_deref() != Some(r.source.url.as_str())
+                {
+                    return bad("licence, credit and source must be the recording's");
+                }
+                if let Some((lo, hi)) = self.capabilities.reference_secs
+                    && !(lo..=hi).contains(&r.secs)
+                {
+                    return bad("the recording's length is outside reference_secs");
+                }
+            }
+        }
+        if let Some(h) = &self.hardware {
+            if h.gpu.iter().any(|b| !GPU_BACKENDS.contains(&b.as_str())) {
+                return fail("hardware.gpu must be among metal, vulkan, cuda");
+            }
+            if h.gpu.is_empty() && !h.cpu {
+                return fail("hardware names no backend at all");
+            }
+            if h.note.trim().len() < 20 || h.gpu_bytes == Some(0) {
+                return fail("hardware needs a note saying where its facts come from");
+            }
+        }
+        if self.first_run && self.first_run_others {
+            return fail("first_run and first_run_others are one or the other");
         }
         if self
             .devices

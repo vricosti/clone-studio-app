@@ -212,3 +212,10 @@ source = "measured"
 min_bytes = 6400000000
 max_bytes = 9900000000
 note = "working set of audio.cpp 0.9.7 on 2026-12-04 on Windows x64 (i7-10700K, Radeon RX 5700 XT), the Q8_0 file loaded, three French sentences: on Vulkan 6.4 GB loaded and 6.8 GB peak (the weights also sit in video memory, not measured); on the CPU 9.9 GB peak"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = ["vulkan"]
+cpu = true
+note = "Measured on 2026-12-04 on Windows x64 (i7-10700K, Radeon RX 5700 XT): on Vulkan, and on the processor alone (8 threads, 3.7 to 4.4 s of speech in 15 to 18 s). Video memory not measured; Metal and CUDA were not run."

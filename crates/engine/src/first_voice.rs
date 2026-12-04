@@ -106,7 +106,10 @@ impl FirstVoicePolicy for ManifestPresets {
                         credit: p.credit.clone(),
                         limits: None,
                         licence: p.licence.clone(),
-                        default: p.language_default,
+                        // A voice cloned from a shipped recording: the
+                        // woman first, as the default voices.
+                        default: p.language_default
+                            || (p.reference.is_some() && p.gender.as_deref() == Some("female")),
                     })
                     .collect()
             })
@@ -210,15 +213,32 @@ static MANIFEST_CANDIDATES: std::sync::LazyLock<Vec<ManifestPresets>> =
         // Any engine kind: what makes a candidate is declared by the entry.
         crate::tts_models::entries()
             .into_iter()
-            .filter(|m| m.first_run && !m.presets.is_empty())
+            .filter(|m| (m.first_run || m.first_run_others) && !m.presets.is_empty())
             .map(|m| ManifestPresets {
                 model: ModelId::from_static(m.id.as_str()),
             })
             .collect()
     });
 
+/// `model` is offered in the wizard's list of other models (not as a line
+/// of its own), where it speaks the wizard's language.
+pub fn among_others(model: ModelId) -> bool {
+    model.entry().is_some_and(|m| m.first_run_others)
+}
+
+/// The candidates the wizard offers for `language` (a locale: its region
+/// is ignored): every one of the main list, and of the others those that
+/// speak it.
+pub fn candidates_for(language: &str) -> Vec<&'static dyn FirstVoicePolicy> {
+    let lang = language.split(['-', '_']).next().unwrap_or("");
+    candidates()
+        .into_iter()
+        .filter(|p| !among_others(p.model()) || p.model().speaks(lang))
+        .collect()
+}
+
 /// Every model the first-run wizard may install first: [`policy`], then the
-/// catalogue's `first_run` entries.
+/// catalogue's `first_run` and `first_run_others` entries.
 pub fn candidates() -> Vec<&'static dyn FirstVoicePolicy> {
     std::iter::once(policy())
         .chain(
@@ -237,7 +257,8 @@ pub fn candidates() -> Vec<&'static dyn FirstVoicePolicy> {
 pub fn fallback() -> &'static dyn FirstVoicePolicy {
     MANIFEST_CANDIDATES
         .iter()
-        .filter(|p| p.model.entry().is_some_and(|m| !m.gated()))
+        // Of the main list only: the others are a deliberate choice.
+        .filter(|p| p.model.entry().is_some_and(|m| m.first_run && !m.gated()))
         .min_by_key(|p| p.model.install_bytes())
         .map_or(policy(), |p| p as &'static dyn FirstVoicePolicy)
 }
@@ -279,6 +300,76 @@ pub fn needs_first_voice(models: &[ModelInfo], voices: &[VoiceMeta]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ids(v: &[&'static dyn FirstVoicePolicy]) -> Vec<&'static str> {
+        v.iter().map(|p| p.model().as_str()).collect()
+    }
+
+    /// The wizard's other models: every one has voices ready, is offered
+    /// only in a language it speaks, and is never the way out of a failed
+    /// install.
+    #[test]
+    fn the_others_follow_the_wizard_language() {
+        let others: Vec<_> = candidates()
+            .into_iter()
+            .filter(|p| among_others(p.model()))
+            .collect();
+        for id in [
+            "ming-3.0-tts-0.5b",
+            "breeze-tts-2",
+            "fish-audio-s2-pro",
+            "magpie-tts-357m",
+            "phonon-31m-en",
+        ] {
+            assert!(ids(&others).contains(&id), "{id}");
+        }
+        for p in &others {
+            assert!(!p.voices().is_empty(), "{}", p.model().as_str());
+            assert!(!among_others(fallback().model()));
+        }
+        let (fr, en, ja) = (
+            ids(&candidates_for("fr-FR")),
+            ids(&candidates_for("en")),
+            ids(&candidates_for("ja")),
+        );
+        // English-only entries are not offered to a French wizard.
+        assert!(fr.contains(&"ming-3.0-tts-0.5b") && fr.contains(&"magpie-tts-357m"));
+        assert!(!fr.contains(&"breeze-tts-2") && !fr.contains(&"phonon-31m-en"));
+        assert!(en.contains(&"breeze-tts-2") && en.contains(&"phonon-31m-en"));
+        assert!(!ja.contains(&"magpie-tts-357m") && !ja.contains(&"phonon-31m-en"));
+        // The main list does not depend on the language.
+        let main = |v: &[&'static str]| -> Vec<&'static str> {
+            v.iter()
+                .copied()
+                .filter(|id| !others.iter().any(|p| p.model().as_str() == *id))
+                .collect()
+        };
+        assert_eq!(main(&fr), main(&ja));
+        assert_eq!(main(&fr)[0], policy().model().as_str());
+    }
+
+    /// A cloning entry's ready-made voices are shipped recordings: a woman
+    /// and a man per language, the woman by default, each credited.
+    #[test]
+    fn reference_presets_offer_a_credited_pair() {
+        for (id, langs) in [
+            ("ming-3.0-tts-0.5b", vec!["fr", "en"]),
+            ("breeze-tts-2", vec!["en"]),
+            ("fish-audio-s2-pro", vec!["fr", "en"]),
+        ] {
+            let p = for_model(ModelId::from_static(id)).unwrap();
+            let v = p.voices();
+            assert_eq!(v.len(), langs.len() * 2, "{id}");
+            for lang in langs {
+                let of: Vec<_> = v.iter().filter(|x| x.language == lang).collect();
+                assert_eq!(of.len(), 2, "{id} {lang}");
+                assert!(of.iter().all(|x| x.credit.is_some()), "{id} {lang}");
+                let default = p.default_for(lang).unwrap();
+                let d = of.iter().find(|x| x.key == default).unwrap();
+                assert_eq!(d.gender.as_deref(), Some("female"), "{id} {lang}");
+            }
+        }
+    }
 
     #[test]
     fn zonos_offers_a_woman_and_a_man_per_language() {

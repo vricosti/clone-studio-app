@@ -139,3 +139,10 @@ note = "one smoke run on 2026-11-21 on the M2 Pro (MPS, bfloat16; other builds r
 [environment]
 estimate_bytes = 1060000000
 note = "measured in the same smoke run on macOS arm64 (torch 2.8.0, transformers 4.57.3, accelerate, librosa, onnxruntime; no gradio): 1.06 GB"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = ["metal"]
+cpu = false
+note = "Run on Metal only (torch MPS, bfloat16): smoke run of 2026-11-21 on the M2 Pro. On the processor float32 is its fallback but float16 did not finish; not measured there. CUDA is not in its device order."

@@ -823,6 +823,10 @@ pub async fn resolve(
                 credit: None,
                 source: None,
                 language_default: false,
+                // A proposed entry names voices embedded in its model only:
+                // the recordings shipped with the app are not its to use.
+                reference: None,
+                voice: None,
             })
             .collect(),
         files,

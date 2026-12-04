@@ -396,3 +396,10 @@ note = "one smoke run on 2026-11-21 on the M2 Pro (CPU, ONNX Runtime; other buil
 [environment]
 estimate_bytes = 170000000
 note = "measured in the same smoke run on macOS arm64 (kokoro-onnx, onnxruntime, numpy, phonemizer, espeakng-loader, misaki): 0.17 GB"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = []
+cpu = true
+note = "ONNX Runtime on the processor by design (no graphics backend is used): smoke run of 2026-11-21 on the M2 Pro."

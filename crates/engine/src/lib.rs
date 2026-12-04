@@ -35,6 +35,7 @@ pub mod progress;
 pub mod protocol;
 pub mod pyenv;
 pub mod reference_edges;
+pub mod reference_voices;
 pub mod registry;
 pub mod separate;
 pub mod sidecar;

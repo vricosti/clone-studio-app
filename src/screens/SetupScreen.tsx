@@ -14,6 +14,7 @@ import {
   type SttModelInfo,
 } from '../lib/api';
 import {approxSize, errorMessage, formatBytes, formatPercent, formatRate} from '../lib/format';
+import {supportNotes, supportTag} from '../lib/support';
 import {tooLargeLine, tooLargeShort} from '../lib/tooLarge';
 import {useBackendEvent} from '../lib/hooks';
 import {openInBrowser} from '../lib/opener';
@@ -185,6 +186,44 @@ function RowFacts({
   );
 }
 
+/**
+ * What a voice model can do on this computer, as tags: no cloning, the
+ * graphics backend or the processor only, no runtime here, too large. Facts
+ * from its catalogue entry; the choice stays open.
+ */
+function modelTags(c: SetupModel): {key: string; label: string; title: string}[] {
+  const tags: {key: string; label: string; title: string}[] = [];
+  if (c.clones === false) tags.push({key: 'clone', label: t.noCloning, title: t.noCloningTitle});
+  if (c.cloningNeedsToken) {
+    tags.push({
+      key: 'token',
+      label: strings.models.needsTokenToClone,
+      title: strings.models.needsTokenToClone,
+    });
+  }
+  const support = supportTag(c.support);
+  if (support) tags.push({key: 'support', ...support});
+  if (c.tooLarge) {
+    tags.push({key: 'large', label: tooLargeShort(), title: tooLargeLine(c.tooLarge) ?? ''});
+  }
+  return tags;
+}
+
+/** What the user must know about the model chosen, in full. */
+function modelNotes(c: SetupModel): string[] {
+  return [
+    c.clones === false ? t.noCloningTitle : null,
+    ...supportNotes(c.support),
+    tooLargeLine(c.tooLarge),
+  ].filter((x): x is string => !!x);
+}
+
+/** A model's size on disk, as its row says it. */
+const sizeOf = (c: SetupModel): string =>
+  c.bytesPerLanguage
+    ? strings.models.perLanguage(formatBytes(c.bytesPerLanguage, 1))
+    : formatBytes(c.bytes, 1);
+
 function StepRow({
   label,
   detail,
@@ -319,7 +358,14 @@ export function SetupScreen({
   const [fallback, setFallback] = useState(false);
   // Another first-run candidate the user chose (Pocket TTS, Kokoro): null
   // keeps the policy's model.
-  const candidates = setup.voiceModelCandidates ?? [];
+  // Those of the main list are lines of their own; the others sit in the
+  // "Others" select, and only where they speak the wizard's language.
+  const wizardLanguage = locale.split('-')[0];
+  const candidates = (setup.voiceModelCandidates ?? []).filter(
+    (c) => !c.others || !c.languages || c.languages.includes(wizardLanguage),
+  );
+  const mainCandidates = candidates.filter((c) => !c.others);
+  const otherCandidates = candidates.filter((c) => c.others);
   const [chosen, setChosen] = useState<string | null>(null);
   const voiceModel: SetupModel | null =
     (fallback
@@ -584,15 +630,28 @@ export function SetupScreen({
     />
   );
 
+  const pickModel = (id: string) => {
+    // A choice made after a cancelled fallback install replaces it.
+    setFallback(false);
+    setChosen(id === setup.voiceModel?.id ? null : id);
+  };
+  const othersOpen = !!voiceModel && otherCandidates.some((c) => c.id === voiceModel.id);
+  const tagsOf = (c: SetupModel) =>
+    modelTags(c).map((tag) => (
+      <span key={tag.key} className="tag setup-row-tag" title={tag.title}>
+        {tag.label}
+      </span>
+    ));
   // The first voice model, while it can still be chosen: one radio line
-  // per candidate, in place of its step's line.
+  // per candidate of the main list, then "Others", which opens a select of
+  // the other models, in place of the step's line.
   const modelChoice = (
     <ul
       className="setup-rows"
       role="radiogroup"
       aria-label={strings.models.candidatesTitle}
       title={strings.models.candidatesHelp}>
-      {candidates.map((c) => (
+      {mainCandidates.map((c) => (
         <li key={c.id} className="setup-row">
           <label className="setup-row-line setup-row-choice">
             <input
@@ -600,11 +659,7 @@ export function SetupScreen({
               name="setup-voice-model"
               value={c.id}
               checked={voiceModel?.id === c.id}
-              onChange={() => {
-                // A choice made after a cancelled fallback install replaces it.
-                setFallback(false);
-                setChosen(c.id === setup.voiceModel?.id ? null : c.id);
-              }}
+              onChange={() => pickModel(c.id)}
             />
             <RowFacts
               name={c.name}
@@ -613,29 +668,72 @@ export function SetupScreen({
                   {c.licence}
                 </span>
               }
-              size={
-                c.bytesPerLanguage
-                  ? strings.models.perLanguage(formatBytes(c.bytesPerLanguage, 1))
-                  : formatBytes(c.bytes, 1)
-              }
+              size={sizeOf(c)}
             />
-            {c.cloningNeedsToken && (
-              <span className="tag setup-row-tag">{strings.models.needsTokenToClone}</span>
-            )}
-            {c.tooLarge && (
-              <span className="tag setup-row-tag" title={tooLargeLine(c.tooLarge) ?? undefined}>
-                {tooLargeShort()}
-              </span>
-            )}
+            {tagsOf(c)}
           </label>
           {/* Said in full for the model chosen: a warning, the install stays possible. */}
-          {c.tooLarge && voiceModel?.id === c.id && (
-            <div className="setup-row-note" role="alert">
-              {tooLargeLine(c.tooLarge)}
-            </div>
-          )}
+          {voiceModel?.id === c.id &&
+            modelNotes(c).map((note) => (
+              <div key={note} className="setup-row-note" role="alert">
+                {note}
+              </div>
+            ))}
         </li>
       ))}
+      {otherCandidates.length > 0 && (
+        <li className="setup-row">
+          <label className="setup-row-line setup-row-choice">
+            <input
+              type="radio"
+              name="setup-voice-model"
+              value="others"
+              checked={othersOpen}
+              onChange={() => pickModel(otherCandidates[0]!.id)}
+            />
+            <span className="setup-row-name">{t.sttOthers}</span>
+          </label>
+          {othersOpen && voiceModel && (
+            <>
+              <div className="setup-row-line">
+                <select
+                  aria-label={t.voiceOthersLabel}
+                  value={voiceModel.id}
+                  onChange={(e) => pickModel(e.target.value)}>
+                  {otherCandidates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {[c.name, sizeOf(c), ...modelTags(c).map((tag) => tag.label)].join(' · ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="setup-row-line">
+                <span className="setup-row-facts">
+                  <span className="setup-row-licence" title={licenceTitle(licenceOf(voiceModel))}>
+                    {voiceModel.licence}
+                  </span>
+                  {voiceModel.memoryBytes !== undefined && (
+                    <>
+                      <span className="setup-row-sep" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="setup-row-size">
+                        {t.memoryNeed(formatBytes(voiceModel.memoryBytes, 1))}
+                      </span>
+                    </>
+                  )}
+                </span>
+                {tagsOf(voiceModel)}
+              </div>
+              {modelNotes(voiceModel).map((note) => (
+                <div key={note} className="setup-row-note" role="alert">
+                  {note}
+                </div>
+              ))}
+            </>
+          )}
+        </li>
+      )}
     </ul>
   );
 

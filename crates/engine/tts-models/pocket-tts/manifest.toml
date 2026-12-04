@@ -3218,3 +3218,10 @@ note = "one smoke run on 2026-11-27 on the M2 Pro (CPU, torch 2.15, Python 3.14;
 [environment]
 estimate_bytes = 770000000
 note = "measured in the same smoke run on macOS arm64 (uv sync --frozen of this lock, Python 3.14): 764 MB"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = []
+cpu = true
+note = "PyTorch on the processor by design (upstream's model for the CPU): smoke run of 2026-11-27 on the M2 Pro."

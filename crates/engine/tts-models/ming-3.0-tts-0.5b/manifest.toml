@@ -17,6 +17,9 @@ profile_file = "voice.wav"
 sample_rate = 44100
 # 1.7 GB of weights: beside the local language model, like ZONOS3-Mini.
 residency = "light"
+# Offered by the first-run wizard among its other models, with voices
+# cloned from the free recordings shipped with the app.
+first_run_others = true
 spoken_names = ["ming", "ming tts", "ming three"]
 notes = [
     "The runtime is audio.cpp's own release archive for the platform (audiocpp::ASSETS), downloaded at install or copied from a local build; its size is added to the file below.",
@@ -50,6 +53,47 @@ speed = false
 style_controls = []
 watermark = false
 
+# Ready-made voices: each is cloned, when adopted, from a free recording
+# shipped with the app (crates/engine/reference-voices/<reference>/, where
+# its provenance is recorded in full); the licence, credit and source of the
+# recording are repeated here.
+[[presets]]
+id = "fr_female"
+name = "Voix féminine (français)"
+language = "fr"
+gender = "female"
+reference = "fr_f"
+licence = "CC-BY-4.0"
+credit = "Voice from a recording in the CML-TTS dataset (Oliveira, Casanova, Candido Junior, Soares, Galvão Filho, \"CML-TTS: A Multilingual Dataset for Speech Synthesis in Low-Resource Languages\", TSD 2023), CC BY 4.0, itself from a public-domain LibriVox recording; reader id 12080. Clip selected by Kyutai (kyutai/tts-voices). Changes: none, the recording is used as it is."
+source = "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/cml-tts/fr/12080_11650_000047-0001.wav"
+[[presets]]
+id = "fr_male"
+name = "Voix masculine (français)"
+language = "fr"
+gender = "male"
+reference = "fr_m"
+licence = "CC0-1.0"
+credit = "Voice from the Unmute Voice Donation Project by Kyutai (CC0; attribution not required, given as courtesy)."
+source = "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/voice-donations/2181.wav"
+[[presets]]
+id = "en_female"
+name = "Female voice (English)"
+language = "en"
+gender = "female"
+reference = "en_f"
+licence = "CC0-1.0"
+credit = "Voice from the Unmute Voice Donation Project by Kyutai (CC0; attribution not required, given as courtesy)."
+source = "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/voice-donations/Blake.wav"
+[[presets]]
+id = "en_male"
+name = "Male voice (English)"
+language = "en"
+gender = "male"
+reference = "en_m"
+licence = "CC0-1.0"
+credit = "Voice from a public-domain LibriVox recording by reader Stuart Bell, selected in Voice-Zero (github.com/OwenTyme/voice-zero) and kyutai/tts-voices (CC0)."
+source = "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/voice-zero/stuart_bell.wav"
+
 [[files]]
 path = "ming-3.0-tts-0.5b-q8_0.gguf"
 repo = "audio-cpp/Ming-3.0-TTS-0.5B-GGUF"
@@ -62,3 +106,10 @@ source = "measured"
 min_bytes = 1700000000
 max_bytes = 3400000000
 note = "audio.cpp 0.9.7 on 2026-12-04 on Windows x64 (i7-10700K, Radeon RX 5700 XT), the Q8_0 file: on Vulkan 1.7 GB of working set loaded, 2.3 GB peak while cloning; on the CPU 3.4 GB peak"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = ["vulkan"]
+cpu = true
+note = "Measured on 2026-12-04 on Windows x64 (i7-10700K, Radeon RX 5700 XT): on Vulkan, and on the processor alone (3.4 GB peak). Video memory not measured; Metal and CUDA were not run."

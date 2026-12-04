@@ -117,6 +117,146 @@ pub fn recommended_llm(hw: &Hardware) -> &'static LlmModel {
     })
 }
 
+/// How a voice model would run on a machine: what its catalogue entry
+/// declares (`[hardware]`) against the runtime its engine kind has for the
+/// platform and the graphics adapter found. A fact for the lists and the
+/// assistant, never a refusal: installing stays the user's choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Support {
+    pub runs: Runs,
+    /// The graphics backend it would use here (`metal`, `vulkan`, `cuda`),
+    /// when [`Runs::Gpu`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
+    /// The graphics backends the entry declares, whatever the machine.
+    pub gpu_backends: Vec<String>,
+    /// The entry declares it runs on the processor alone.
+    pub cpu: bool,
+    /// Dedicated video memory it holds on an adapter, when the entry says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_bytes: Option<u64>,
+    /// The adapter found has less dedicated memory than that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gpu_memory_short: bool,
+    /// Where the entry's hardware facts come from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Runs {
+    /// On the graphics adapter, with [`Support::backend`].
+    Gpu,
+    /// On the processor only here: slower.
+    Cpu,
+    /// Its engine kind has no runtime for this platform yet.
+    NoRuntime,
+    /// The entry declares nothing about hardware, or nothing that applies.
+    Unknown,
+}
+
+/// What the support rule needs to know about the platform, besides the
+/// adapter: a value, so the rule is tested for platforms other than the
+/// build's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Platform {
+    /// `std::env::consts::OS`.
+    pub os: String,
+    /// The graphics backend of the audio.cpp runtime available here (its
+    /// pinned archive, or a local build); `None`: no runtime.
+    pub audiocpp_backend: Option<String>,
+}
+
+impl Platform {
+    pub fn here() -> Self {
+        let local = std::env::var_os(crate::audiocpp::BUILD_DIR_VAR).map(|_| {
+            std::env::var(crate::audiocpp::BUILD_BACKEND_VAR)
+                .unwrap_or_else(|_| native_backend(std::env::consts::OS).to_string())
+        });
+        Self {
+            os: std::env::consts::OS.to_string(),
+            audiocpp_backend: local
+                .or_else(|| crate::audiocpp::current_asset().map(|a| a.backend.to_string())),
+        }
+    }
+}
+
+/// The graphics backend the app's native runtimes are built with on `os`.
+fn native_backend(os: &str) -> &'static str {
+    if os == "macos" { "metal" } else { "vulkan" }
+}
+
+/// The graphics backend `kind`'s runtime offers on the platform, if any,
+/// and whether the kind has a runtime there at all.
+fn runtime_backend(
+    m: &crate::tts_models::Manifest,
+    hw: &Hardware,
+    on: &Platform,
+) -> (bool, Option<String>) {
+    use crate::tts_models::EngineKind as K;
+    match m.engine {
+        K::AudiocppServer => (on.audiocpp_backend.is_some(), on.audiocpp_backend.clone()),
+        K::ZonosServer | K::ChatterboxServer => (true, Some(native_backend(&on.os).to_string())),
+        // A Python environment: the devices the entry lists, where the
+        // platform has them (Metal through `mps`; CUDA on an NVIDIA adapter).
+        K::PythonHost | K::OmnivoiceSidecar => {
+            let has = |d: &str| m.devices.iter().any(|x| x == d);
+            let nvidia = hw
+                .gpu
+                .as_ref()
+                .is_some_and(|g| g.name.to_lowercase().contains("nvidia"));
+            let backend = if on.os == "macos" && has("mps") {
+                Some("metal")
+            } else if has("cuda") && nvidia {
+                Some("cuda")
+            } else {
+                None
+            };
+            (true, backend.map(str::to_string))
+        }
+    }
+}
+
+/// [`Support`] of `m` on `hw` and `on`.
+pub fn support_on(m: &crate::tts_models::Manifest, hw: &Hardware, on: &Platform) -> Support {
+    let (runtime, backend) = runtime_backend(m, hw, on);
+    let declared = m.hardware.as_ref();
+    let gpu_backends = declared.map(|h| h.gpu.clone()).unwrap_or_default();
+    let cpu = declared.is_some_and(|h| h.cpu);
+    let gpu_bytes = declared.and_then(|h| h.gpu_bytes);
+    // The runtime's backend counts only when the entry declares it.
+    let backend = backend.filter(|b| gpu_backends.contains(b));
+    let runs = match (runtime, declared, &backend) {
+        (false, _, _) => Runs::NoRuntime,
+        (_, None, _) => Runs::Unknown,
+        (_, Some(_), Some(_)) => Runs::Gpu,
+        (_, Some(_), None) if cpu => Runs::Cpu,
+        _ => Runs::Unknown,
+    };
+    Support {
+        backend: (runs == Runs::Gpu).then_some(backend).flatten(),
+        gpu_memory_short: runs == Runs::Gpu
+            && gpu_bytes
+                .zip(hw.gpu.as_ref())
+                .is_some_and(|(need, g)| need > g.memory_bytes),
+        runs,
+        gpu_backends,
+        cpu,
+        gpu_bytes,
+        note: declared.map(|h| h.note.clone()),
+    }
+}
+
+/// [`support_on`] this machine. The adapter and the platform are read
+/// once: neither changes while the app runs.
+pub fn support(m: &crate::tts_models::Manifest) -> Support {
+    static HERE: std::sync::LazyLock<(Hardware, Platform)> =
+        std::sync::LazyLock::new(|| (Hardware::probe(), Platform::here()));
+    support_on(m, &HERE.0, &HERE.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +323,57 @@ mod tests {
         let mut c = a.clone();
         c.gpu.as_mut().unwrap().name = "Another adapter".into();
         assert_ne!(a.fingerprint(), c.fingerprint());
+    }
+
+    fn entry(id: &str) -> &'static crate::tts_models::Manifest {
+        crate::tts_models::entry(id).unwrap()
+    }
+
+    fn platform(os: &str, audiocpp: Option<&str>) -> Platform {
+        Platform {
+            os: os.into(),
+            audiocpp_backend: audiocpp.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn support_follows_the_entry_the_runtime_and_the_adapter() {
+        let windows = platform("windows", Some("vulkan"));
+        // audio.cpp on its pinned Vulkan archive, a model measured there.
+        let ming = support_on(entry("ming-3.0-tts-0.5b"), &hw(32, Some(8)), &windows);
+        assert_eq!(
+            (ming.runs, ming.backend.as_deref()),
+            (Runs::Gpu, Some("vulkan"))
+        );
+        assert!(ming.cpu && !ming.gpu_memory_short);
+        // No archive and no local build for the platform: nothing to run it.
+        let none = support_on(
+            entry("ming-3.0-tts-0.5b"),
+            &hw(32, None),
+            &platform("linux", None),
+        );
+        assert_eq!((none.runs, none.backend), (Runs::NoRuntime, None));
+        // A backend the entry does not declare is not claimed for it.
+        let metal = support_on(
+            entry("ming-3.0-tts-0.5b"),
+            &hw(16, None),
+            &platform("macos", Some("metal")),
+        );
+        assert_eq!(metal.runs, Runs::Cpu);
+        // A Python entry that lists the processor only.
+        let kokoro = support_on(entry("kokoro"), &hw(32, Some(8)), &windows);
+        assert_eq!((kokoro.runs, kokoro.backend), (Runs::Cpu, None));
+        // An adapter smaller than the video memory the entry measured.
+        let chatterbox = support_on(entry("chatterbox-mtl"), &hw(32, Some(2)), &windows);
+        assert!(chatterbox.runs == Runs::Gpu && chatterbox.gpu_memory_short);
+    }
+
+    /// Every shipped entry says what it runs on, with where that comes from.
+    #[test]
+    fn every_shipped_entry_declares_its_hardware() {
+        for m in crate::tts_models::entries() {
+            let h = m.hardware.as_ref().unwrap_or_else(|| panic!("{}", m.id));
+            assert!(h.note.len() >= 20, "{}", m.id);
+        }
     }
 }

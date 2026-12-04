@@ -10,3 +10,6 @@ chatterbox_mtl = "Clone à partir de 6 à 10 secondes sans texte, en 18 langues.
 pocket_tts = "Petit, tourne sur le processeur ; clone à partir d’un court enregistrement une fois ses fichiers protégés installés."
 qwen3_tts_base_0_6b = "Clone à partir d’un enregistrement et de son texte."
 breeze_tts_2 = "Clone à partir d’un enregistrement et de son texte."
+magpie_tts_357m = "Voix toutes prêtes seulement : ne clone pas."
+phonon_31m_en = "Voix toutes prêtes seulement : ne clone pas."
+fish_audio_s2_pro = "Clone à partir d’un enregistrement et de son texte, dans de nombreuses langues ; volumineux (6,3 Go)."

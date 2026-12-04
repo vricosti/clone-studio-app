@@ -272,6 +272,9 @@ async fn every_manifest_model_is_listed_with_its_capabilities() {
             "voxtral-tts",
             "ming-3.0-tts-0.5b",
             "breeze-tts-2",
+            "fish-audio-s2-pro",
+            "magpie-tts-357m",
+            "phonon-31m-en",
             "kokoro",
             "qwen3-tts-base-0.6b",
             "pocket-tts"
@@ -289,7 +292,18 @@ async fn every_manifest_model_is_listed_with_its_capabilities() {
         (ming["clones"].as_bool(), breeze["clones"].as_bool()),
         (Some(true), Some(true))
     );
-    let k = &v["voice_models"][6];
+    // Entries with ready-made voices only, run by the same kind.
+    assert_eq!(v["voice_models"][6]["clones"].as_bool(), Some(true));
+    let (magpie, phonon) = (&v["voice_models"][7], &v["voice_models"][8]);
+    assert_eq!(
+        (magpie["clones"].as_bool(), magpie["preset_voices"].as_u64()),
+        (Some(false), Some(21))
+    );
+    assert_eq!(
+        (phonon["clones"].as_bool(), phonon["preset_voices"].as_u64()),
+        (Some(false), Some(1))
+    );
+    let k = &v["voice_models"][9];
     assert_eq!(
         (k["clones"].as_bool(), k["preset_voices"].as_u64()),
         (Some(false), Some(54))

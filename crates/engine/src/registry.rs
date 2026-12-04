@@ -283,6 +283,9 @@ pub struct ModelInfo {
     /// Offered by the first-run wizard as a first voice model.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub first_run: bool,
+    /// Offered by the first-run wizard in its list of other models.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first_run_others: bool,
     /// An entry of the user's catalogue (`catalogue.rs`), not shipped.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub user_entry: bool,
@@ -294,6 +297,11 @@ pub struct ModelInfo {
     /// Set by `Engine::list_models`; a warning, never a refusal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub too_large: Option<crate::hardware::TooLarge>,
+    /// How it would run on this computer (`hardware::support`): the
+    /// graphics backend, or the processor only, or no runtime for the
+    /// platform. Set by `Engine::list_models`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub support: Option<crate::hardware::Support>,
 }
 
 /// Can a model clone now? Derived from the catalogue entry (its cloning
@@ -406,10 +414,12 @@ impl ModelInfo {
             gate: id.entry().and_then(|m| m.gate.clone()),
             cloning_needs_token: false,
             first_run: id.entry().is_some_and(|m| m.first_run),
+            first_run_others: id.entry().is_some_and(|m| m.first_run_others),
             // Only a user entry names an adapter (a shipped one has its own).
             user_entry: id.entry().is_some_and(|m| m.adapter.is_some()),
             cloning: None,
             too_large: None,
+            support: None,
         }
     }
 }

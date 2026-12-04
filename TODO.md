@@ -15,9 +15,6 @@ only; the macOS and Linux paths were kept by reading.
   - [ ] ZONOS3-Mini: a macOS and a Linux build script like
         `scripts/build-zonos-runtime.ps1` (Windows is done), shipped in the
         bundle.
-  - [ ] Chatterbox (`chatterbox-server`, our fork of chatterbox.cpp): build for
-        macOS and Linux; until bundled, `CLONE_STUDIO_CHATTERBOX_BUILD` names
-        the build folder.
   - [ ] audio.cpp (`audiocpp_server`: Voxtral TTS, Ming 3.0 TTS, Breeze TTS 2):
         only the Windows release archive is pinned. Build it on macOS and
         Linux and name the folder in `CLONE_STUDIO_AUDIOCPP_BUILD` (backend in

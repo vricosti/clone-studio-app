@@ -245,6 +245,10 @@ pub struct VoiceFacts {
     /// set by `Engine::models_report` from the installed state.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cloning: Option<crate::registry::CloneState>,
+    /// How it would run on this computer (`hardware::support`): the
+    /// graphics backend, the processor only, or no runtime for the platform.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub support: Option<crate::hardware::Support>,
 }
 
 impl VoiceFacts {
@@ -283,6 +287,7 @@ impl VoiceFacts {
             },
             sample_rate: m.map(|m| m.sample_rate),
             cloning: None,
+            support: m.map(crate::hardware::support),
         }
     }
 }

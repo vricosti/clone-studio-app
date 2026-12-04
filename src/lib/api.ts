@@ -146,6 +146,43 @@ export interface SetupModel {
   clones?: boolean;
   /** It does not fit this computer's memory: a warning, never a refusal. */
   tooLarge?: TooLarge;
+  /**
+   * Offered in the wizard's list of other voice models ("Others"), where it
+   * speaks the wizard's language, instead of as a line of its own.
+   */
+  others?: boolean;
+  /** The languages it speaks (ISO 639-1); absent: any language. */
+  languages?: string[];
+  /** The memory it needs once loaded, when its catalogue entry says. */
+  memoryBytes?: number;
+  /** How it would run on this computer (voice models). */
+  support?: ModelSupport;
+}
+
+/**
+ * How a voice model would run on this computer, from what its catalogue
+ * entry declares, the runtime its engine has for the platform and the
+ * graphics adapter found. A fact, never a refusal.
+ */
+export interface ModelSupport {
+  /**
+   * `gpu`: on the graphics adapter, with `backend`; `cpu`: on the processor
+   * only here (slower); `no-runtime`: nothing runs it on this platform yet;
+   * `unknown`: the entry does not say.
+   */
+  runs: 'gpu' | 'cpu' | 'no-runtime' | 'unknown';
+  /** `metal`, `vulkan` or `cuda`, when `runs` is `gpu`. */
+  backend?: string;
+  /** The graphics backends the entry declares, whatever the machine. */
+  gpuBackends: string[];
+  /** The entry declares it runs on the processor alone. */
+  cpu: boolean;
+  /** Dedicated video memory it holds on an adapter, when the entry says. */
+  gpuBytes?: number;
+  /** The adapter found has less dedicated memory than that. */
+  gpuMemoryShort?: boolean;
+  /** Where the entry's hardware facts come from (English). */
+  note?: string;
 }
 
 /** A model does not fit this computer: what it needs and what the machine has. */
@@ -245,6 +282,10 @@ export interface ModelInfo {
   cloning?: CloneState;
   /** It does not fit this computer's memory now: a warning, never a refusal. */
   tooLarge?: TooLarge;
+  /** How it would run on this computer: graphics backend, processor only, or no runtime. */
+  support?: ModelSupport;
+  /** Offered by the first-run wizard in its list of other models. */
+  firstRunOthers?: boolean;
 }
 
 /** `ModelInfo.cloning`: a model's cloning, ready or what it needs. */

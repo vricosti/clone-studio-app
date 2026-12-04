@@ -124,3 +124,10 @@ ja = "標準（16 ステップ）"
 ko = "보통(16단계)"
 ar = "عادية (16 خطوة)"
 he = "רגילה (16 צעדים)"
+
+# What it runs on (`hardware::support`): the backends it was run on, with
+# where each fact comes from.
+[hardware]
+gpu = ["metal"]
+cpu = false
+note = "Run on Metal only so far: the performance runs of 2026-11-20 on the M2 Pro (torch MPS). CUDA is first in its device order but was never run by this project; the processor alone was not measured."

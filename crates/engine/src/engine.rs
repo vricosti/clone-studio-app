@@ -1909,6 +1909,7 @@ impl Engine {
             if !self.tts_running(id).await {
                 info.too_large = crate::hardware::too_large_here(id.memory().planning_bytes());
             }
+            info.support = id.entry().map(crate::hardware::support);
             out.push(info);
         }
         out
@@ -4001,19 +4002,27 @@ impl Engine {
         self.check_model(model, &language).await?;
         let staging = self.voices.stage(None).await?;
         let profile = staging.profile_path(model);
-        let body = serde_json::to_vec(&serde_json::json!({ "preset": p.id }))
-            .map_err(|e| EngineError::Internal(e.to_string()))?;
-        if let Err(e) = crate::pyenv::write_atomic(&profile, &body).await {
-            self.voices.discard(staging).await;
-            return Err(e);
-        }
+        let ref_text = match self
+            .write_preset_profile(model, p, &language, &profile)
+            .await
+        {
+            Ok(t) => t,
+            Err(e) => {
+                self.voices.discard(staging).await;
+                return Err(e);
+            }
+        };
         let meta = VoiceMeta {
             id: staging.id.clone(),
             name,
             language,
             model,
-            ref_text: String::new(),
-            ref_text_source: RefTextSource::None,
+            ref_text_source: if ref_text.is_empty() {
+                RefTextSource::None
+            } else {
+                RefTextSource::Confirmed
+            },
+            ref_text,
             created_unix: now_unix(),
             engine: model.engine_tag().to_string(),
             source: Some(ReferenceSource::Preset(crate::voices::PresetSource {
@@ -4032,6 +4041,53 @@ impl Engine {
         };
         self.voices.commit(staging, &meta).await?;
         Ok(meta)
+    }
+
+    /// Writes the profile of a ready-made voice at `profile` and returns
+    /// the transcript kept with it (empty when none): the name of a voice
+    /// embedded in the model, or, for a preset made from a recording shipped
+    /// with the app (`reference_voices`), that recording cloned by the
+    /// model's own engine, as a recording of the user's would be. Nothing
+    /// of the user's is recorded or cloned.
+    async fn write_preset_profile(
+        &self,
+        model: ModelId,
+        p: &crate::tts_models::Preset,
+        language: &str,
+        profile: &Path,
+    ) -> Result<String> {
+        let Some(key) = &p.reference else {
+            let body = serde_json::to_vec(&serde_json::json!({ "preset": p.runtime_voice() }))
+                .map_err(|e| EngineError::Internal(e.to_string()))?;
+            crate::pyenv::write_atomic(profile, &body).await?;
+            return Ok(String::new());
+        };
+        let r = crate::reference_voices::get(key)
+            .ok_or_else(|| EngineError::UnknownPreset(model, p.id.clone()))?;
+        // The engine reads its reference from a file: the recording is
+        // written beside the profile for the time of the clone.
+        let ref_wav = profile.with_extension("reference.wav");
+        crate::pyenv::write_atomic(&ref_wav, r.wav).await?;
+        let ref_text = if model.needs_transcript() {
+            r.text.clone()
+        } else {
+            String::new()
+        };
+        let req = CreateVoiceRequest {
+            ref_wav: ref_wav.clone(),
+            ref_text,
+            language: language.to_string(),
+            profile_path: profile.to_path_buf(),
+        };
+        let result = match self.check_tts_memory(model).await {
+            Err(e) => Err(e),
+            Ok(()) => {
+                let _model = self.use_model(model).await;
+                self.engine_for(model).create_voice(&req, &|_| {}).await
+            }
+        };
+        let _ = tokio::fs::remove_file(&ref_wav).await;
+        result.map(|info| info.ref_text)
     }
 
     /// A preview of a preset voice: a sentence in `language` (default the
@@ -4061,9 +4117,8 @@ impl Engine {
             return Ok(wav);
         }
         let profile = dir.join(format!("{}.{}", p.id, m.profile_file));
-        let body = serde_json::to_vec(&serde_json::json!({ "preset": p.id }))
-            .map_err(|e| EngineError::Internal(e.to_string()))?;
-        crate::pyenv::write_atomic(&profile, &body).await?;
+        self.write_preset_profile(model, p, &language, &profile)
+            .await?;
         let req = GenerateRequest {
             text: crate::tts_models::sample_text(&language).to_string(),
             language: Some(language),

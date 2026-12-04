@@ -438,6 +438,19 @@ pub struct SetupModelDto {
     /// It does not fit this computer's memory: a warning, never a refusal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub too_large: Option<cs_engine::hardware::TooLarge>,
+    /// Offered in the wizard's list of other models, where it speaks the
+    /// wizard's language (`first_voice::among_others`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub others: bool,
+    /// The languages it speaks (ISO 639-1); absent: any language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub languages: Option<Vec<String>>,
+    /// The memory it needs once loaded, when its entry says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_bytes: Option<u64>,
+    /// How it would run on this computer (`hardware::support`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub support: Option<cs_engine::hardware::Support>,
 }
 
 impl SetupModelDto {
@@ -463,6 +476,12 @@ impl SetupModelDto {
             cloning_needs_token: m.is_some_and(|m| m.cloning_gated()),
             clones: model.clones(),
             too_large: cs_engine::hardware::too_large_here(model.memory().planning_bytes()),
+            others: cs_engine::first_voice::among_others(model),
+            languages: m
+                .filter(|m| !m.capabilities.all_languages)
+                .map(|m| m.capabilities.languages.clone()),
+            memory_bytes: model.memory().planning_bytes(),
+            support: m.map(cs_engine::hardware::support),
         }
     }
 
@@ -485,6 +504,10 @@ impl SetupModelDto {
             cloning_needs_token: false,
             clones: false,
             too_large: None,
+            others: false,
+            languages: None,
+            memory_bytes: None,
+            support: None,
         }
     }
 
@@ -501,6 +524,10 @@ impl SetupModelDto {
             cloning_needs_token: false,
             clones: false,
             too_large: None,
+            others: false,
+            languages: None,
+            memory_bytes: None,
+            support: None,
         }
     }
 }
