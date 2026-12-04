@@ -88,6 +88,7 @@ const LIST: [string, string, string][] = [
   ['empty', 'Rien à montrer', 'La présence seule, en plein écran'],
   ['terminal', 'Terminal', 'L’écran d’un programme, avec ses couleurs et ses choix'],
   ['terminal-code', 'Terminal, code', 'Une longue adresse, puis la ligne où coller un code'],
+  ['terminal-starting', 'Terminal, démarrage', 'La fenêtre pendant que le programme démarre'],
   ['backend', 'Fixtures du serveur', 'Les scènes réelles du serveur, dont le clonage'],
 ];
 
@@ -1034,6 +1035,21 @@ const terminalCodeDemo: Demo = (ctl) => {
   });
 };
 
+/**
+ * The same step while its program starts (`?demo=terminal-starting`,
+ * change 58): the window at its size, a spinner and the host's text in it,
+ * and the step's progress under it with its Cancel.
+ */
+const terminalStartingDemo: Demo = (ctl) => {
+  const label = 'Starting Example CLI’s sign-in…';
+  ctl.scene(stack('root', [
+    n('card', 'wf-card', {title: 'Sign in to Example CLI'}, [
+      n('terminal', 'sign-in-screen', {lines: [], label: 'Example CLI', busy: label}, undefined, true),
+      n('progress', 'wf-answer', {label, cancellable: true}, undefined, true),
+    ], true),
+  ]));
+};
+
 // ------------------------------------------------------------ file browser
 
 /** A pretend disk for `?demo=files`, answered as the host would (opaque ids per listing). */
@@ -1234,6 +1250,7 @@ export const DEMOS: Record<string, Demo> = {
   icons,
   terminal: terminalDemo,
   'terminal-code': terminalCodeDemo,
+  'terminal-starting': terminalStartingDemo,
   empty,
   voices,
   choice,

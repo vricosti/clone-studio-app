@@ -842,6 +842,31 @@ What changed since the first version of this document, for the page:
     the `lh` unit), a touch screen, a screen reader, the look of the
     scrollbar on macOS and Linux, a real vendor program.
 
+58. **A terminal whose program is starting** (2026-12-04, the user's
+    report: for several seconds after choosing a signed-out program the
+    step showed a greyed button and no reason). Additive, `protocol`
+    stays 1.
+    - `terminal` gains `busy` (a string, 200 characters at most): the
+      host's text for "the program is starting". The page draws the
+      window as for an interactive terminal (its bar and title, the size
+      the terminal will have: the same count of rows, the card's head not
+      drawn) with a spinner and that text in the middle of its screen
+      area (`role="status"`); the spinner is still under
+      `prefers-reduced-motion`. Such a terminal sends nothing (no `input`:
+      it is not `interactive`); when the same node becomes `interactive`
+      the page tells its size and takes the keyboard then.
+    - The `sign-in-terminal` step of `choose_brain` is shown in that
+      state, as a progress step (`cancellable`), from the moment the
+      sign-in is known to be needed until the program's first readable
+      screen: the same node id, so the window stays in place. In a card
+      holding a busy terminal the progress block's own label and bar are
+      not drawn (the window says it); its Cancel stays, where "Done,
+      check" will be.
+    Checked: `npm run stage:check` (the text, the status role, nothing
+    sent, the same element once interactive); the host's tests of the
+    step. Not verified: the running app; how long the real programs take
+    to show their first screen (no vendor program was run).
+
 59. **The program's rows no longer follow the window's; arrows with
     modifiers** (2026-12-04, the user's test with the real Antigravity CLI
     on the build of change 56's follow-up: in the wizard's frame the

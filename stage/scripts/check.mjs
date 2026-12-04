@@ -440,6 +440,29 @@ test('terminal: the keys, the text and a paste of an interactive terminal are in
   assert.equal(S.terminalFollow(900, 30, 400, 15), 400);
 });
 
+test('terminal: a starting terminal shows the text of the host in its window and sends nothing', () => {
+  const {r, scene, events} = mount();
+  const initial = node('terminal', 'term', {lines: [], label: 'Example CLI', busy: 'Starting Example CLI…'});
+  r.render(initial);
+  const el = scene.querySelector('.b-terminal');
+  const busy = el.querySelector('.b-terminal-busy');
+  assert.ok(el.classList.contains('is-busy') && el.classList.contains('is-step'));
+  assert.ok(!el.classList.contains('is-interactive'));
+  assert.equal(busy.hidden, false);
+  assert.equal(busy.getAttribute('role'), 'status');
+  assert.equal(busy.querySelector('.b-terminal-busy-text').textContent, 'Starting Example CLI…');
+  assert.equal(busy.querySelector('.b-terminal-spinner').getAttribute('aria-hidden'), 'true');
+  // Nothing is sent while it starts: no size, no key.
+  assert.deepEqual(events, []);
+  // The program is there: the same window, the text gone, the keyboard taken.
+  const ready = S.applyOps(initial, [{op: 'set', id: 'term', props: {lines: ['$ '], busy: null, interactive: true}}]);
+  assert.ok(ready.ok);
+  r.render(ready.root);
+  assert.equal(scene.querySelector('.b-terminal'), el);
+  assert.equal(busy.hidden, true);
+  assert.ok(!el.classList.contains('is-busy') && el.classList.contains('is-interactive'));
+});
+
 test('terminal: the rows that scrolled off are drawn above the screen, inert, and patched in place', () => {
   const {r, scene} = mount();
   const props = {lines: ['Paste the code: '], cursor: {row: 0, col: 16}, interactive: true,

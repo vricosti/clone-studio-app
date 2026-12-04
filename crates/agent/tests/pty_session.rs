@@ -899,7 +899,7 @@ async fn a_program_that_pages_a_short_terminal_writes_everything_in_the_mirror()
     };
     let paged = |v: &MirrorView| v.lines.iter().any(|l| l.contains("of 25 lines"));
     // The size the step tells: its columns, and the block's rows.
-    assert!(ROWS >= 40);
+    const { assert!(ROWS >= 40) };
     let m = Mirror::start(&spawn, SPEC, Some((100, ROWS)), None)
         .await
         .expect("node starts in a pseudo-terminal");

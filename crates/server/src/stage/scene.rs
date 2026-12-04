@@ -258,6 +258,9 @@ const CATALOGUE: &[Spec] = &[
             // data as `lines` and `styles`, above them.
             ("history", P::TerminalLines(500), false),
             ("historyStyles", P::TerminalStyles(500), false),
+            // The program is starting (change 58): the host's text, shown
+            // with a spinner in the window.
+            ("busy", P::Str(200), false),
             ("label", P::Str(200), false),
             ("cursor", P::TerminalCursor, false),
             // The terminal takes the keyboard (change 56): the host's

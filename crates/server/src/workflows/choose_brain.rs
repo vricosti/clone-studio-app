@@ -901,10 +901,13 @@ impl Chooser {
         self.term = None;
         self.term_status = new_term_status();
         if self.mirrors(&s) {
+            // The terminal's window at once, at the place and size it will
+            // have, with why nothing is in it yet: the program's start and
+            // its first screen take seconds.
             let label = tr!(self.lang, choose_brain::SIGN_IN_STARTING, name = s.name);
-            let next = self.working(label, Setup::StartTerminal(choice, s));
-            self.step.cancellable = true;
-            return next;
+            self.step = self.starting_step(&s, label);
+            self.setup_state = Setup::StartTerminal(choice, s);
+            return Next::Show;
         }
         if s.methods.len() > 1 {
             self.step = self.methods_step(&s, notice);
@@ -1311,6 +1314,25 @@ impl Chooser {
             );
         }
         step.notice = notice;
+        step
+    }
+
+    /// The mirrored screen's step while its program starts: the same
+    /// window, empty, with a spinner and `label` in it (the block's
+    /// `busy`), and the work as the step's progress (its Cancel where the
+    /// step's answer will be). The window takes no input yet.
+    fn starting_step(&self, s: &CliSignIn, label: String) -> Step {
+        let mut step = self.terminal_step(s, &CliTerminalView::default(), None);
+        step.body = vec![
+            Node::trusted("sign-in-screen", "terminal")
+                .prop("lines", json!([]))
+                .prop("label", s.name.chars().take(200).collect::<String>())
+                .prop("busy", label.chars().take(200).collect::<String>()),
+        ];
+        step.expects = Expect::Progress { label };
+        step.cancellable = true;
+        // Leaving is the progress's Cancel until the program is there.
+        step.can_back = false;
         step
     }
 
