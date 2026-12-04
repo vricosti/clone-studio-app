@@ -96,10 +96,13 @@ struct Running {
     job: Option<super::job::Job>,
 }
 
-/// Starts `s`. Unix: in a new process group (killed as a whole). Windows: a
-/// `.cmd` shim is run through its target ([`super::launch`]), the child
-/// starts suspended, goes into a Job Object, then runs; no console window.
-fn start(s: &Spawn) -> Result<Running, ProviderError> {
+/// What to really start for `s` and the environment to give it: on Windows
+/// a `.cmd` shim is replaced by its target ([`super::launch`]), whose
+/// interpreter's folder joins the child's PATH. Shared by the piped runs
+/// here and by the pseudo-terminal ones ([`super::pty`]).
+pub(super) fn launch_of(
+    s: &Spawn,
+) -> Result<(super::launch::Launch, Vec<(OsString, OsString)>), super::launch::LaunchError> {
     let mut env = s.env.clone();
     let path_dirs: Vec<PathBuf> = super::platform::env_get(&env, "PATH")
         .map(|p| std::env::split_paths(p).collect::<Vec<_>>())
@@ -112,8 +115,7 @@ fn start(s: &Spawn) -> Result<Running, ProviderError> {
         )
         .chain(super::platform::registry_path())
         .collect();
-    let launch = super::launch::resolve(&s.program, &path_dirs)
-        .map_err(|e| ProviderError::Local(e.to_string()))?;
+    let launch = super::launch::resolve(&s.program, &path_dirs)?;
     if let Some(dir) = &launch.interpreter_dir {
         // The interpreter's folder joins the child's PATH (last: the
         // program's own folder still comes first).
@@ -128,6 +130,14 @@ fn start(s: &Spawn) -> Result<Running, ProviderError> {
             }
         }
     }
+    Ok((launch, env))
+}
+
+/// Starts `s`. Unix: in a new process group (killed as a whole). Windows: a
+/// `.cmd` shim is run through its target ([`super::launch`]), the child
+/// starts suspended, goes into a Job Object, then runs; no console window.
+fn start(s: &Spawn) -> Result<Running, ProviderError> {
+    let (launch, env) = launch_of(s).map_err(|e| ProviderError::Local(e.to_string()))?;
     let mut c = tokio::process::Command::new(&launch.program);
     c.args(&launch.prefix)
         .args(&s.args)

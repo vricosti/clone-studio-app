@@ -54,6 +54,10 @@
 //! - [`platform`]: program names, the home folder, the registry PATH.
 //! - [`models`]: the models and effort levels each CLI offers.
 //! - [`brain`]: the [`crate::delegated::DelegatedBrain`] over all of that.
+//! - [`screen`]: a terminal's text screen rebuilt from the bytes a program
+//!   writes, and what can be read on it (numbered choices, links).
+//! - [`pty`]: a program run in a pseudo-terminal, its screen mirrored and
+//!   keys sent to it (the sign-in step).
 
 pub mod brain;
 pub mod catalog;
@@ -66,6 +70,8 @@ pub mod launch;
 pub mod models;
 pub mod platform;
 pub mod process;
+pub mod pty;
+pub mod screen;
 pub mod stream;
 
 use crate::provider::ProviderKind;
