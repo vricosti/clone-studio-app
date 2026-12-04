@@ -98,8 +98,8 @@ pub mod workflows;
 pub use brains::{
     BrainChoice, BrainEntry, BrainLine, BrainLineState, BrainModel, BrainsHost, BrainsReport,
     CliCheck, CliInstall, CliInstallPlan, CliManual, CliManualOs, CliPresence, CliSignIn,
-    CliSignInMethod, CliSignInView, CliSignInWay, CliStale, CliTerminalInput, CliTerminalOption,
-    CliTerminalView, OnLine, SwitchOrigin, SwitchOutcome,
+    CliSignInMethod, CliSignInView, CliSignInWay, CliStale, CliTerminalColor, CliTerminalInput,
+    CliTerminalOption, CliTerminalRun, CliTerminalView, OnLine, SwitchOrigin, SwitchOutcome,
 };
 pub use clone_queue::{
     AgentCloneQueue, ApprovedClone, CloneEvent, CloneQueue, CloneRequest, CloneState, Notify,

@@ -38,11 +38,15 @@
 //! LF, BS, TAB, cursor movement (CUU, CUD, CUF, CUB, CNL, CPL, CHA, VPA,
 //! CUP, HVP), erasure (ED, EL, ECH), insertion and deletion (ICH, DCH, IL,
 //! DL), scrolling (at the bottom, SU, SD, RI, the DECSTBM region), cursor
-//! save and restore, the alternate screen (a clear), reverse video (it can
-//! mark the selected choice), OSC 8 hyperlinks (the `http(s)` target is
-//! kept per cell), cursor visibility and the cursor-key mode. Everything
-//! else (colours, titles, mouse and paste modes, unknown sequences, DCS
-//! and other strings) is consumed without effect.
+//! save and restore, the alternate screen (a clear), the character
+//! attributes (SGR: the sixteen named colours, the 256-colour and 24-bit
+//! forms with semicolons or colons, bold, dim, italic, underline, reverse
+//! video, which can mark the selected choice; kept per cell and given by
+//! [`Screen::styles`]), OSC 8 hyperlinks (the `http(s)` target is kept per
+//! cell), cursor visibility and the cursor-key mode. Everything else
+//! (titles, mouse and paste modes, blink, strike-through, the underline's
+//! own colour, unknown sequences, DCS and other strings) is consumed
+//! without effect.
 //!
 //! The parser is written here rather than taken from a crate: the subset is
 //! small, and it has to be bounded its own way (an OSC string longer than
@@ -88,17 +92,98 @@ const MARKERS: &[char] = &[
     '\u{25CF}', '\u{25C9}',
 ];
 
+/// A colour of a cell, as the program asked for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Color {
+    /// The terminal's own foreground or background.
+    #[default]
+    Default,
+    /// One of the sixteen named colours: 0 to 7, and their bright
+    /// variants 8 to 15. What they look like is the terminal's choice.
+    Ansi(u8),
+    /// A colour given as red, green and blue (the 24-bit form, and the
+    /// 256-colour form's cube and greys, which have fixed values).
+    Rgb(u8, u8, u8),
+}
+
+/// How a cell is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Style {
+    pub fg: Color,
+    pub bg: Color,
+    pub bold: bool,
+    pub dim: bool,
+    pub italic: bool,
+    pub underline: bool,
+    /// Reverse video: the foreground and the background are exchanged.
+    pub inverse: bool,
+}
+
+const PLAIN: Style = Style {
+    fg: Color::Default,
+    bg: Color::Default,
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: false,
+    inverse: false,
+};
+
+impl Style {
+    /// A blank cell of this style is not empty: its background shows.
+    fn paints(self) -> bool {
+        self.inverse || self.bg != Color::Default
+    }
+}
+
+/// `len` characters of a row drawn in one style.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StyleRun {
+    pub len: u16,
+    pub style: Style,
+}
+
+/// Colour `n` of the 256-colour table: the sixteen named ones, the
+/// 6x6x6 cube and the 24 greys (xterm's values). `None` past 255.
+fn indexed(n: u16) -> Option<Color> {
+    const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+    match n {
+        // Below 16.
+        0..=15 => Some(Color::Ansi(n as u8)),
+        16..=231 => {
+            let i = usize::from(n - 16);
+            Some(Color::Rgb(LEVELS[i / 36], LEVELS[i / 6 % 6], LEVELS[i % 6]))
+        }
+        232..=255 => {
+            // 8 to 238.
+            let v = (8 + 10 * (n - 232)) as u8;
+            Some(Color::Rgb(v, v, v))
+        }
+        _ => None,
+    }
+}
+
+/// A colour from its red, green and blue parameters (a value over 255 is
+/// taken as 255).
+fn rgb(parts: &[u16]) -> Option<Color> {
+    let [r, g, b] = parts else {
+        return None;
+    };
+    let part = |v: &u16| (*v).min(255) as u8;
+    Some(Color::Rgb(part(r), part(g), part(b)))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Cell {
     ch: char,
-    reverse: bool,
+    style: Style,
     /// 0: no hyperlink; otherwise an index into `Screen::links`, plus one.
     link: u16,
 }
 
 const BLANK: Cell = Cell {
     ch: ' ',
-    reverse: false,
+    style: PLAIN,
     link: 0,
 };
 
@@ -152,7 +237,7 @@ enum State {
 struct Saved {
     row: usize,
     col: usize,
-    reverse: bool,
+    style: Style,
 }
 
 /// The screen. See the module doc.
@@ -171,7 +256,8 @@ pub struct Screen {
     top: usize,
     bottom: usize,
     saved: Option<Saved>,
-    reverse: bool,
+    /// The attributes the next character is written with.
+    style: Style,
     link: u16,
     links: Vec<String>,
     cursor_visible: bool,
@@ -238,7 +324,7 @@ impl Screen {
             top: 0,
             bottom: rows - 1,
             saved: None,
-            reverse: false,
+            style: PLAIN,
             link: 0,
             links: Vec::new(),
             cursor_visible: true,
@@ -280,19 +366,66 @@ impl Screen {
         }
     }
 
-    /// The rows as text: trailing spaces removed, and the blank rows at the
-    /// bottom.
+    /// The rows as text: trailing spaces removed (those drawn with a
+    /// background stay: they show), and the blank rows at the bottom.
     pub fn lines(&self) -> Vec<String> {
-        let mut lines: Vec<String> = (0..self.rows)
-            .map(|r| {
-                let text: String = self.row_chars(r).iter().map(|(c, _)| *c).collect();
-                text.trim_end().to_string()
+        self.shown_rows()
+            .iter()
+            .map(|row| row.iter().map(|c| c.ch).collect())
+            .collect()
+    }
+
+    /// How each row of [`Self::lines`] is drawn: one list of runs per row,
+    /// in order, their lengths counted in characters of that row. Runs of
+    /// the same style are one, and the plain end of a row has no run (a
+    /// row without any attribute has none at all).
+    pub fn styles(&self) -> Vec<Vec<StyleRun>> {
+        self.shown_rows()
+            .iter()
+            .map(|row| {
+                let mut runs: Vec<StyleRun> = Vec::new();
+                for cell in row {
+                    match runs.last_mut() {
+                        Some(run) if run.style == cell.style => run.len += 1,
+                        // A row holds at most MAX_COLS cells.
+                        _ => runs.push(StyleRun {
+                            len: 1,
+                            style: cell.style,
+                        }),
+                    }
+                }
+                while runs.last().is_some_and(|run| run.style == PLAIN) {
+                    runs.pop();
+                }
+                runs
+            })
+            .collect()
+    }
+
+    /// The cells [`Self::lines`] and [`Self::styles`] are made of: each
+    /// row up to its last cell that shows something (a character, or a
+    /// blank with a background), the second column of wide characters left
+    /// out; the empty rows at the bottom removed.
+    fn shown_rows(&self) -> Vec<Vec<Cell>> {
+        let mut rows: Vec<Vec<Cell>> = self
+            .grid
+            .iter()
+            .map(|row| {
+                let end = row
+                    .iter()
+                    .rposition(|c| !c.ch.is_whitespace() || c.style.paints())
+                    .map_or(0, |i| i + 1);
+                row[..end]
+                    .iter()
+                    .filter(|c| c.ch != WIDE_TAIL)
+                    .copied()
+                    .collect()
             })
             .collect();
-        while lines.last().is_some_and(String::is_empty) {
-            lines.pop();
+        while rows.last().is_some_and(Vec::is_empty) {
+            rows.pop();
         }
-        lines
+        rows
     }
 
     pub fn cursor(&self) -> Cursor {
@@ -411,7 +544,7 @@ impl Screen {
         self.grid[r]
             .iter()
             .filter(|c| c.ch != WIDE_TAIL)
-            .map(|c| (c.ch, c.reverse))
+            .map(|c| (c.ch, c.style.inverse))
             .collect()
     }
 
@@ -759,7 +892,7 @@ impl Screen {
 
     fn sgr(&mut self) {
         if self.params.is_empty() {
-            self.reverse = false;
+            self.style = PLAIN;
             return;
         }
         let mut i = 0;
@@ -769,17 +902,73 @@ impl Screen {
             if sub {
                 continue;
             }
+            // What follows this parameter after colons belongs to it.
+            let subs: Vec<u16> = self.params[i..]
+                .iter()
+                .take_while(|(_, sub)| *sub)
+                .map(|(v, _)| *v)
+                .collect();
+            let style = &mut self.style;
             match v {
-                0 => self.reverse = false,
-                7 => self.reverse = true,
-                27 => self.reverse = false,
-                // An extended colour in the semicolon form takes the
-                // following parameters; they are not attributes.
-                38 | 48 | 58 => match self.params.get(i) {
-                    Some((5, false)) => i += 2,
-                    Some((2, false)) => i += 4,
-                    _ => {}
-                },
+                0 => *style = PLAIN,
+                1 => style.bold = true,
+                2 => style.dim = true,
+                3 => style.italic = true,
+                // `4:0` is "no underline"; the other kinds are an underline.
+                4 => style.underline = subs.first() != Some(&0),
+                7 => style.inverse = true,
+                21 => style.underline = true,
+                22 => {
+                    style.bold = false;
+                    style.dim = false;
+                }
+                23 => style.italic = false,
+                24 => style.underline = false,
+                27 => style.inverse = false,
+                // The ranges make every value below 16.
+                30..=37 => style.fg = Color::Ansi((v - 30) as u8),
+                39 => style.fg = Color::Default,
+                40..=47 => style.bg = Color::Ansi((v - 40) as u8),
+                49 => style.bg = Color::Default,
+                90..=97 => style.fg = Color::Ansi((v - 90 + 8) as u8),
+                100..=107 => style.bg = Color::Ansi((v - 100 + 8) as u8),
+                // An extended colour: `5;n` or `2;r;g;b` in the following
+                // parameters (they are not attributes), or after colons
+                // (`5:n`, `2:r:g:b`, `2:<colour space>:r:g:b`). 58 is the
+                // underline's colour: read, not kept.
+                38 | 48 | 58 => {
+                    let colour = if subs.is_empty() {
+                        let at = |k: usize| self.params.get(i + k).map(|(v, _)| *v);
+                        match self.params.get(i) {
+                            Some((5, false)) => {
+                                let c = at(1).and_then(indexed);
+                                i += 2;
+                                c
+                            }
+                            Some((2, false)) => {
+                                let c = match (at(1), at(2), at(3)) {
+                                    (Some(r), Some(g), Some(b)) => rgb(&[r, g, b]),
+                                    _ => None,
+                                };
+                                i += 4;
+                                c
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        match subs.as_slice() {
+                            [5, n] => indexed(*n),
+                            [2, parts @ ..] if parts.len() == 3 => rgb(parts),
+                            [2, _, parts @ ..] if parts.len() == 3 => rgb(parts),
+                            _ => None,
+                        }
+                    };
+                    match (v, colour) {
+                        (38, Some(c)) => self.style.fg = c,
+                        (48, Some(c)) => self.style.bg = c,
+                        _ => {}
+                    }
+                }
                 _ => {}
             }
         }
@@ -901,7 +1090,7 @@ impl Screen {
         self.split_wide(r, c);
         let cell = Cell {
             ch,
-            reverse: self.reverse,
+            style: self.style,
             link: self.link,
         };
         self.set(r, c, cell);
@@ -984,9 +1173,18 @@ impl Screen {
         }
     }
 
+    /// Erased cells take the background in use, as on xterm (a program
+    /// paints a bar by setting a background and erasing the line).
     fn erase_cells(&mut self, r: usize, from: usize, to: usize) {
+        let blank = Cell {
+            style: Style {
+                bg: self.style.bg,
+                ..PLAIN
+            },
+            ..BLANK
+        };
         for c in from..to {
-            self.set(r, c, BLANK);
+            self.set(r, c, blank);
         }
     }
 
@@ -1040,7 +1238,7 @@ impl Screen {
         self.saved = Some(Saved {
             row: self.row,
             col: self.col,
-            reverse: self.reverse,
+            style: self.style,
         });
     }
 
@@ -1048,7 +1246,7 @@ impl Screen {
         match self.saved {
             Some(s) => {
                 self.move_to(s.row, s.col);
-                self.reverse = s.reverse;
+                self.style = s.style;
             }
             None => self.move_to(0, 0),
         }
@@ -1246,6 +1444,7 @@ mod tests {
             s.feed(&bytes[..cut]);
             s.feed(&bytes[cut..]);
             assert_eq!(s.lines(), whole.lines(), "cut at {cut}");
+            assert_eq!(s.styles(), whole.styles(), "cut at {cut}");
             assert_eq!(s.urls(), whole.urls(), "cut at {cut}");
             assert_eq!(s.cursor(), whole.cursor(), "cut at {cut}");
         }
@@ -1255,6 +1454,165 @@ mod tests {
         }
         assert_eq!(s.lines(), whole.lines());
         assert_eq!(whole.lines()[9], "\u{94FE}\u{63A5} caf\u{E9}");
+    }
+
+    fn run(len: u16, style: Style) -> StyleRun {
+        StyleRun { len, style }
+    }
+
+    fn fg(c: Color) -> Style {
+        Style { fg: c, ..PLAIN }
+    }
+
+    #[test]
+    fn colours_and_attributes_are_kept_as_runs() {
+        let s = screen(
+            40,
+            8,
+            // Named colours, a reset in the middle of the row.
+            b"\x1b[31mred\x1b[0m plain \x1b[1;92mbold\x1b[22;39m\r\n\
+              \x1b[38;5;196mcube\x1b[38;5;244mgrey\x1b[38;5;11mnamed\x1b[m\r\n\
+              \x1b[38;2;10;200;90mtrue\x1b[48;2;1;2;3mback\x1b[0m\r\n\
+              \x1b[38:2::255:128:0mcolon\x1b[38:5:21mcube\x1b[48:2:9:8:7mback\x1b[m\r\n\
+              \x1b[2mdim\x1b[22m\x1b[3mitalic\x1b[23m\x1b[4munder\x1b[24m\x1b[7minverse\x1b[27m.\r\n\
+              \x1b[4:3mcurly\x1b[4:0mnone\x1b[58;5;1;21mdouble\x1b[0m\r\n\
+              plain",
+        );
+        assert_eq!(s.lines()[0], "red plain bold");
+        let styles = s.styles();
+        assert_eq!(styles.len(), s.lines().len());
+        assert_eq!(
+            styles[0],
+            [
+                run(3, fg(Color::Ansi(1))),
+                run(7, PLAIN),
+                run(
+                    4,
+                    Style {
+                        bold: true,
+                        ..fg(Color::Ansi(10))
+                    }
+                ),
+            ]
+        );
+        assert_eq!(
+            styles[1],
+            [
+                run(4, fg(Color::Rgb(255, 0, 0))),
+                run(4, fg(Color::Rgb(128, 128, 128))),
+                run(5, fg(Color::Ansi(11))),
+            ]
+        );
+        let green = Color::Rgb(10, 200, 90);
+        assert_eq!(
+            styles[2],
+            [
+                run(4, fg(green)),
+                run(
+                    4,
+                    Style {
+                        bg: Color::Rgb(1, 2, 3),
+                        ..fg(green)
+                    }
+                ),
+            ]
+        );
+        assert_eq!(
+            styles[3],
+            [
+                run(5, fg(Color::Rgb(255, 128, 0))),
+                run(4, fg(Color::Rgb(0, 0, 255))),
+                run(
+                    4,
+                    Style {
+                        bg: Color::Rgb(9, 8, 7),
+                        ..fg(Color::Rgb(0, 0, 255))
+                    }
+                ),
+            ]
+        );
+        assert_eq!(
+            styles[4],
+            [
+                run(3, Style { dim: true, ..PLAIN }),
+                run(
+                    6,
+                    Style {
+                        italic: true,
+                        ..PLAIN
+                    }
+                ),
+                run(
+                    5,
+                    Style {
+                        underline: true,
+                        ..PLAIN
+                    }
+                ),
+                run(
+                    7,
+                    Style {
+                        inverse: true,
+                        ..PLAIN
+                    }
+                ),
+                // The plain end of a row has no run.
+            ]
+        );
+        let under = Style {
+            underline: true,
+            ..PLAIN
+        };
+        // The underline's own colour (58) is read with its parameters and
+        // not taken for attributes: `1` would be bold.
+        assert_eq!(styles[5], [run(5, under), run(4, PLAIN), run(6, under)]);
+        assert!(styles[6].is_empty());
+    }
+
+    #[test]
+    fn a_painted_blank_shows_and_colours_out_of_range_are_ignored() {
+        // A bar: a background, then the rest of the line erased.
+        let s = screen(
+            10,
+            3,
+            b"\x1b[44mab\x1b[K\x1b[0m\r\n\x1b[7m  \x1b[27m  \r\nz",
+        );
+        assert_eq!(s.lines(), ["ab        ", "  ", "z"]);
+        let blue = Style {
+            bg: Color::Ansi(4),
+            ..PLAIN
+        };
+        assert_eq!(s.styles()[0], [run(10, blue)]);
+        assert_eq!(
+            s.styles()[1],
+            [run(
+                2,
+                Style {
+                    inverse: true,
+                    ..PLAIN
+                }
+            )]
+        );
+        // No such colour, parameters missing, values too large: the
+        // colour is not changed, and nothing else is read as an attribute.
+        let s = screen(
+            20,
+            2,
+            b"\x1b[38;5;256ma\x1b[38;2;1mb\x1b[38:2:1:2mc\x1b[38md\x1b[0m\x1b[38;2;999;0;300me",
+        );
+        assert_eq!(s.lines(), ["abcde"]);
+        assert_eq!(
+            s.styles()[0],
+            [run(4, PLAIN), run(1, fg(Color::Rgb(255, 0, 255)))]
+        );
+        // A change of colour alone is a change of the screen.
+        let mut s = screen(10, 2, b"same");
+        let before = s.changes();
+        s.feed(b"\r\x1b[32msame");
+        assert!(s.changes() > before);
+        // The cursor's save keeps the attributes.
+        let s = screen(10, 2, b"\x1b[35m\x1b7\x1b[0mA\x1b8B");
+        assert_eq!(s.styles()[0], [run(1, fg(Color::Ansi(5)))]);
     }
 
     #[test]
@@ -1347,7 +1705,7 @@ mod tests {
         assert_eq!(s.lines(), vec!["ABCDE"]);
         assert!(s.bracketed_paste());
         // None of the colour parameters (7 among them) turned reverse on.
-        assert!(s.grid[0][..5].iter().all(|c| !c.reverse));
+        assert!(s.grid[0][..5].iter().all(|c| !c.style.inverse));
     }
 
     #[test]

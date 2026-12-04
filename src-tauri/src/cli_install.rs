@@ -42,7 +42,7 @@ use cs_agent::cli::{Version, discover, signin};
 use cs_server::{
     ApiError, ApiResult, BrainChoice, CliCheck, CliInstall, CliInstallPlan, CliManual, CliManualOs,
     CliPresence, CliSignIn, CliSignInMethod, CliSignInView, CliSignInWay, CliStale,
-    CliTerminalInput, CliTerminalOption, CliTerminalView,
+    CliTerminalColor, CliTerminalInput, CliTerminalOption, CliTerminalRun, CliTerminalView,
 };
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -757,6 +757,11 @@ pub async fn terminal_view(
     }
     Some(CliTerminalView {
         lines: v.lines,
+        styles: v
+            .styles
+            .iter()
+            .map(|row| row.iter().map(shown_run).collect())
+            .collect(),
         cursor: v.cursor,
         options: v
             .options
@@ -772,6 +777,28 @@ pub async fn terminal_view(
         running: v.running,
         revision: v.revision,
     })
+}
+
+/// A run of the mirrored screen as the stage takes it: the same lengths,
+/// colours and attributes, as data.
+fn shown_run(run: &cs_agent::cli::screen::StyleRun) -> CliTerminalRun {
+    use cs_agent::cli::screen::Color;
+    let colour = |c: Color| match c {
+        Color::Default => None,
+        Color::Ansi(n) => Some(CliTerminalColor::Ansi(n)),
+        Color::Rgb(r, g, b) => Some(CliTerminalColor::Rgb(r, g, b)),
+    };
+    let s = run.style;
+    CliTerminalRun {
+        len: run.len,
+        fg: colour(s.fg),
+        bg: colour(s.bg),
+        bold: s.bold,
+        dim: s.dim,
+        italic: s.italic,
+        underline: s.underline,
+        inverse: s.inverse,
+    }
 }
 
 /// Opens a sign-in link that passed the vendor's list. The log gets its
@@ -808,6 +835,7 @@ pub async fn terminal_send(
         CliTerminalInput::Enter => mirror.key(MirrorKey::Enter).await,
         CliTerminalInput::Up => mirror.key(MirrorKey::Up).await,
         CliTerminalInput::Down => mirror.key(MirrorKey::Down).await,
+        CliTerminalInput::Escape => mirror.key(MirrorKey::Escape).await,
         CliTerminalInput::Text(text) => mirror.text(&text).await,
         // The link the screen shows now, checked against the vendor's
         // list again: no address comes from the caller.

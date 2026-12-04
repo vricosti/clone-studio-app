@@ -79,6 +79,11 @@ mod fake {
             "signin" => signin(true).unwrap_or(90),
             "stuck" => signin(false).unwrap_or(90),
             "plain" => plain().unwrap_or(90),
+            // Numbered lines without a marker where the digit alone is
+            // the choice, then a prompt that reads lines.
+            "instant" => instant().unwrap_or(90),
+            // Coloured rows, one colour sequence written in two pieces.
+            "colours" => colours().unwrap_or(90),
             "sleep" => {
                 say("ready");
                 sleep_forever()
@@ -132,6 +137,42 @@ mod fake {
     fn say(text: &str) {
         let mut out = std::io::stdout();
         let _ = execute!(out, Print(text), Print("\r\n"));
+    }
+
+    fn colours() -> std::io::Result<i32> {
+        use crossterm::style::{Attribute, Color, SetAttribute, SetForegroundColor};
+        let mut out = std::io::stdout();
+        // No space next to a change of colour: a pseudo-console may draw a
+        // blank in the colour before or after it, where it does not show.
+        // The first command also turns on the console's own reading of
+        // escape sequences, which the raw writes below rely on.
+        execute!(
+            out,
+            SetAttribute(Attribute::Reset),
+            SetForegroundColor(Color::DarkRed),
+            Print("red"),
+            SetAttribute(Attribute::Reset),
+            Print(".plain."),
+            SetAttribute(Attribute::Bold),
+            Print("bold"),
+            SetAttribute(Attribute::Reset),
+            Print("\r\n"),
+            SetForegroundColor(Color::AnsiValue(196)),
+            Print("cube"),
+            SetAttribute(Attribute::Reset),
+            Print("\r\n"),
+            SetAttribute(Attribute::Reverse),
+            Print("inverse"),
+            SetAttribute(Attribute::Reset),
+            Print("\r\n")
+        )?;
+        out.write_all(b"\x1b[38;2;10;2")?;
+        out.flush()?;
+        std::thread::sleep(Duration::from_millis(150));
+        out.write_all(b"00;90mtrue\x1b[0m\r\n")?;
+        out.flush()?;
+        say("ready");
+        Ok(sleep_forever())
     }
 
     fn sleep_forever() -> i32 {
@@ -220,6 +261,32 @@ mod fake {
             Print("1. Alpha\r\n"),
             Print("2. Beta\r\n"),
             Print("Choice: ")
+        )?;
+        read_lines(&mut out)
+    }
+
+    fn instant() -> std::io::Result<i32> {
+        let mut out = std::io::stdout();
+        terminal::enable_raw_mode()?;
+        execute!(out, Print("1. Alpha\r\n"), Print("2. Beta\r\n"))?;
+        let chosen = loop {
+            let Event::Key(key) = event::read()? else {
+                continue;
+            };
+            if key.kind != KeyEventKind::Press {
+                continue;
+            }
+            if let KeyCode::Char(c @ ('1' | '2')) = key.code {
+                break c;
+            }
+        };
+        terminal::disable_raw_mode()?;
+        execute!(
+            out,
+            MoveTo(0, 0),
+            Clear(ClearType::All),
+            Print(format!("chosen: {chosen}\r\n")),
+            Print("Paste the code: ")
         )?;
         read_lines(&mut out)
     }
@@ -649,17 +716,92 @@ async fn a_menu_that_does_not_move_is_not_confirmed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn numbered_lines_without_a_marker_take_the_number_and_no_enter() {
+async fn a_number_that_is_only_shown_is_entered_once() {
     let m = mirror("plain", SPEC).await;
     let first = shows(&m, |v| v.options.len() == 2).await;
     assert!(marked(&first).is_empty());
-    m.choose(2).await.expect("the number is typed");
-    // Typed, shown by the prompt, and not yet entered.
-    shows(&m, |v| has(v, "Choice: 2")).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(!m.view().lines.iter().any(|l| l.starts_with("received")));
-    m.key(MirrorKey::Enter).await.expect("Enter is sent");
+    // The prompt reads a line: the number shows, the choices stay, so
+    // Enter follows, once.
+    m.choose(2).await.expect("the choice is made");
     shows(&m, |v| has(v, "received 1: 2")).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(!m.view().lines.iter().any(|l| l.starts_with("received 2")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_number_that_is_the_choice_gets_no_enter_after_it() {
+    let m = mirror("instant", SPEC).await;
+    let first = shows(&m, |v| v.options.len() == 2).await;
+    assert!(marked(&first).is_empty());
+    // The digit alone moves on: an Enter after it would answer the next
+    // screen's prompt with an empty line.
+    m.choose(2).await.expect("the choice is made");
+    shows(&m, |v| has(v, "chosen: 2")).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(!m.view().lines.iter().any(|l| l.starts_with("received")));
+    // The keys of the step still reach it.
+    m.text("abc").await.expect("a text is sent");
+    shows(&m, |v| has(v, "received 1: abc")).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn escape_reaches_the_program() {
+    // The fake menu ends with code 0 on Escape.
+    let m = mirror("menu", SPEC).await;
+    shows(&m, |v| v.options.len() >= 2).await;
+    m.key(MirrorKey::Escape).await.expect("Escape is sent");
+    let end = shows(&m, |v| !v.running).await;
+    assert!(!end.running);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_coloured_screen_is_mirrored_with_its_runs() {
+    use cs_agent::cli::screen::{Color, Style, StyleRun};
+    let m = mirror("colours", SPEC).await;
+    let view = shows(&m, |v| has(v, "ready")).await;
+    assert_eq!(view.styles.len(), view.lines.len());
+    let runs = |line: &str| -> Vec<StyleRun> {
+        let row = view
+            .lines
+            .iter()
+            .position(|l| l == line)
+            .unwrap_or_else(|| panic!("no row {line:?}"));
+        view.styles[row].clone()
+    };
+    let run = |len: u16, style: Style| StyleRun { len, style };
+    let fg = |fg: Color| Style {
+        fg,
+        ..Style::default()
+    };
+    assert_eq!(
+        runs("red.plain.bold"),
+        [
+            run(3, fg(Color::Ansi(1))),
+            run(7, Style::default()),
+            run(
+                4,
+                Style {
+                    bold: true,
+                    ..Style::default()
+                }
+            ),
+        ]
+    );
+    assert_eq!(runs("cube"), [run(4, fg(Color::Rgb(255, 0, 0)))]);
+    assert_eq!(
+        runs("inverse"),
+        [run(
+            7,
+            Style {
+                inverse: true,
+                ..Style::default()
+            }
+        )]
+    );
+    // The sequence written in two pieces is one colour.
+    assert_eq!(runs("true"), [run(4, fg(Color::Rgb(10, 200, 90)))]);
+    assert!(runs("ready").is_empty());
+    m.stop();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

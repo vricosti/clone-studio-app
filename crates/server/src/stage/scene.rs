@@ -116,6 +116,7 @@ enum P {
     Check,
     Turns,
     TerminalLines,
+    TerminalStyles,
     TerminalCursor,
     Doc,
     Clip,
@@ -176,6 +177,8 @@ pub const ICONS: &[&str] = &[
     "mouth",
     "ear",
     "brain",
+    "arrow-up",
+    "arrow-down",
 ];
 
 use EventName as E;
@@ -245,6 +248,9 @@ const CATALOGUE: &[Spec] = &[
         kind: "terminal",
         props: &[
             ("lines", P::TerminalLines, true),
+            // How the rows are drawn (change 54): data only, never a
+            // style text.
+            ("styles", P::TerminalStyles, false),
             ("label", P::Str(200), false),
             ("cursor", P::TerminalCursor, false),
         ],
@@ -289,6 +295,9 @@ const CATALOGUE: &[Spec] = &[
             ("disabled", P::Bool, false),
             ("reason", P::Str(200), false),
             ("icon", P::Enum(ICONS), false),
+            // The icon drawn alone, the label its accessible name
+            // (change 55).
+            ("iconOnly", P::Bool, false),
         ],
         children: false,
         events: &[E::Press],
@@ -845,6 +854,46 @@ impl Checker<'_> {
                 }
                 Ok(())
             }
+            P::TerminalStyles => {
+                let rows = v.as_array().ok_or("expected an array of rows")?;
+                if rows.len() > 40 {
+                    return Err("at most 40 rows".into());
+                }
+                for (r, row) in rows.iter().enumerate() {
+                    let mut chars = 0;
+                    objects(row, 160, |run| {
+                        fields(
+                            run,
+                            &[
+                                ("len", true),
+                                ("fg", false),
+                                ("bg", false),
+                                ("bold", false),
+                                ("dim", false),
+                                ("italic", false),
+                                ("underline", false),
+                                ("inverse", false),
+                            ],
+                        )?;
+                        self.value(P::Int(1, 160), &run["len"])
+                            .map_err(|e| format!("len: {e}"))?;
+                        chars += run["len"].as_i64().unwrap_or(0);
+                        if chars > 160 {
+                            return Err("the runs of a row cover at most 160 characters".into());
+                        }
+                        for k in ["fg", "bg"] {
+                            if let Some(c) = run.get(k) {
+                                terminal_colour(c).map_err(|e| format!("{k}: {e}"))?;
+                            }
+                        }
+                        ["bold", "dim", "italic", "underline", "inverse"]
+                            .iter()
+                            .try_for_each(|k| opt_bool(run, k))
+                    })
+                    .map_err(|e| format!("row {r}: {e}"))?;
+                }
+                Ok(())
+            }
             P::TerminalCursor => {
                 let o = v.as_object().ok_or("expected {row, col}")?;
                 fields(o, &[("row", true), ("col", true)])?;
@@ -1059,6 +1108,23 @@ fn id_field(o: &Map<String, Value>) -> Result<(), String> {
 /// An option's id is the value it answers (a model id such as
 /// `qwen3-tts-base-0.6b` or `gpt-5.1`), not a node id: letters, digits and
 /// `_ - . : / @`, 1 to 80 characters.
+/// A colour of a terminal run: one of the page's sixteen (0 to 15) or
+/// `#rrggbb`. Nothing else: the page never gets a colour as CSS text.
+fn terminal_colour(v: &Value) -> Result<(), String> {
+    let ok = match v {
+        Value::Number(n) => n.as_u64().is_some_and(|n| n < 16),
+        Value::String(s) => {
+            s.len() == 7 && s.starts_with('#') && s.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+        }
+        _ => false,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err("expected a whole number from 0 to 15 or \"#rrggbb\"".into())
+    }
+}
+
 fn option_id(o: &Map<String, Value>) -> Result<(), String> {
     match o.get("id").and_then(Value::as_str) {
         Some(id)
@@ -1708,6 +1774,66 @@ mod tests {
             assert!(parse(node(json!({"lines": [""], "cursor": cursor}))).is_err());
         }
         assert!(spec("terminal").unwrap().events.is_empty());
+    }
+
+    #[test]
+    fn terminal_styles_are_bounded_data() {
+        let node = |styles| {
+            json!({"id": "term", "type": "terminal",
+                "props": {"lines": ["abcdef", "x"], "styles": styles}})
+        };
+        assert!(
+            parse(node(json!([
+                [{"len": 2, "fg": 1, "bold": true},
+                 {"len": 1},
+                 {"len": 3, "fg": "#0AC85a", "bg": 15, "dim": false, "italic": true,
+                  "underline": true, "inverse": true}],
+                [],
+            ])))
+            .is_ok()
+        );
+        assert!(parse(node(json!([]))).is_ok());
+        // The widest row: 160 runs of one character, on 40 rows.
+        let widest = vec![vec![json!({"len": 1, "fg": 0}); 160]; 40];
+        assert!(parse(node(json!(widest))).is_ok());
+        assert!(errs(node(json!(vec![json!([]); 41]))).contains("at most 40 rows"));
+        assert!(errs(node(json!([vec![json!({"len": 1}); 161]]))).contains("at most 160 entries"));
+        assert!(
+            errs(node(json!([[{"len": 100}, {"len": 61}]]))).contains("at most 160 characters")
+        );
+        for colour in [
+            json!(16),
+            json!(-1),
+            json!(1.5),
+            json!("red"),
+            json!("#12345"),
+            json!("#1234567"),
+            json!("#12345g"),
+            json!("rgb(1,2,3)"),
+            json!("#fff;background:url(x)"),
+            json!(true),
+            json!(null),
+            json!({"r": 1}),
+        ] {
+            for key in ["fg", "bg"] {
+                let e = errs(node(json!([[{"len": 1, key: colour}]])));
+                assert!(e.contains("0 to 15"), "{key} {colour}: {e}");
+            }
+        }
+        for run in [
+            json!({"fg": 1}),
+            json!({"len": 0}),
+            json!({"len": 161}),
+            json!({"len": 1.5}),
+            json!({"len": 1, "bold": "yes"}),
+            json!({"len": 1, "style": "color:red"}),
+            json!({"len": 1, "class": "x"}),
+            json!("ab"),
+        ] {
+            assert!(parse(node(json!([[run]]))).is_err(), "{run}");
+        }
+        assert!(parse(node(json!({"0": []}))).is_err());
+        assert!(parse(node(json!(["ab"]))).is_err());
     }
 
     #[test]

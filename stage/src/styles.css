@@ -1315,6 +1315,8 @@ button.b-list-main { cursor: pointer; }
 .b-list.is-compact .b-list-actions button { flex: none; }
 .b-list.is-compact .b-list-actions button[data-lead="true"] { order: -1; }
 .btn.icon-only { padding: 4px; min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; }
+/* A key drawn as its icon: the height of the buttons beside it. */
+.btn.icon-only.key { min-width: var(--target); min-height: var(--target); padding: 0; }
 @media (max-width: 520px) {
   .b-list.is-compact .b-list-main { flex-direction: row; align-items: center; gap: 6px; }
   .b-list.is-compact .b-list-actions:not([hidden]) { padding-bottom: 0; }
@@ -3259,13 +3261,20 @@ input::placeholder {
   line-height: 1.5;
 }
 
+/* A terminal keeps its own dark background and light text in both themes:
+   the program's colours are drawn as given, so what they are read on must
+   not change with the theme. The block sets the two properties (the
+   fallbacks are the same values). Rows take the font's own line height,
+   which block and box-drawing characters fill; the block's `LINE` is the
+   same height in `em` for an engine without the `lh` unit. */
 .b-terminal {
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
-  background: var(--bg-2);
-  color: var(--text);
+  background: var(--terminal-bg, #14161b);
+  color: var(--terminal-fg, #d7dae0);
+  color-scheme: dark;
   overflow: hidden;
   direction: ltr;
 }
@@ -3276,28 +3285,46 @@ input::placeholder {
   overflow-x: auto;
   white-space: pre;
   overflow-wrap: normal;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Fonts whose box-drawing and block characters fill the cell first. */
+  font-family: 'Cascadia Mono', 'Cascadia Code', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
   font-size: 0.9em;
-  line-height: 1.5;
+  font-variant-ligatures: none;
+  line-height: normal;
 }
 
 .b-terminal-screen {
   display: block;
   position: relative;
   width: max-content;
-  min-height: 12em;
+  min-height: 9.6em;
+  min-height: 8lh;
 }
 
 .b-terminal-row {
   display: block;
-  height: 1.5em;
+  min-height: 1.2em;
+  min-height: 1lh;
+}
+
+/* Runs stay inline: characters follow each other as in one text (cells
+   drawn apart would show seams in a logo), and with the font's own line
+   height a run's background is as tall as its row. */
+.b-terminal-run.is-bold {
+  font-weight: 700;
+}
+.b-terminal-run.is-italic {
+  font-style: italic;
+}
+.b-terminal-run.is-underline {
+  text-decoration: underline;
 }
 
 .b-terminal-cursor {
   position: absolute;
   width: 1ch;
-  height: 1.5em;
-  background: var(--accent);
+  height: 1.2em;
+  height: 1lh;
+  background: var(--terminal-fg, #d7dae0);
   opacity: 0.45;
   pointer-events: none;
 }

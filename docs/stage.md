@@ -598,6 +598,111 @@ What changed since the first version of this document, for the page:
     the `models_list` rows of a real session and the desktop Models screen
     in the app's own window or in its dark theme.
 
+54. **Colours in the terminal; a choice among a step's actions**
+    (2026-12-04, the user's requests: the mirrored sign-in screen should
+    keep the program's colours, and its numbered choices should be one
+    left-aligned button each, number and words together). Additive,
+    `protocol` stays 1:
+    - `terminal` gains `styles`: one list of runs per row of `lines`, in
+      order. A run is `{len, fg?, bg?, bold?, dim?, italic?, underline?,
+      inverse?}`: `len` characters (1 to 160) drawn one way; the
+      characters of a row that no run covers are plain. A colour is data,
+      in one of two forms: a whole number from 0 to 15 (the eight named
+      colours, then their bright forms) or the string `#rrggbb`. The
+      validator refuses anything else: more than 40 rows, more than 160
+      runs or more than 160 characters of runs in a row, an unknown field,
+      a `len` out of range, a number outside 0..15, a string that is not
+      `#` and six hexadecimal digits, a flag that is not a boolean. No
+      class, style or CSS text is ever carried: the program's escape
+      sequences are read by the host (`cs_agent::cli::screen`) and only
+      these values leave it. Without `styles` (an older host) the block is
+      the plain text of change 51.
+    - The page draws each run as a `span` whose text is a text node and
+      whose colours it computes itself and sets as two properties
+      (`color`, `background-color`), each a `#rrggbb` it built: the
+      sixteen numbers come from the page's own palette
+      (`stage/src/blocks/terminal.ts`), a `#rrggbb` is parsed to three
+      numbers and written back; a value of any other form is no colour.
+      It checks again what the validator checks (a run that is not one
+      ends the row's runs: the rest is plain). `inverse` exchanges the
+      two colours, `dim` moves the text towards its background, and a text
+      colour that would not be read on its background (contrast under
+      4.5) is moved towards white or black until it is. Full blocks
+      (U+2588) are drawn as cells filled with the foreground colour, so a
+      logo made of them has no hairline between its cells.
+    - **The terminal block has its own dark background and light text in
+      both themes** (`#14161b` and `#d7dae0`, replacing the theme's
+      surface of change 51): programs draw for a dark terminal and their
+      24-bit colours are used as given, so what they are read on must not
+      change with the theme. The sixteen named colours are the page's
+      choice for that background (contrast from 5.6 to 18.1, computed;
+      "black" is a grey, which a real terminal would draw invisible). Rows
+      take the font's own line height, so block and box-drawing characters
+      of consecutive rows join; the cursor is positioned in rows (`lh`,
+      with the same in `em` before it).
+    - Engine: in a workflow step, a `select` on a `choice` whose id is
+      `act-<name>` and whose value is one option id is the action
+      `<name>-<option>` (next to the list of `act-` items of change 52
+      and the multi-select list, whose value is an array). The
+      `sign-in-terminal` step uses it: the program's numbered choices are
+      a trusted `choice` `act-choose`, `layout: 'list'` (one full-width,
+      start-aligned button per choice, labelled "1. Google OAuth": the
+      number and the program's words together), its `value` the choice
+      the screen marks as selected. This replaces the compact `list` of
+      change 52 for that step; the keys, the link button, the field and
+      `act-check` are unchanged.
+    - The `sign-in` step no longer comes before `sign-in-terminal` (see
+      `choose_brain` below).
+    - Development only: a `terminal` demo (`?demo=terminal`), the
+      backend's own step with a screen that uses every colour form.
+    Fixtures: `stage_fixtures/terminal.json` (with `styles`),
+    `server/choose_brain/en/4t_sign_in_terminal.json` (the step as the
+    server sends it). Checked: cs-server's
+    `terminal_styles_are_bounded_data` (what the validator refuses) and
+    the tests of `crates/server/tests/cli_sign_in_terminal.rs`;
+    `npm run stage:check` (runs drawn as spans, the text literal,
+    characters counted as the host counts them, hostile values of `fg`,
+    `bg`, `style` and `class` reaching no style, a row losing its runs).
+    Looked at, in headless Edge on Windows through the demo page, dark and
+    light, at 1100 px and 400 px: the sixteen colours as text and as
+    backgrounds, the attributes, 24-bit colours too dark to be read as
+    given, a logo of block characters with one colour per cell, a row of
+    160 columns (it scrolls sideways inside the block, the card keeps its
+    width), the two numbered choices and the buttons under them. Not
+    verified: the running app's webview (WebView2, WebKit: the font
+    found there and whether its block characters join, the `lh` unit),
+    a real program's screen, a right-to-left interface.
+
+55. **A button drawn as its icon; the keys of the mirrored screen**
+    (2026-12-04, the user's requests: arrows instead of the words Up and
+    Down, no Enter button, a Back that sends Escape to the program).
+    Additive, `protocol` stays 1:
+    - `button` gains `iconOnly` (boolean): with an `icon` the page draws,
+      the button shows the icon alone and `label` is its accessible name
+      (`aria-label`) and its tooltip. Without `iconOnly` a button's `icon`
+      changes nothing, as before (the page shows the label); with an icon
+      it does not draw, the label shows.
+    - New icons `arrow-up` and `arrow-down`.
+    - The `sign-in-terminal` step: `act-key-up` and `act-key-down` are
+      icon-only buttons named by the language files; `act-key-enter` is
+      gone; `act-key-escape` (labelled "Back") sends Escape to the
+      program, next to the arrows under the screen, apart from the
+      engine's `back` at the end of the card, which leaves the step and
+      stops the sign-in. A tap on a row of `act-choose` chooses it in the
+      program, confirmation included (`Mirror::choose`). Enter is a row
+      of `act-choose` (option `enter`, action `choose-enter`) only when
+      the screen shows no numbered choice, or after a tap the program did
+      not confirm: no screen is left without something to press. The
+      step's nodes keep their ids and order in every case.
+    Fixture: `server/choose_brain/en/4t_sign_in_terminal.json`. Checked:
+    `npm run stage:check` (the icon alone with its name, a button with an
+    icon and no `iconOnly` unchanged, an unknown icon showing the label, a
+    patch of the icon); the tests of
+    `crates/server/tests/cli_sign_in_terminal.rs` and of
+    `crates/agent/tests/pty_session.rs`. Looked at in headless Edge, dark
+    and light, 1100 px and 400 px. Not verified: the running app's
+    webview, a right-to-left interface, a screen reader.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -759,7 +864,7 @@ Layout and text
 - `heading` : `text`, `level: 1|2|3`.
 - `text` : `text`, `tone?: 'normal'|'muted'`, `size?: 'sm'|'md'|'lg'`, `mono?` (fixed-width), `clamp?` (lines shown before "Show all"), `copy?` (the page's own "Copy" button, copying exactly the text: a command to paste in a terminal). Plain text only, no markup.
 - `divider`.
-- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells). Display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height. Change 51.
+- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `styles?` (per row of `lines`, its runs in order: `{len, fg?, bg?, bold?, dim?, italic?, underline?, inverse?}`, `len` 1..160 and at most 160 characters a row, a colour a whole number 0..15 or `#rrggbb`, nothing else; change 54), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells). Display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height; its own dark background in both themes, the colours set by the page from the validated values. Changes 51 and 54.
 
 The assistant
 - `presence` : `size: 'sm'|'md'|'lg'|'fill'`. The voice animation. A scene
@@ -793,7 +898,7 @@ Choosing and acting
   first, marked").
 - `choice` : `question?`, `options: [{id, label, description?, icon?, disabled?, reason?}]`,
   `multi?: boolean`, `layout: 'cards'|'chips'`, `value?`.
-- `button` : `label`, `tone: 'primary'|'secondary'|'danger'`, `disabled?`, `reason?`, `icon?`.
+- `button` : `label`, `tone: 'primary'|'secondary'|'danger'`, `disabled?`, `reason?`, `icon?`, `iconOnly?` (with an icon: the icon alone, `label` its accessible name and tooltip; change 55).
 - `confirm` : `title`, `body?`, `confirmLabel`, `cancelLabel`, `danger?`,
   `check?: {label}` (a checkbox that must be ticked before confirming:
   consent). Emits `change` (`true`/`false`) when the box changes, and
@@ -1674,13 +1779,26 @@ still missing, or goes on to sign-in or the model), "Ouvrir un terminal",
 l'installer" (back to the confirm). Back returns to the cards. No branch ends
 the workflow without a step saying why and what to do next.
 
-A program that is installed but signed out leads to `sign-in` ("Sign in
-now", a terminal, "Done, check"), then, on that click, to `sign-in-terminal`:
-the program's own sign-in screen, run by the host in a pseudo-terminal and
-mirrored (change 52). When it cannot be shown, `sign-in-method` lists the
-vendor's methods from the host's table, and `sign-in-live` is the host-run
-method with its link, one-time code and code field. Neither
-`sign-in-terminal` nor `sign-in-live` takes anything from a model.
+A program that is installed but signed out leads straight to
+`sign-in-terminal` when the host can mirror it: the program's own sign-in
+screen, run by the host in a pseudo-terminal and shown with its colours
+(changes 52 and 54), its numbered choices as the `choice` `act-choose`
+(a tap chooses and confirms; Enter is a row of it only when the screen
+shows no numbered choice or a tap was not confirmed), the keys Up and
+Down as arrows and "Back" (Escape, to the program) under the screen
+(change 55), with the note, "Done, check" and the step's own Back; no
+step offers a choice of ways before it, and no external terminal is
+offered there. When the screen
+cannot be shown, `sign-in-method` lists the vendor's methods from the
+host's table, then "Open a terminal" (the command shown, with Copy) and
+"Done, check"; a vendor with one method gets `sign-in` instead ("Sign in
+now" when the host runs it, a terminal, "Done, check"), and `sign-in-live`
+is the host-run method with its link, one-time code and code field.
+Neither `sign-in-terminal` nor `sign-in-live` takes anything from a model,
+nor do `sign-in`, `sign-in-method` and `install-manual` (`Step::by_user`),
+and in its setup mode the workflow takes no value from a model at all
+(`Workflow::model_fills`): the provider whose sign-in starts is the card
+the user clicked or the provider they named aloud.
 
 “Quelle est ta latence vocale ?” reads the last measurement before the
 assistant speaks its answer. The host times dispatch to the loaded TTS engine

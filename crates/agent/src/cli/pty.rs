@@ -86,7 +86,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::sync::watch;
 
 use super::process::Spawn;
-use super::screen::{self, Cursor, MenuOption, Screen};
+use super::screen::{self, Cursor, MenuOption, Screen, StyleRun};
 use cs_engine::children::ChildRegistry;
 
 /// The longest text [`PtySession::send_text`] takes (a pasted code is a few
@@ -194,6 +194,9 @@ pub enum PtyEnd {
 pub struct PtySnapshot {
     /// The rows as text (see [`Screen::lines`]).
     pub lines: Vec<String>,
+    /// How each row is drawn (see [`Screen::styles`]): one list of runs
+    /// per row of `lines`.
+    pub styles: Vec<Vec<StyleRun>>,
     pub cursor: Cursor,
     /// The program shows the cursor: usually where it expects typed text.
     pub cursor_visible: bool,
@@ -629,6 +632,7 @@ impl PtySession {
         let screen = lock(&self.shared.screen);
         PtySnapshot {
             lines: screen.lines(),
+            styles: screen.styles(),
             cursor: screen.cursor(),
             cursor_visible: screen.cursor_visible(),
             options: screen.options(),
@@ -708,6 +712,7 @@ mod tests {
         assert_eq!(format!("{:?}", Key::Char('7')), "Char(..)");
         let snapshot = PtySnapshot {
             lines: vec!["secret line".into()],
+            styles: Vec::new(),
             cursor: Cursor::default(),
             cursor_visible: true,
             options: vec![MenuOption {

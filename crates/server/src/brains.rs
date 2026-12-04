@@ -446,6 +446,31 @@ impl std::fmt::Debug for CliTerminalOption {
     }
 }
 
+/// A colour of the mirrored screen, as the program asked for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CliTerminalColor {
+    /// One of the sixteen named colours (0 to 7, bright 8 to 15): the
+    /// stage draws them with its own palette.
+    Ansi(u8),
+    Rgb(u8, u8, u8),
+}
+
+/// `len` characters of a row of the mirrored screen drawn one way. Data
+/// for the stage's terminal block: never a style text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CliTerminalRun {
+    pub len: u16,
+    /// `None`: the terminal's own colour.
+    pub fg: Option<CliTerminalColor>,
+    pub bg: Option<CliTerminalColor>,
+    pub bold: bool,
+    pub dim: bool,
+    pub italic: bool,
+    pub underline: bool,
+    /// Reverse video.
+    pub inverse: bool,
+}
+
 /// What a vendor program's own sign-in screen shows now. It is that
 /// program's data (it may show an account or a one-time code): shown to
 /// the user, never logged, never given to a model, kept nowhere. Its
@@ -454,6 +479,10 @@ impl std::fmt::Debug for CliTerminalOption {
 pub struct CliTerminalView {
     /// The rows of the screen.
     pub lines: Vec<String>,
+    /// How each row is drawn: its runs in order, their lengths in
+    /// characters. Fewer rows than `lines`, or runs shorter than their
+    /// row: the rest is plain.
+    pub styles: Vec<Vec<CliTerminalRun>>,
     /// The cursor (row, column), when the program shows it.
     pub cursor: Option<(u16, u16)>,
     pub options: Vec<CliTerminalOption>,
@@ -495,6 +524,8 @@ pub enum CliTerminalInput {
     Enter,
     Up,
     Down,
+    /// The key that goes back one screen in the program.
+    Escape,
     /// A text typed or pasted in the step's field (the code the vendor's
     /// page gave): typed into the program, then Enter.
     Text(String),
@@ -509,6 +540,7 @@ impl std::fmt::Debug for CliTerminalInput {
             Self::Enter => f.write_str("Enter"),
             Self::Up => f.write_str("Up"),
             Self::Down => f.write_str("Down"),
+            Self::Escape => f.write_str("Escape"),
             // What the user typed: not printed.
             Self::Text(_) => f.write_str("Text(..)"),
             Self::OpenLink => f.write_str("OpenLink"),

@@ -354,6 +354,11 @@ pub struct Step {
     /// refuses every answer, value or press of a model there, and the
     /// model reads none of its actions but Back and Cancel.
     pub mirror: bool,
+    /// An answer to the step can start another program for the user (a
+    /// vendor program's sign-in): the engine refuses every answer, value
+    /// or press of a model there. What the user says or clicks answers it
+    /// as on any step.
+    pub by_user: bool,
 }
 
 impl Step {
@@ -386,6 +391,7 @@ impl Step {
             multi: None,
             paste: Vec::new(),
             mirror: false,
+            by_user: false,
         }
     }
 
@@ -835,6 +841,14 @@ pub trait Workflow: Send + Sync {
         _values: &Map<String, Value>,
     ) -> Result<Vec<String>, String> {
         Err(mt!(workflows::run::TAKES_NO_VALUES))
+    }
+
+    /// Whether a model's values reach [`Self::fill`] (the default). False
+    /// for a workflow whose values start something only the user may
+    /// start (a provider's setup, which runs its program's sign-in): they
+    /// are then taken from the user's own words or clicks only.
+    fn model_fills(&self) -> bool {
+        true
     }
 
     /// An utterance read in code as values (`None`: code cannot tell).
@@ -3228,7 +3242,7 @@ impl Workflows {
         // vendor's page gave the user, which goes to that program's stdin.
         // Only the user's own typing on the page fills it: no answer, value
         // or press of a model reaches the step.
-        if run.step.id == "sign-in-live" || run.step.mirror {
+        if run.step.id == "sign-in-live" || run.step.mirror || run.step.by_user {
             return Err(ApiError::forbidden(mt!(workflows::run::SIGN_IN_BY_USER)));
         }
         if let Some(w) = workflow_id
@@ -3358,10 +3372,12 @@ impl Workflows {
 
     /// Values for the running workflow (the lock is held): applied, then
     /// the first step still missing one is shown, asking only for that.
-    /// `say_refusal`: a refusal is said to the user (values read in code
-    /// from what they said); a model's values refused are the model's to
-    /// act on, its reason never said by the app (it may be written for the
-    /// model: "this workflow takes no values").
+    /// `say_refusal`: the values are the user's (read in code from what
+    /// they said or clicked), so a refusal is said to them; a model's
+    /// values refused are the model's to act on, its reason never said by
+    /// the app (it may be written for the model: "this workflow takes no
+    /// values"), and a workflow may take none from a model at all
+    /// ([`Workflow::model_fills`]).
     async fn fill_locked(
         &self,
         g: &mut Option<Running>,
@@ -3374,6 +3390,16 @@ impl Workflows {
                 say: None,
             };
         };
+        if !say_refusal && !run.wf.model_fills() {
+            log::info!(
+                "workflow {}: a model's values refused (the user's only)",
+                run.id
+            );
+            return Outcome {
+                view: Self::invalid(run, &mt!(workflows::run::PROVIDER_BY_USER)),
+                say: None,
+            };
+        }
         run.last = Instant::now();
         let ctx = self.ctx();
         let before = run.shown.clone();
@@ -4948,6 +4974,15 @@ fn click_input(step: &Step, a: Answer, stage: &Stage) -> Click {
                     (Some(a), Some(i)) => Click::Input(Input::Action(format!("{a}-{i}"))),
                     _ => Click::None,
                 }
+            }
+            // A choice among a step's own actions (`act-<name>`, value: the
+            // option picked): `<name>-<option>`.
+            (other, EventName::Select, _) if other.starts_with("act-") && value.is_string() => {
+                Click::Input(Input::Action(format!(
+                    "{}-{}",
+                    &other["act-".len()..],
+                    value.as_str().unwrap_or_default()
+                )))
             }
             // A multi-select list (`act-<list>`, value: the item ids).
             (other, EventName::Select, _) if other.starts_with("act-") => match value.as_array() {

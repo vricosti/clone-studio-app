@@ -3,6 +3,5 @@
 # its sentences go; never raise one; remove it at 0.
 # count path
 2 crates/agent/src/agent.rs
-1 crates/agent/src/cli/install.rs
 1 crates/server/src/current.rs
 1 crates/server/src/stage/approvals.rs

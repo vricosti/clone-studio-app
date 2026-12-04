@@ -128,12 +128,26 @@ class ClassList {
 
 const camelToData = (k) => 'data-' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 
+// An element's inline style: plain properties, and the three methods the
+// blocks call for custom properties.
+class Style_ {
+  setProperty(k, v) {
+    this[k] = String(v);
+  }
+  getPropertyValue(k) {
+    return this[k] ?? '';
+  }
+  removeProperty(k) {
+    delete this[k];
+  }
+}
+
 class Element_ extends Node_ {
   constructor(tag) {
     super();
     this.tagName = tag.toUpperCase();
     this.attributes = new Map();
-    this.style = {};
+    this.style = new Style_();
     this.listeners = new Map();
     this.classList = new ClassList(this);
     const self = this;

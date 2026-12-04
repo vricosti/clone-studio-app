@@ -27,9 +27,11 @@
 ****************************************************************************/
 
 //! The sign-in step that mirrors a vendor program's own screen, end to end
-//! on the stage with a scripted host (no program runs): the screen in a
-//! terminal block, its numbered choices as buttons, the keys, the field for
-//! the code, the link's button; what a model may not do there; what is kept
+//! on the stage with a scripted host (no program runs): the provider's
+//! card leading straight to the screen, the screen in a terminal block
+//! with its colours, its numbered choices as rows to tap, the keys, the
+//! field for the code, the link's button; what a model may not do there
+//! nor on the way there; what is kept
 //! of the screen once the step is left (nothing); the vendor's methods when
 //! the screen cannot be shown; the program stopped when the step is left.
 
@@ -40,8 +42,8 @@ use cs_server::workflows::fake::FakeHost;
 use cs_server::workflows::{Origin, Workflows, choose_brain};
 use cs_server::{
     ApiError, ApiResult, BrainChoice, BrainsHost, BrainsReport, CliCheck, CliSignIn,
-    CliSignInMethod, CliSignInWay, CliTerminalInput, CliTerminalOption, CliTerminalView,
-    SwitchOrigin, SwitchOutcome,
+    CliSignInMethod, CliSignInWay, CliTerminalColor, CliTerminalInput, CliTerminalOption,
+    CliTerminalRun, CliTerminalView, SwitchOrigin, SwitchOutcome,
 };
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -71,6 +73,15 @@ struct Host {
     text_signs_in: bool,
     /// A press is refused, with this reason.
     refuses: Option<&'static str>,
+    /// The terminals opened for the user: the method named, or none.
+    terminals: Mutex<Vec<Option<String>>>,
+}
+
+fn run(len: u16) -> CliTerminalRun {
+    CliTerminalRun {
+        len,
+        ..Default::default()
+    }
 }
 
 fn option(number: u32, label: &str, selected: bool) -> CliTerminalOption {
@@ -90,6 +101,26 @@ fn menu() -> CliTerminalView {
             format!("  2. {SECOND}"),
             String::new(),
             "Press enter to continue".into(),
+        ],
+        // The header in a named colour and bold, the selected row in a
+        // 24-bit colour, a dim hint.
+        styles: vec![
+            vec![CliTerminalRun {
+                bold: true,
+                fg: Some(CliTerminalColor::Ansi(14)),
+                ..run(6)
+            }],
+            vec![],
+            vec![CliTerminalRun {
+                fg: Some(CliTerminalColor::Rgb(10, 200, 90)),
+                ..run(5)
+            }],
+            vec![],
+            vec![],
+            vec![CliTerminalRun {
+                dim: true,
+                ..run(23)
+            }],
         ],
         cursor: Some((2, 0)),
         options: vec![option(1, FIRST, true), option(2, SECOND, false)],
@@ -193,6 +224,14 @@ impl BrainsHost for Host {
         self.stops.fetch_add(1, Ordering::SeqCst);
         *self.view.lock().unwrap() = None;
     }
+    async fn open_sign_in(&self, _: &BrainChoice) -> ApiResult<()> {
+        self.terminals.lock().unwrap().push(None);
+        Ok(())
+    }
+    async fn open_sign_in_method(&self, _: &BrainChoice, method: &str) -> ApiResult<()> {
+        self.terminals.lock().unwrap().push(Some(method.into()));
+        Ok(())
+    }
 }
 
 struct Env {
@@ -268,20 +307,22 @@ impl Env {
         panic!("never: {what}");
     }
 
-    /// The provider card, then "Sign in now": the user's click that starts
-    /// the program's own screen.
-    async fn sign_in_now(&self) {
+    /// The provider cards of the setup.
+    async fn cards(&self) {
         let args = json!({"setup": true}).as_object().unwrap().clone();
         self.wf
             .start("choose_brain", &args, Origin::Click)
             .await
             .unwrap();
         self.until("setup-provider").await;
-        self.event("answer", EventName::Select, json!("codex-cli"))
-            .await;
-        self.until("sign-in").await;
+    }
+
+    /// The provider's card: the user's click, which starts the program's
+    /// own screen without a step in between.
+    async fn sign_in_now(&self) {
+        self.cards().await;
         assert_eq!(self.host.started.load(Ordering::SeqCst), 0, "no click yet");
-        self.event("answer", EventName::Select, json!("sign-in-now"))
+        self.event("answer", EventName::Select, json!("codex-cli"))
             .await;
     }
 
@@ -337,6 +378,24 @@ async fn the_programs_screen_is_shown_and_cropped_to_the_block() {
     // twice.
     let mut view = menu();
     view.lines.extend(vec!["\u{e9}".repeat(300); 60]);
+    // Runs longer than their row, a named colour that does not exist, and
+    // more rows of runs than the block has rows.
+    view.styles.extend(vec![
+        vec![
+            CliTerminalRun {
+                fg: Some(CliTerminalColor::Ansi(99)),
+                bg: Some(CliTerminalColor::Rgb(255, 0, 128)),
+                underline: true,
+                ..run(150)
+            },
+            CliTerminalRun {
+                inverse: true,
+                italic: true,
+                ..run(150)
+            },
+        ];
+        60
+    ]);
     view.cursor = Some((45, 3));
     view.options = (1..=30)
         .map(|n| option(n, &format!("{FIRST} {}", "x".repeat(200)), n == 1))
@@ -363,23 +422,48 @@ async fn the_programs_screen_is_shown_and_cropped_to_the_block() {
             .all(|l| l.as_str().unwrap().chars().count() <= 160)
     );
     assert!(screen.props.get("cursor").is_none(), "outside the block");
+    // The colours, as data: one list of runs per row, inside its row.
+    let styles = screen.props["styles"].as_array().unwrap();
+    assert_eq!(styles.len(), 40);
+    assert_eq!(styles[0], json!([{"len": 6, "fg": 14, "bold": true}]));
+    assert_eq!(styles[1], json!([]));
+    assert_eq!(styles[2], json!([{"len": 5, "fg": "#0ac85a"}]));
+    assert_eq!(styles[5], json!([{"len": 23, "dim": true}]));
+    assert_eq!(
+        styles[6],
+        json!([
+            {"len": 150, "bg": "#ff0080", "underline": true},
+            {"len": 10, "inverse": true, "italic": true},
+        ]),
+        "cut at the block's width; a colour that does not exist is none"
+    );
 
-    let items = scene.find("act-options").unwrap().props["items"]
-        .as_array()
-        .unwrap()
-        .clone();
-    assert_eq!(items.len(), 12, "a bounded number of buttons");
+    // One row to tap per choice: its number and the program's words
+    // together, the one the program's menu is on selected.
+    let choices = scene.find("act-choose").unwrap();
+    assert_eq!(choices.kind, "choice");
+    assert_eq!(choices.props["layout"], "list");
+    assert_eq!(choices.props["value"], "1");
+    let items = choices.props["options"].as_array().unwrap().clone();
+    assert_eq!(items.len(), 12, "a bounded number of rows");
     assert_eq!(items[0]["id"], "1");
     assert_eq!(items[1]["id"], "2", "each number once");
-    let label = items[0]["actions"][0]["label"].as_str().unwrap();
-    assert!(label.starts_with(FIRST) && label.chars().count() <= 60);
-    assert_eq!(items[0]["actions"][0]["id"], "choose");
+    let label = items[0]["label"].as_str().unwrap();
+    assert!(label.starts_with(&format!("1. {FIRST}")), "{label}");
+    assert!(label.chars().count() <= 63);
+    // The note on where the sign-in happens stays on the step.
+    assert!(
+        scene.find("sign-in-note").unwrap().props["text"]
+            .as_str()
+            .unwrap()
+            .contains("never sees")
+    );
 
     // The keys, the field with its Paste button, "Done, check", Back.
     for id in [
         "act-key-up",
         "act-key-down",
-        "act-key-enter",
+        "act-key-escape",
         "act-check",
         "back",
     ] {
@@ -432,12 +516,7 @@ async fn the_buttons_press_the_programs_keys() {
 
     // A numbered choice: its number goes to the host, which selects it in
     // the program.
-    e.event(
-        "act-options",
-        EventName::Press,
-        json!({"item": "2", "action": "choose"}),
-    )
-    .await;
+    e.event("act-choose", EventName::Select, json!("2")).await;
     e.wait("the choice", || e.sent().len() == 1).await;
     assert_eq!(e.sent(), [CliTerminalInput::Option(2)]);
 
@@ -445,30 +524,109 @@ async fn the_buttons_press_the_programs_keys() {
     e.wait("Down", || e.sent().len() == 2).await;
     e.press("act-key-up").await;
     e.wait("Up", || e.sent().len() == 3).await;
-    e.press("act-key-enter").await;
-    e.wait("Enter", || e.sent().len() == 4).await;
+    // The program's own "back one screen": Escape, and the step stays.
+    e.press("act-key-escape").await;
+    e.wait("Escape", || e.sent().len() == 4).await;
     assert_eq!(
         e.sent()[1..],
         [
             CliTerminalInput::Down,
             CliTerminalInput::Up,
-            CliTerminalInput::Enter
+            CliTerminalInput::Escape
         ]
     );
     assert_eq!(e.step().await.as_deref(), Some("sign-in-terminal"));
+    assert_eq!(e.host.stops.load(Ordering::SeqCst), 0);
+
+    // The arrows are icons with a name; no Enter button, and no Enter
+    // among choices that confirm themselves.
+    let shown = e.stage.scene().unwrap();
+    for (id, icon, name) in [
+        ("act-key-up", "arrow-up", "Up"),
+        ("act-key-down", "arrow-down", "Down"),
+    ] {
+        let b = shown.find(id).unwrap();
+        assert_eq!(b.props["icon"], icon);
+        assert_eq!(b.props["iconOnly"], true);
+        assert_eq!(b.props["label"], name);
+    }
+    assert_eq!(shown.find("act-key-escape").unwrap().props["label"], "Back");
+    assert!(shown.find("act-key-enter").is_none());
+    let rows = |e: &Env| -> Vec<String> {
+        e.stage.scene().unwrap().find("act-choose").unwrap().props["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert!(!rows(&e).contains(&"enter".to_string()), "{:?}", rows(&e));
+    // Not shown: not taken.
+    e.event("act-choose", EventName::Select, json!("enter"))
+        .await;
+    e.press("act-key-enter").await;
 
     // A choice the screen does not show is not on the page (the stage
     // drops the press), and nothing is sent for it.
-    e.event(
-        "act-options",
-        EventName::Press,
-        json!({"item": "9", "action": "choose"}),
-    )
-    .await;
+    e.event("act-choose", EventName::Select, json!("9")).await;
     // No link on the screen: the disabled button's press is dropped too.
     e.press("act-open-link").await;
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(e.sent().len(), 4);
+}
+
+#[tokio::test]
+async fn enter_is_offered_only_where_no_choice_can_stand_for_it() {
+    // A screen without a numbered choice (one that waits for Enter): its
+    // one row is Enter.
+    let mut plain = menu();
+    plain.options.clear();
+    let e = env(Host {
+        script: Mutex::new(plain),
+        ..Default::default()
+    });
+    e.on_the_screen().await;
+    let rows = |e: &Env| -> Vec<String> {
+        e.stage.scene().unwrap().find("act-choose").unwrap().props["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(rows(&e), ["enter"]);
+    e.event("act-choose", EventName::Select, json!("enter"))
+        .await;
+    e.wait("Enter", || e.sent() == [CliTerminalInput::Enter])
+        .await;
+
+    // A tap on a choice the program did not confirm: Enter joins the
+    // choices, so the arrows and Enter can do it.
+    let e = env(Host {
+        refuses: Some("The menu did not move."),
+        ..with_menu()
+    });
+    e.on_the_screen().await;
+    assert!(!rows(&e).contains(&"enter".to_string()));
+    e.event("act-choose", EventName::Select, json!("2")).await;
+    e.wait("Enter offered", || {
+        rows(&e).last().map(String::as_str) == Some("enter")
+    })
+    .await;
+    assert_eq!(e.step().await.as_deref(), Some("sign-in-terminal"));
+}
+
+#[tokio::test]
+async fn back_said_leaves_the_step_and_presses_no_key() {
+    let e = env(with_menu());
+    e.on_the_screen().await;
+    // The word of the step's own Back, which is also the label of the
+    // program's Escape key: speech means the navigation, never the key.
+    let _ = e.wf.spoken("back").await;
+    e.wait("the cards", || e.host.stops.load(Ordering::SeqCst) >= 1)
+        .await;
+    assert!(e.sent().is_empty(), "{:?}", e.sent());
+    assert_ne!(e.step().await.as_deref(), Some("sign-in-terminal"));
 }
 
 #[tokio::test]
@@ -478,12 +636,7 @@ async fn a_press_the_program_refuses_says_why_on_the_step() {
         ..with_menu()
     });
     e.on_the_screen().await;
-    e.event(
-        "act-options",
-        EventName::Press,
-        json!({"item": "2", "action": "choose"}),
-    )
-    .await;
+    e.event("act-choose", EventName::Select, json!("2")).await;
     e.wait("the reason", || {
         e.scene().contains("The menu did not move.")
     })
@@ -547,6 +700,8 @@ async fn a_model_can_answer_nothing_on_the_step() {
     for action in [
         "key-enter",
         "key-down",
+        "key-escape",
+        "choose-enter",
         "choose-1",
         "check",
         "open-link",
@@ -634,6 +789,7 @@ async fn the_step_follows_the_screen_and_sends_nothing_when_it_is_still() {
         let mut g = e.host.view.lock().unwrap();
         let v = g.as_mut().unwrap();
         v.lines = vec!["Paste the code shown by the page:".into()];
+        v.styles.clear();
         v.options.clear();
         v.cursor = None;
         v.revision += 1;
@@ -645,11 +801,16 @@ async fn the_step_follows_the_screen_and_sends_nothing_when_it_is_still() {
     assert!(!e.scene().contains(HEADER));
     let scene = e.stage.scene().unwrap();
     assert_eq!(shape(&scene), before);
-    assert!(
-        scene.find("act-options").unwrap().props["items"]
-            .as_array()
-            .unwrap()
-            .is_empty()
+    // No numbered choice any more: the one row left is Enter.
+    let rows = scene.find("act-choose").unwrap().props["options"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], "enter");
+    assert_eq!(
+        scene.find("sign-in-screen").unwrap().props["styles"],
+        json!([[]])
     );
 
     // A program that draws all the time is shown a few times a second at
@@ -744,6 +905,28 @@ async fn without_a_pseudo_terminal_the_vendors_methods_are_listed() {
     let scene = e.scene();
     assert!(scene.contains("could not be shown here"), "{scene}");
     assert!(scene.contains("Table method one") && scene.contains("Table method two"));
+    // Only now a terminal is offered, on the command shown (with Copy),
+    // next to the methods, with the note and "Done, check".
+    let shown = e.stage.scene().unwrap();
+    let options = shown.find("answer").unwrap().props["options"].clone();
+    let ids: Vec<&str> = options
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["chatgpt", "device", "open-terminal", "check"]);
+    assert_eq!(options[2]["description"], "codex login");
+    let command = shown.find("sign-in-command").unwrap();
+    assert_eq!(command.props["text"], "codex login");
+    assert_eq!(command.props["copy"], true);
+    assert!(shown.find("sign-in-note").is_some());
+    e.event("answer", EventName::Select, json!("open-terminal"))
+        .await;
+    e.wait("the terminal", || e.scene().contains("Terminal opened"))
+        .await;
+    assert_eq!(*e.host.terminals.lock().unwrap(), [None]);
+    assert_eq!(e.step().await.as_deref(), Some("sign-in-method"));
     // The table's flow is the way for the rest of the run: a method that
     // needs a terminal shows its command, and leaving it comes back to the
     // methods, not to the screen that failed.
@@ -775,6 +958,129 @@ async fn a_program_that_ends_at_once_leads_to_the_methods() {
     assert!(!e.scene().contains("not a terminal"));
     assert!(e.host.stops.load(Ordering::SeqCst) >= 1);
     assert!(e.host.view.lock().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn the_card_leads_straight_to_the_screen_and_a_terminal_is_not_offered() {
+    let e = env(with_menu());
+    e.sign_in_now().await;
+    e.until("sign-in-terminal").await;
+    assert_eq!(e.host.started.load(Ordering::SeqCst), 1);
+    let scene = e.scene();
+    for absent in ["sign-in-now", "open-terminal", "sign-in-command"] {
+        assert!(!scene.contains(absent), "{absent}: {scene}");
+    }
+    let shown = e.stage.scene().unwrap();
+    for id in ["sign-in-screen", "sign-in-note", "act-check", "back"] {
+        assert!(shown.find(id).is_some(), "{id}");
+    }
+    assert!(e.host.terminals.lock().unwrap().is_empty());
+    check_fixture(
+        "server/choose_brain/en/4t_sign_in_terminal.json",
+        serde_json::from_str(&e.stage.resync()[0]).unwrap(),
+    );
+
+    // Said rather than clicked: the same, read in code from the user's
+    // words.
+    let e = env(with_menu());
+    e.cards().await;
+    let _ = e.wf.spoken("Codex").await;
+    e.until("sign-in-terminal").await;
+    assert_eq!(e.host.started.load(Ordering::SeqCst), 1);
+}
+
+/// Written with `STAGE_FIXTURES_WRITE=1`, compared otherwise.
+fn check_fixture(name: &str, scene: Value) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/stage_fixtures")
+        .join(name);
+    if std::env::var_os("STAGE_FIXTURES_WRITE").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap() + "\n").unwrap();
+        return;
+    }
+    let on_disk: Value = serde_json::from_str(
+        &std::fs::read_to_string(&path)
+            .unwrap_or_else(|_| panic!("{name} missing: run with STAGE_FIXTURES_WRITE=1")),
+    )
+    .unwrap();
+    assert_eq!(on_disk, scene, "{name}");
+}
+
+/// Nothing a model gives starts a program's sign-in: the provider is the
+/// user's click or words, and so is every step that can lead to one.
+#[tokio::test]
+async fn a_model_starts_no_sign_in() {
+    let provider = json!({"provider": "codex-cli"});
+    let setup = json!({"setup": true, "provider": "codex-cli"});
+
+    // A start of the setup with the provider as an argument: the cards.
+    let e = env(with_menu());
+    let _ =
+        e.wf.start("choose_brain", setup.as_object().unwrap(), Origin::Model)
+            .await;
+    e.until("setup-provider").await;
+    // On the cards: no answer, no value, no second start with the value.
+    let answer = json!("codex-cli");
+    assert!(
+        e.wf.answer_from_model(None, None, Some(&answer), None, None)
+            .await
+            .is_err()
+    );
+    assert!(
+        e.wf.answer_from_model(None, None, None, provider.as_object(), None)
+            .await
+            .is_err()
+    );
+    let _ =
+        e.wf.start("choose_brain", setup.as_object().unwrap(), Origin::Model)
+            .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(e.step().await.as_deref(), Some("setup-provider"));
+    assert_eq!(e.host.started.load(Ordering::SeqCst), 0);
+
+    // On another step of the setup (the folded options), where the engine
+    // takes a model's answer: the provider as a value is still refused.
+    e.event("answer", EventName::Select, json!("others")).await;
+    e.until("setup-others").await;
+    let _ =
+        e.wf.answer_from_model(None, None, None, provider.as_object(), None)
+            .await;
+    let _ =
+        e.wf.start("choose_brain", setup.as_object().unwrap(), Origin::Model)
+            .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(e.step().await.as_deref(), Some("setup-others"));
+    assert_eq!(e.host.started.load(Ordering::SeqCst), 0);
+
+    // On the methods (the screen failed once; the host could show it
+    // again): the provider named again by a model starts nothing, and no
+    // answer of a model picks a method or the check.
+    let e = env(with_menu());
+    e.on_the_screen().await;
+    {
+        let mut g = e.host.view.lock().unwrap();
+        let v = g.as_mut().unwrap();
+        v.running = false;
+        v.revision += 1;
+    }
+    e.until("sign-in-method").await;
+    assert_eq!(e.host.started.load(Ordering::SeqCst), 1);
+    let _ =
+        e.wf.answer_from_model(None, None, None, provider.as_object(), None)
+            .await;
+    let _ =
+        e.wf.start("choose_brain", setup.as_object().unwrap(), Origin::Model)
+            .await;
+    for answer in ["device", "chatgpt", "check", "open-terminal"] {
+        let refused =
+            e.wf.answer_from_model(None, None, Some(&json!(answer)), None, None)
+                .await;
+        assert!(refused.is_err(), "{answer}: {refused:?}");
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(e.step().await.as_deref(), Some("sign-in-method"));
+    assert_eq!(e.host.started.load(Ordering::SeqCst), 1);
+    assert!(e.host.terminals.lock().unwrap().is_empty());
 }
 
 /// The clock is paused: the eight seconds given to the screen pass at once.

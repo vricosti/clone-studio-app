@@ -120,9 +120,31 @@ export interface ImageProps {
   height?: number;
 }
 
+/**
+ * `len` characters of a terminal row drawn one way (change 54). A colour
+ * is one of the page's sixteen (0 to 7, bright 8 to 15) or `#rrggbb`;
+ * without one, the terminal's own. Data only: never a style or a class.
+ */
+export interface TerminalRun {
+  len: number;
+  fg?: number | string;
+  bg?: number | string;
+  bold?: boolean;
+  dim?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  /** Reverse video: foreground and background exchanged. */
+  inverse?: boolean;
+}
+
 export interface TerminalProps {
   /** At most 40 rows, each at most 160 Unicode characters. */
   lines: string[];
+  /**
+   * How each row of `lines` is drawn: its runs in order, at most 160 a
+   * row and 160 characters in all; what they do not cover is plain.
+   */
+  styles?: TerminalRun[][];
   label?: string;
   /** Zero-based screen cell: row 0..39, col 0..159, including blank cells. */
   cursor?: {row: number; col: number};
@@ -202,6 +224,10 @@ export interface ButtonProps {
   tone?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
   reason?: string;
+  /** One of `ICONS`; drawn only with `iconOnly`. */
+  icon?: string;
+  /** The icon alone; `label` is then the accessible name and the tooltip (change 55). */
+  iconOnly?: boolean;
 }
 
 export interface ConfirmProps {

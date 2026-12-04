@@ -31,23 +31,28 @@
 //! shows and presses its keys on the user's clicks.
 //!
 //! [`read`] turns a screen into what the step shows: the rows cropped to
-//! the stage's terminal block, the numbered choices, and the one link the
+//! the stage's terminal block with how each is drawn (colours and
+//! attributes, as data: [`StyleRun`]), the numbered choices, and the one link the
 //! app may open (the vendor's hosts, [`super::signin::allowed_link`]).
 //! [`Mirror`] is the running program with the user's controls: a numbered
-//! choice, Enter, Up, Down, and a text followed by Enter (the code the
-//! vendor's page gave).
+//! choice, Up, Down, Escape, Enter, and a text followed by Enter (the code
+//! the vendor's page gave).
 //!
-//! **How a numbered choice is selected**, decided from the screen alone
-//! (no vendor's word is read):
+//! **How a numbered choice is chosen**, decided from the screen alone (no
+//! vendor's word is read). One call both selects and confirms, as the
+//! user would in the program's terminal:
 //!
 //! - the screen marks one choice as selected (a marker before its number,
 //!   or reverse video): the menu is moved with Up or Down, once per row
 //!   between the selected choice and the wanted one, the screen is read
 //!   again, and Enter is pressed only when it marks the wanted choice.
 //!   Otherwise nothing is confirmed ([`MirrorError::NotMoved`]);
-//! - it marks none: the number is typed, without Enter (a prompt that
-//!   takes one key acts on it; one that reads a line shows it, and Enter
-//!   is the user's own press).
+//! - it marks none: the number is typed and the screen is read once it
+//!   is still. The same choices are still offered (the number was only
+//!   shown, or it moved a selection): Enter is pressed. They are gone
+//!   (the number alone was the choice): nothing more is sent, so no Enter
+//!   reaches the screen that followed. The screen did not react at all:
+//!   nothing is confirmed ([`MirrorError::NotMoved`]).
 //!
 //! **Everything here is another program's data or the user's typing**: the
 //! rows, the labels, the link and the text sent are never logged, and the
@@ -59,7 +64,7 @@ use std::time::{Duration, Instant};
 
 use super::process::Spawn;
 use super::pty::{Key, PtyEnd, PtyError, PtyOptions, PtySession, PtySnapshot};
-use super::screen::MenuOption;
+use super::screen::{MenuOption, StyleRun};
 use super::signin::{TerminalSpec, allowed_link};
 use cs_engine::children::ChildRegistry;
 
@@ -106,6 +111,10 @@ pub struct MirrorView {
     /// The rows, at most [`MAX_ROWS`] of [`MAX_COLS`] characters, the
     /// blank ones at the bottom removed.
     pub lines: Vec<String>,
+    /// How each row is drawn: one list of runs per row of `lines`, their
+    /// lengths in characters of that row, never past its end; a plain row
+    /// has none.
+    pub styles: Vec<Vec<StyleRun>>,
     /// The cursor (row, column) when the program shows it inside the
     /// bounds.
     pub cursor: Option<(u16, u16)>,
@@ -167,6 +176,17 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
     while lines.last().is_some_and(|l: &String| l.trim().is_empty()) {
         lines.pop();
     }
+    let styles = lines
+        .iter()
+        .zip(
+            snapshot
+                .styles
+                .iter()
+                .map(Some)
+                .chain(std::iter::repeat(None)),
+        )
+        .map(|(line, runs)| crop_runs(runs.map_or(&[], Vec::as_slice), line.chars().count()))
+        .collect();
     let cursor = (snapshot.cursor_visible
         && usize::from(snapshot.cursor.row) < MAX_ROWS
         && usize::from(snapshot.cursor.col) < MAX_COLS)
@@ -178,6 +198,7 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
         .map(String::from);
     MirrorView {
         lines,
+        styles,
         cursor,
         options: menu(snapshot)
             .into_iter()
@@ -195,12 +216,33 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
     }
 }
 
+/// `runs` cut to the first `chars` characters of their row.
+fn crop_runs(runs: &[StyleRun], chars: usize) -> Vec<StyleRun> {
+    let mut left = chars;
+    let mut out = Vec::new();
+    for run in runs {
+        let len = usize::from(run.len).min(left);
+        if len == 0 {
+            break;
+        }
+        left -= len;
+        out.push(StyleRun {
+            // Not more than the run's own length.
+            len: len as u16,
+            style: run.style,
+        });
+    }
+    out
+}
+
 /// A key of the step's own buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MirrorKey {
     Enter,
     Up,
     Down,
+    /// Back one screen, in the programs that take it so.
+    Escape,
 }
 
 /// Why a control did nothing. The messages hold no screen text.
@@ -315,10 +357,35 @@ impl Mirror {
             .collect();
         match marked.as_slice() {
             [] => {
+                let offered = |s: &PtySnapshot| -> Vec<(u32, String)> {
+                    menu(s)
+                        .iter()
+                        .map(|o| (o.number, o.label.clone()))
+                        .collect()
+                };
+                let before = offered(&snapshot);
                 for c in number.to_string().chars() {
                     self.session.send_key(Key::Char(c)).await?;
                 }
-                Ok(())
+                let mut now = self.session.changed(snapshot.revision, MOVE_WAIT).await;
+                if now.revision == snapshot.revision && now.ended.is_none() {
+                    return Err(MirrorError::NotMoved);
+                }
+                // Read once still: a screen being redrawn may show the
+                // old choices for a moment.
+                let deadline = Instant::now() + MOVE_WAIT;
+                loop {
+                    let next = self.session.changed(now.revision, KEY_WAIT).await;
+                    let still = next.revision == now.revision;
+                    now = next;
+                    if still || now.ended.is_some() || Instant::now() >= deadline {
+                        break;
+                    }
+                }
+                if now.ended.is_some() || offered(&now) != before {
+                    return Ok(());
+                }
+                Ok(self.session.send_key(Key::Enter).await?)
             }
             [from] => {
                 let key = if target > *from { Key::Down } else { Key::Up };
@@ -357,6 +424,7 @@ impl Mirror {
             MirrorKey::Enter => Key::Enter,
             MirrorKey::Up => Key::Up,
             MirrorKey::Down => Key::Down,
+            MirrorKey::Escape => Key::Escape,
         };
         Ok(self.session.send_key(key).await?)
     }
@@ -385,7 +453,7 @@ impl Mirror {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::screen::Cursor;
+    use crate::cli::screen::{Color, Cursor, Style};
 
     const HOSTS: &[&str] = &["login.example.org"];
 
@@ -401,6 +469,7 @@ mod tests {
     fn snapshot(lines: Vec<String>) -> PtySnapshot {
         PtySnapshot {
             lines,
+            styles: Vec::new(),
             cursor: Cursor::default(),
             cursor_visible: false,
             options: Vec::new(),
@@ -441,6 +510,33 @@ mod tests {
         );
         assert_eq!(v.lines, ["a"]);
         assert!(!read(&snapshot(vec![" ".into()]), HOSTS).readable());
+    }
+
+    #[test]
+    fn the_runs_are_cropped_with_their_rows() {
+        let red = Style {
+            fg: Color::Ansi(1),
+            ..Style::default()
+        };
+        let run = |len: u16, style: Style| StyleRun { len, style };
+        let mut s = snapshot(vec!["x".repeat(300), "ab".into(), "c".into(), " ".into()]);
+        s.styles = vec![
+            vec![run(100, red), run(100, Style::default()), run(100, red)],
+            // Longer than its row (a host could send anything).
+            vec![run(1, red), run(9, Style::default())],
+            // Fewer style rows than rows: the others are plain.
+        ];
+        let v = read(&s, HOSTS);
+        // The blank row at the bottom went, with its runs.
+        assert_eq!(v.lines.len(), 3);
+        assert_eq!(v.styles.len(), 3);
+        assert_eq!(
+            v.styles[0],
+            [run(100, red), run(60, Style::default())],
+            "cut at the block's width"
+        );
+        assert_eq!(v.styles[1], [run(1, red), run(1, Style::default())]);
+        assert!(v.styles[2].is_empty());
     }
 
     #[test]

@@ -1155,30 +1155,17 @@ pub fn on_path(program: &Path, path_dirs: &[PathBuf]) -> bool {
 
 /// Opens a terminal window running `<program> <args>` (the vendor's own
 /// sign-in: the app never sees credentials). `program` is the absolute
-/// path the app found; `args` are constants.
+/// path the app found; `args` are constants. The window stays open on the
+/// user's shell once the program ends or fails, so what it printed can be
+/// read and the command typed again.
 pub fn open_terminal(program: &Path, args: &[&str]) -> std::io::Result<()> {
+    let program_text = program.to_string_lossy();
     if cfg!(target_os = "macos") {
-        let quoted = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
-        let mut line = quoted(&program.to_string_lossy());
-        for a in args {
-            line.push(' ');
-            line.push_str(&quoted(a));
-        }
-        return open_command_file(&format!(
-            "{line}\necho\necho 'You can close this window.'\n"
-        ));
+        return open_command_file(&posix_script(&program_text, args));
     }
     if cfg!(windows) {
-        // PowerShell started directly in a new console: `cmd /c start`
-        // would re-read the command line with cmd's own quoting. The
-        // program and its arguments are single-quoted PowerShell strings.
-        let quoted = |s: &str| format!("'{}'", s.replace('\'', "''"));
-        let mut line = format!("& {}", quoted(&program.to_string_lossy()));
-        for a in args {
-            line.push(' ');
-            line.push_str(&quoted(a));
-        }
-        return windows_console(&["-NoExit", "-Command", &line]);
+        return windows_console(&["-NoExit", "-Command", &powershell_line(&program_text, args)])
+            .map(|_| ());
     }
     linux_terminal(Some((program, args)))
 }
@@ -1187,32 +1174,169 @@ pub fn open_terminal(program: &Path, args: &[&str]) -> std::io::Result<()> {
 /// for the commands they run themselves (nothing is typed for them).
 pub fn open_shell() -> std::io::Result<()> {
     if cfg!(target_os = "macos") {
-        return open_command_file("cd \"$HOME\"\nexec \"${SHELL:-/bin/zsh}\" -l\n");
+        return open_command_file(&format!("cd \"$HOME\"\n{POSIX_STAY}\n"));
     }
     if cfg!(windows) {
-        return windows_console(&["-NoExit"]);
+        return windows_console(&["-NoExit"]).map(|_| ());
     }
     linux_terminal(None)
 }
 
-/// `powershell.exe <args>` in a new console window, in the user's home.
-fn windows_console(args: &[&str]) -> std::io::Result<()> {
-    let ps = std::env::var_os("SystemRoot")
-        .map(|r| PathBuf::from(r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
-        .filter(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from("powershell.exe"));
-    let mut c = std::process::Command::new(ps);
-    c.args(args);
-    if let Some(home) = super::platform::user_home() {
-        c.current_dir(home);
+/// What a POSIX script ends with so that its window goes on with the
+/// user's login shell instead of closing with the program.
+const POSIX_STAY: &str = "exec \"${SHELL:-/bin/sh}\" -l";
+
+/// `<program> <args>` as one PowerShell line: the call operator and
+/// single-quoted strings (a quote doubled), so a path with spaces or a
+/// `$` is taken as it is.
+fn powershell_line(program: &str, args: &[&str]) -> String {
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let mut line = format!("& {}", quoted(program));
+    for a in args {
+        line.push(' ');
+        line.push_str(&quoted(a));
     }
-    #[cfg(windows)]
+    line
+}
+
+/// The body of the macOS `.command` file: `<program> <args>` with every
+/// word single-quoted, then the user's shell.
+fn posix_script(program: &str, args: &[&str]) -> String {
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let mut line = quoted(program);
+    for a in args {
+        line.push(' ');
+        line.push_str(&quoted(a));
+    }
+    format!("cd \"$HOME\"\n{line}\n{POSIX_STAY}\n")
+}
+
+/// What a Linux terminal emulator is given after its "run this" flag: a
+/// shell that runs `<program> <args>` (as arguments, never as script
+/// text), then becomes the user's shell.
+fn linux_argv(program: &Path, args: &[&str]) -> Vec<std::ffi::OsString> {
+    let mut argv: Vec<std::ffi::OsString> = vec![
+        "/bin/sh".into(),
+        "-c".into(),
+        format!("\"$0\" \"$@\"; {POSIX_STAY}").into(),
+        program.into(),
+    ];
+    argv.extend(args.iter().map(Into::into));
+    argv
+}
+
+/// `program` and `args` as one Windows command line, quoted by the rules
+/// the C runtime and PowerShell read it back with: a word with a space, a
+/// tab or a quote is put in double quotes, a quote is escaped with a
+/// backslash, and the backslashes before a quote are doubled.
+fn windows_command_line(program: &str, args: &[&str]) -> String {
+    let mut line = String::new();
+    for (i, word) in std::iter::once(program)
+        .chain(args.iter().copied())
+        .enumerate()
     {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NEW_CONSOLE: its own window (the app has none).
-        c.creation_flags(0x0000_0010);
+        if i > 0 {
+            line.push(' ');
+        }
+        // The program is always quoted: its first word is read by another
+        // rule, which stops at a space.
+        if i > 0 && !word.is_empty() && !word.contains([' ', '\t', '"']) {
+            line.push_str(word);
+            continue;
+        }
+        line.push('"');
+        let mut backslashes = 0;
+        for c in word.chars() {
+            match c {
+                '\\' => backslashes += 1,
+                '"' => {
+                    line.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+                    backslashes = 0;
+                }
+                _ => {
+                    line.extend(std::iter::repeat_n('\\', backslashes));
+                    backslashes = 0;
+                }
+            }
+            if c != '\\' {
+                line.push(c);
+            }
+        }
+        line.extend(std::iter::repeat_n('\\', backslashes * 2));
+        line.push('"');
     }
-    c.spawn().map(|_| ())
+    line
+}
+
+/// `powershell.exe <args>` in a new console window, in the user's home.
+/// Returns the process id.
+///
+/// The process is created with `CreateProcessW` and no standard handles of
+/// ours: `std::process::Command` always hands the child the parent's
+/// standard input and output when it has any (a build started from a
+/// terminal, or by a tool that pipes them), and a PowerShell whose input is
+/// not its own console reads the end of that input and exits at once,
+/// `-NoExit` or not: the window closed as soon as it opened.
+#[cfg(windows)]
+fn windows_console(args: &[&str]) -> std::io::Result<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        CREATE_NEW_CONSOLE, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, PROCESS_INFORMATION,
+        STARTUPINFOW,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+
+    // By its full path when it is where Windows ships it; else by its
+    // name, which the system then looks for.
+    let found = std::env::var_os("SystemRoot")
+        .map(|r| PathBuf::from(r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .filter(|p| p.is_file());
+    let ps = found
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"));
+    let wide = |s: &std::ffi::OsStr| -> Vec<u16> { s.encode_wide().chain([0]).collect() };
+    let application = found.map(|p| wide(p.as_os_str()));
+    let mut line = wide(windows_command_line(&ps.to_string_lossy(), args).as_ref());
+    let home = super::platform::user_home().map(|h| wide(h.as_os_str()));
+    let startup = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut made = PROCESS_INFORMATION::default();
+    // SAFETY: every string is a NUL-terminated UTF-16 buffer alive for the
+    // call (the command line is mutable, as the function requires);
+    // `startup` is zeroed but for its size, so no handle of ours is given;
+    // no handle is inherited; `made` receives two handles, closed below.
+    unsafe {
+        CreateProcessW(
+            application
+                .as_ref()
+                .map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())),
+            Some(PWSTR(line.as_mut_ptr())),
+            None,
+            None,
+            false,
+            CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT,
+            None,
+            home.as_ref().map_or(PCWSTR::null(), |h| PCWSTR(h.as_ptr())),
+            &raw const startup,
+            &raw mut made,
+        )
+    }
+    .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))?;
+    // SAFETY: both handles were just returned to us and are used nowhere
+    // else; the process goes on without them.
+    unsafe {
+        let _ = CloseHandle(made.hThread);
+        let _ = CloseHandle(made.hProcess);
+    }
+    Ok(made.dwProcessId)
+}
+
+#[cfg(not(windows))]
+fn windows_console(_args: &[&str]) -> std::io::Result<u32> {
+    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
 /// A `.command` file opens in Terminal without asking for the Automation
@@ -1245,8 +1369,15 @@ fn linux_terminal(run: Option<(&Path, &[&str])>) -> std::io::Result<()> {
     ] {
         let mut c = std::process::Command::new(term);
         if let Some((program, args)) = run {
-            c.arg(flag).arg(program).args(args);
+            // The emulator closes its window with the program it was
+            // given: that program is a shell which stays.
+            c.arg(flag).args(linux_argv(program, args));
         }
+        if let Some(home) = super::platform::user_home() {
+            c.current_dir(home);
+        }
+        // The window is its own terminal: nothing of ours is its input.
+        c.stdin(std::process::Stdio::null());
         if c.spawn().is_ok() {
             return Ok(());
         }
@@ -1260,6 +1391,73 @@ fn linux_terminal(run: Option<(&Path, &[&str])>) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_command_keeps_a_path_with_spaces_whole_on_every_system() {
+        let program = r"C:\Users\John Taylor\AppData\Local\Programs\Example CLI\example.exe";
+        let args = ["acp", "--login"];
+        // Windows: one PowerShell line, itself one word of the command line.
+        let line = powershell_line(program, &args);
+        assert_eq!(
+            line,
+            r"& 'C:\Users\John Taylor\AppData\Local\Programs\Example CLI\example.exe' 'acp' '--login'"
+        );
+        assert_eq!(powershell_line("it's", &[]), "& 'it''s'");
+        let ps = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+        assert_eq!(
+            windows_command_line(ps, &["-NoExit", "-Command", &line]),
+            format!("\"{ps}\" -NoExit -Command \"{line}\"")
+        );
+        // Quotes and the backslashes before them, as the C runtime reads
+        // them back; a trailing backslash does not escape the closing quote.
+        assert_eq!(
+            windows_command_line("p", &[r#"a "b" c"#, r"d e\", "", r"f\g"]),
+            r#""p" "a \"b\" c" "d e\\" "" f\g"#
+        );
+        // macOS: the script of the `.command` file, then the user's shell.
+        let unix = "/Users/john/Library/Application Support/example cli/bin/example";
+        assert_eq!(
+            posix_script(unix, &args),
+            format!("cd \"$HOME\"\n'{unix}' 'acp' '--login'\n{POSIX_STAY}\n")
+        );
+        assert_eq!(posix_script("it's", &[]).lines().nth(1), Some(r"'it'\''s'"));
+        // Linux: the program and its arguments are words of their own,
+        // never part of the script text.
+        let argv = linux_argv(Path::new(unix), &args);
+        assert_eq!(argv[0], "/bin/sh");
+        assert_eq!(argv[1], "-c");
+        assert!(
+            argv[2]
+                .to_string_lossy()
+                .starts_with("\"$0\" \"$@\"; exec ")
+        );
+        assert_eq!(argv[3], unix);
+        assert_eq!(&argv[4..], ["acp", "--login"]);
+    }
+
+    /// Opens a real console window for a few seconds: run by hand
+    /// (`--ignored`). The stand-in program ends at once; the window must
+    /// stay, whatever the standard handles of the test process are.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn the_console_window_stays_open_after_the_program_ends() {
+        let cmd = std::env::var_os("SystemRoot")
+            .map(|r| PathBuf::from(r).join(r"System32\cmd.exe"))
+            .unwrap();
+        let line = powershell_line(&cmd.to_string_lossy(), &["/c", "echo hello"]);
+        let pid = windows_console(&["-NoExit", "-Command", &line]).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        let out = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .unwrap();
+        let alive = String::from_utf8_lossy(&out.stdout).contains(&pid.to_string());
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .output();
+        assert!(alive, "the console closed by itself");
+    }
 
     fn all() -> Prereqs {
         Prereqs {

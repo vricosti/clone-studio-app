@@ -325,6 +325,100 @@ test('terminal: literal text, non-live region, and rows retained across patches'
   assert.deepEqual(events, []);
 });
 
+test('button: iconOnly draws the icon alone and names it; any other button shows its label', () => {
+  const {r, scene, events} = mount();
+  const initial = node('stack', 'root', {}, [
+    node('button', 'up', {label: 'Up', icon: 'arrow-up', iconOnly: true}),
+    node('button', 'plain', {label: 'Keep', icon: 'check'}),
+    node('button', 'none', {label: 'Named', icon: 'no-such-icon', iconOnly: true}),
+  ]);
+  r.render(initial);
+  const [up, plain, none] = [...scene.querySelectorAll('button')];
+  assert.equal(up.textContent, '');
+  assert.ok(up.querySelector('svg'));
+  assert.equal(up.getAttribute('aria-label'), 'Up');
+  assert.equal(up.getAttribute('title'), 'Up');
+  // An icon without `iconOnly` changes nothing: the label, as before.
+  assert.equal(plain.textContent, 'Keep');
+  assert.equal(plain.querySelector('svg'), null);
+  assert.equal(plain.getAttribute('aria-label'), null);
+  // An icon the page does not draw: the label stays readable.
+  assert.equal(none.textContent, 'Named');
+  up.click();
+  assert.deepEqual(events.map((e) => [e.id, e.name]), [['up', 'press']]);
+  const patched = S.applyOps(initial, [{op: 'set', id: 'up', props: {icon: 'arrow-down', label: 'Down'}}]);
+  assert.ok(patched.ok);
+  r.render(patched.root);
+  assert.equal(up.getAttribute('aria-label'), 'Down');
+  assert.ok(up.querySelector('svg'));
+});
+
+test('terminal: runs are spans coloured from validated data, the text stays literal', () => {
+  const {r, scene} = mount();
+  const lines = ['<b>red</b> plain', 'é\u{1F600}x tail', '██ab', 'same'];
+  const styles = [
+    [{len: 3, fg: 1, bold: true}, {len: 3, fg: '#0AC85a', bg: 4, italic: true, underline: true}],
+    // Counted in characters: the emoji is one.
+    [{len: 2, inverse: true}, {len: 1, dim: true}],
+    [{len: 4, fg: '#4285f4'}],
+    [{len: 4, fg: 2}],
+  ];
+  const initial = node('terminal', 'term', {lines, styles});
+  r.render(initial);
+  const pre = scene.querySelector('.b-terminal').querySelector('pre');
+  const rows = [...pre.querySelectorAll('.b-terminal-row')];
+  assert.equal(pre.textContent, lines.join('\n'));
+  assert.equal(pre.querySelector('b'), null);
+  const spans = (i) => [...rows[i].querySelectorAll('.b-terminal-run')];
+  const [red, green] = spans(0);
+  assert.equal(red.textContent, '<b>');
+  assert.match(red.style.color, /^#[0-9a-f]{6}$/);
+  assert.ok(red.classList.contains('is-bold'));
+  assert.equal(green.textContent, 'red');
+  // On a background of its own the text is kept readable: not always the
+  // colour as given.
+  assert.match(green.style.color, /^#[0-9a-f]{6}$/);
+  assert.match(green.style.backgroundColor, /^#[0-9a-f]{6}$/);
+  // A 24-bit colour that reads well on the terminal is used as given.
+  assert.equal(spans(2)[1].style.color, '#4285f4');
+  assert.ok(green.classList.contains('is-italic') && green.classList.contains('is-underline'));
+  // Reverse video without colours: the terminal's own two, exchanged.
+  const [inverse, dim] = spans(1);
+  assert.equal(inverse.textContent, 'é\u{1F600}');
+  assert.notEqual(inverse.style.backgroundColor, '');
+  assert.notEqual(inverse.style.color, inverse.style.backgroundColor);
+  assert.equal(dim.textContent, 'x');
+  // Full blocks are cells filled with the foreground colour.
+  const [block, rest] = spans(2);
+  assert.equal(block.textContent, '██');
+  assert.equal(block.style.backgroundColor, '#4285f4');
+  assert.equal(rest.textContent, 'ab');
+  assert.equal(rest.style.backgroundColor ?? '', '');
+  // What is not a colour or a run draws nothing of its own, and never
+  // reaches a style: the row is plain text.
+  const hostile = [
+    [{len: 3, fg: 'red;background:url(//example.org/x)', bg: 16, style: 'color:red', class: 'x'}],
+    [{len: 2, fg: '#12345'}, {len: 0}, {len: 2, fg: 1}],
+    [{len: 500, fg: 1}],
+    'not rows',
+  ];
+  const patched = S.applyOps(initial, [{op: 'set', id: 'term', props: {styles: hostile}}]);
+  assert.ok(patched.ok);
+  r.render(patched.root);
+  assert.equal(pre.textContent, lines.join('\n'));
+  assert.equal(pre.querySelectorAll('.b-terminal-row')[0], rows[0]);
+  const plain = spans(0)[0];
+  assert.equal(plain.style.color ?? '', '');
+  assert.equal(plain.style.backgroundColor ?? '', '');
+  assert.equal(plain.getAttribute('style'), null);
+  assert.equal(plain.className, 'b-terminal-run');
+  assert.equal(spans(1).length, 1, 'the runs stop at the first that is not one');
+  assert.equal(spans(2).length, 0, 'a run longer than a row is not one');
+  // The colours gone and the same text: the row loses its spans.
+  assert.equal(spans(3).length, 0);
+  assert.equal(rows[3].textContent, 'same');
+});
+
 test('ignored: the reason in the page language, a count for repeats, never the words heard', () => {
   S.setLocale('fr');
   const m = S.checkServerMessage({type: 'ignored', reason: 'not-recognised', count: 1, name: 'Jarvis'});

@@ -86,6 +86,7 @@ const LIST: [string, string, string][] = [
   ['custom', 'Bac à sable', 'Code généré qui suit le son'],
   ['patch', 'Mises à jour', 'Des patchs en continu ne font pas perdre la saisie'],
   ['empty', 'Rien à montrer', 'La présence seule, en plein écran'],
+  ['terminal', 'Terminal', 'L’écran d’un programme, avec ses couleurs et ses choix'],
   ['backend', 'Fixtures du serveur', 'Les scènes réelles du serveur, dont le clonage'],
 ];
 
@@ -890,6 +891,86 @@ const backend: Demo = (ctl) => {
   ctl.onEvent((e) => ctl.toast(`${e.id} · ${e.name} → ${JSON.stringify(e.value ?? null)}`, 'neutral'));
 };
 
+// ------------------------------------------------------------ mirrored terminal
+
+/**
+ * The sign-in step that mirrors a program's terminal (`?demo=terminal`),
+ * to look at on both themes: the backend's own step
+ * (`choose_brain/en/4t_sign_in_terminal`) with a screen that uses what a
+ * terminal can draw: a logo of block characters coloured cell by cell,
+ * the sixteen named colours as text and as backgrounds, the attributes,
+ * 24-bit colours too dark or too light to be read as given, and a row of
+ * 160 columns.
+ */
+const terminalScreen = () => {
+  type Look = {fg?: number | string; bg?: number | string; bold?: boolean; dim?: boolean; italic?: boolean; underline?: boolean; inverse?: boolean};
+  const lines: string[] = [];
+  const styles: (Look & {len: number})[][] = [];
+  /** One row from its parts: a text and how it is drawn. */
+  const row = (...parts: [string, Look?][]) => {
+    lines.push(parts.map(([t]) => t).join(''));
+    styles.push(parts.map(([t, look]) => ({len: Array.from(t).length, ...(look ?? {})})));
+  };
+  const hex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const logo = [
+    ' ██████╗██╗     ██╗',
+    '██╔════╝██║     ██║',
+    '██║     ██║     ██║',
+    '██║     ██║     ██║',
+    '╚██████╗███████╗██║',
+    ' ╚═════╝╚══════╝╚═╝',
+  ];
+  for (const l of logo) {
+    const cells = Array.from(l);
+    // Blue to red across the width, one colour per cell.
+    row(...cells.map((c, i): [string, Look] => {
+      const t = i / (cells.length - 1);
+      return [c, {fg: hex(66 + (234 - 66) * t, 133 + (67 - 133) * t, 244 + (53 - 244) * t)}];
+    }));
+  }
+  row(['']);
+  row(['Welcome to '], ['Example CLI', {bold: true}], ['. You are currently not signed in.']);
+  row(['']);
+  row(['Select login method:', {fg: 8}]);
+  row(['> 1. Google OAuth', {fg: '#0ac85a'}]);
+  row(['  2. Use a Google Cloud project']);
+  row(['']);
+  row(['↑/↓ Navigate · enter Select', {dim: true}]);
+  row(['']);
+  const two = (i: number) => String(i).padStart(2, '0');
+  row(...Array.from({length: 16}, (_, i): [string, Look] => [` ${two(i)} `, {fg: i}]));
+  row(...Array.from({length: 16}, (_, i): [string, Look] => [` ${two(i)} `, {bg: i}]));
+  row(['bold', {bold: true}], [' '], ['dim', {dim: true}], [' '], ['italic', {italic: true}], [' '], ['underline', {underline: true}], [' '],
+    ['inverse', {inverse: true}], [' '], ['red inverse', {fg: 1, inverse: true}]);
+  row(['#000000', {fg: '#000000'}], [' '], ['#000080', {fg: '#000080'}], [' '], ['#400000', {fg: '#400000'}], [' '], ['#1a1a1a', {fg: '#1a1a1a'}],
+    [' '], [' on white ', {bg: '#ffffff'}], [' on yellow ', {bg: '#ffff00'}], [' black on navy ', {fg: '#000000', bg: '#000080'}]);
+  row(...Array.from({length: 16}, (_, i): [string, Look] => ['0123456789', {fg: i % 2 ? 6 : 4}]));
+  row(['> ']);
+  return {lines, styles, cursor: {row: lines.length - 1, col: 2}, label: 'Example CLI'};
+};
+
+const terminalDemo: Demo = (ctl) => {
+  const key = Object.keys(FIXTURES).find((k) => k.endsWith('/choose_brain/en/4t_sign_in_terminal.json'));
+  const options = [
+    {id: '1', label: '1. Google OAuth'},
+    {id: '2', label: '2. Use a Google Cloud project'},
+  ];
+  if (!key) {
+    ctl.scene(stack('root', [n('terminal', 'screen', terminalScreen()), n('choice', 'act-choose', {layout: 'list', options, value: '1'})]));
+    return;
+  }
+  const msg = JSON.parse(JSON.stringify(FIXTURES[key])) as {root: StageNode};
+  const visit = (node: StageNode) => {
+    const any = node as {id: string; props?: Props; children?: StageNode[]};
+    if (any.id === 'sign-in-screen') any.props = terminalScreen();
+    if (any.id === 'act-choose') any.props = {...any.props, options, value: '1'};
+    any.children?.forEach(visit);
+  };
+  visit(msg.root);
+  ctl.raw(msg);
+  ctl.onEvent((e) => ctl.toast(`${e.id} · ${e.name} → ${JSON.stringify(e.value ?? null)}`, 'neutral'));
+};
+
 // ------------------------------------------------------------ file browser
 
 /** A pretend disk for `?demo=files`, answered as the host would (opaque ids per listing). */
@@ -1088,6 +1169,7 @@ export const DEMOS: Record<string, Demo> = {
   presence,
   still,
   icons,
+  terminal: terminalDemo,
   empty,
   voices,
   choice,
