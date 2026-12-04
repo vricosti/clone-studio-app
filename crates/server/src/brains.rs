@@ -227,6 +227,36 @@ pub trait BrainsHost: Send + Sync + 'static {
             brains::host::NO_TERMINAL
         )))
     }
+    /// Opens a terminal on the command of the sign-in method `method` (an
+    /// id of [`CliSignIn::methods`]; the command is the host's own).
+    async fn open_sign_in_method(&self, choice: &BrainChoice, _method: &str) -> ApiResult<()> {
+        self.open_sign_in(choice).await
+    }
+    /// Starts the sign-in method `method` of the CLI, hidden, on the user's
+    /// click (an id of [`CliSignIn::methods`], never a command): the host
+    /// reads what it prints and opens the link it shows when that link is
+    /// on the vendor's list ([`CliSignInView`]). One at a time: a new start
+    /// stops the previous one.
+    async fn sign_in_start(&self, _choice: &BrainChoice, _method: &str) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_TERMINAL
+        )))
+    }
+    /// What the sign-in started for `choice` shows now (`None`: none was
+    /// started).
+    async fn sign_in_view(&self, _choice: &BrainChoice) -> Option<CliSignInView> {
+        None
+    }
+    /// Writes the code the vendor's page gave the user to the running
+    /// sign-in. `code` is what the user typed or pasted in the step's own
+    /// field: never a model's value, never logged nor kept.
+    async fn sign_in_code(&self, _choice: &BrainChoice, _code: &str) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_TERMINAL
+        )))
+    }
+    /// Stops the running sign-in, if any (its process is killed).
+    fn sign_in_stop(&self) {}
     /// Opens a terminal on the user's shell, for the commands they run
     /// themselves (nothing typed for them).
     async fn open_terminal(&self) -> ApiResult<()> {
@@ -270,6 +300,59 @@ pub struct CliSignIn {
     pub name: String,
     /// "codex login".
     pub command: String,
+    /// The sign-in methods the vendor's program offers, in its order, from
+    /// the host's table. Empty: only the command above, in a terminal.
+    pub methods: Vec<CliSignInMethod>,
+}
+
+/// One sign-in method of a vendor's program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliSignInMethod {
+    /// The host's id of the method (given back to it, never a command).
+    pub id: String,
+    /// As the vendor's own screen or help names it.
+    pub label: String,
+    pub way: CliSignInWay,
+}
+
+/// How a sign-in method is carried out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CliSignInWay {
+    /// The host runs the program's sign-in ([`BrainsHost::sign_in_start`]).
+    Here,
+    /// The user runs this command in a terminal.
+    Terminal(String),
+    /// A key entered in the app's settings, not a sign-in to the program.
+    Settings,
+}
+
+/// What a sign-in the host runs shows now. Its `Debug` hides the link and
+/// the code: neither may reach a log.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct CliSignInView {
+    /// The program is still running.
+    pub running: bool,
+    /// The sign-in link, on the vendor's list (opened in the browser by
+    /// the program or by the host).
+    pub link: Option<String>,
+    /// The program showed a link the host does not know: not opened.
+    pub refused_link: bool,
+    /// A one-time code the program printed, to type on the vendor's page.
+    pub code: Option<String>,
+    /// The program waits for the code its page gives the user.
+    pub wants_code: bool,
+}
+
+impl std::fmt::Debug for CliSignInView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CliSignInView")
+            .field("running", &self.running)
+            .field("link", &self.link.is_some())
+            .field("refused_link", &self.refused_link)
+            .field("code", &self.code.is_some())
+            .field("wants_code", &self.wants_code)
+            .finish()
+    }
 }
 
 /// What was found of a vendor's program.

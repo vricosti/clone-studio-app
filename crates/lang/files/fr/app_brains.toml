@@ -18,4 +18,4 @@ insufficient_memory = "Mémoire insuffisante. {{needed}} nécessaires, {{free}} 
 hardware_changed = "Le matériel de cet ordinateur a changé. {{model}} lui convient maintenant mieux comme modèle local : vous pouvez le choisir dans les réglages de l’assistant."
 program_not_at_path = "Programme introuvable au chemin indiqué : {{path}}"
 not_installed = "{{name}} n’est pas installé."
-cli_installed = "CLI {{name}} installée ({{version}}). La conversation avec {{name}} dans Clone Studio nécessite encore un connecteur."
+cli_not_a_brain_yet = "{{name}} est installé ({{version}}), mais Clone Studio ne peut pas encore l’utiliser comme cerveau de l’assistant. Choisissez-en un autre."

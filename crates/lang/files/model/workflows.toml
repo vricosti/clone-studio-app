@@ -170,6 +170,7 @@ second_move = "Refused: you already answered the workflow in this request, and t
 answer_failed = "The answer could not be applied."
 none_running_start = "No workflow is running. Start one with workflow_start; its args take the values the user gave."
 provider_by_user = "Choose the provider directly by voice or on the stage."
+sign_in_by_user = "The user signs in to the program themselves on the stage: do not answer this step, and never give a code for it."
 # {{id}}, {{name}}: the running workflow.
 over_running_other = "That workflow is over; the running one is {{id}} ({{name}})."
 # {{step}}: the current step's id, quoted.

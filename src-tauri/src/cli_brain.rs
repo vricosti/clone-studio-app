@@ -122,6 +122,12 @@ impl CliBrains {
         self
     }
 
+    /// The app's child registry: a vendor's sign-in the app runs is
+    /// recorded there like a turn, so that it dies with the app.
+    pub fn registry(&self) -> Arc<ChildRegistry> {
+        self.registry.clone()
+    }
+
     fn workdir(&self, kind: CliKind) -> PathBuf {
         self.root.join(kind.program())
     }

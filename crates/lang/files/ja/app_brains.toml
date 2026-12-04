@@ -16,4 +16,4 @@ local_model = "設定でローカルモデルをインストールしてくだ�
 insufficient_memory = "メモリが足りません。{{needed}} 必要で、空きは {{free}} です。"
 program_not_at_path = "設定された実行ファイルが見つかりません：{{path}}"
 not_installed = "{{name}} はインストールされていません。"
-cli_installed = "{{name}} の CLI をインストールしました（{{version}}）。Clone Studio で {{name}} と会話するには、まだコネクタが必要です。"
+cli_not_a_brain_yet = "{{name}} はインストール済みです（{{version}}）が、Clone Studio はまだアシスタントの頭脳として使えません。別のものを選んでください。"

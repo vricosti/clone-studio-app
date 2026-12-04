@@ -19,4 +19,4 @@ insufficient_memory = "Insufficient memory. Needs {{needed}}, {{free}} available
 hardware_changed = "This computer's hardware has changed. {{model}} now suits it better as the local model: you can choose it in the assistant's settings."
 program_not_at_path = "Configured executable not found: {{path}}"
 not_installed = "{{name}} is not installed."
-cli_installed = "{{name}} CLI installed ({{version}}). Chatting with {{name}} in Clone Studio still requires a connector."
+cli_not_a_brain_yet = "{{name}} is installed ({{version}}), but Clone Studio cannot use it as the assistant’s brain yet. Choose another one."

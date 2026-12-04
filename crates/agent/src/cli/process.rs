@@ -458,6 +458,104 @@ pub async fn stream_with(
     }
 }
 
+/// Runs a program the user answers while it runs (a vendor's sign-in): the
+/// same start as a turn (own process group or Job Object, the whole
+/// environment given, recorded in the child registry with a watchdog), its
+/// stdin kept open. Both outputs go to `on_output` in the chunks they
+/// arrive in, not line by line: a prompt has no newline. Each string
+/// received on `input` is written to stdin followed by a newline. Ends
+/// when the process exits (its exit code), on `cancel` (`Cancelled`) or
+/// after `timeout` (`Timeout`); the whole group is killed in the last two
+/// cases, which also closes its stdin. Nothing read or written is logged.
+pub async fn interact(
+    s: &Spawn,
+    registry: Option<&Arc<ChildRegistry>>,
+    label: &'static str,
+    mut on_output: impl FnMut(&[u8]) + Send,
+    mut input: tokio::sync::mpsc::UnboundedReceiver<String>,
+    cancel: &CancellationToken,
+    timeout: Duration,
+) -> Result<Option<i32>, ProviderError> {
+    if cancel.is_cancelled() {
+        return Err(ProviderError::Cancelled);
+    }
+    let mut spec = s.clone();
+    spec.stdin = Some(String::new());
+    let mut run = start(&spec)?;
+    let _guard = match (registry, run.child.id()) {
+        (Some(r), Some(pid)) => Some(r.track(label, pid, true).await),
+        _ => None,
+    };
+    let (Some(mut stdin), Some(mut stdout)) = (run.child.stdin.take(), run.child.stdout.take())
+    else {
+        run.kill_tree().await;
+        return Err(ProviderError::Local("no pipes to the CLI".into()));
+    };
+    let (err_tx, mut err_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    let stderr_task = run.child.stderr.take().map(|mut e| {
+        tokio::spawn(async move {
+            let mut chunk = vec![0u8; 4096];
+            while let Ok(n) = e.read(&mut chunk).await {
+                if n == 0 || err_tx.send(chunk[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        })
+    });
+    let deadline = tokio::time::sleep(timeout);
+    tokio::pin!(deadline);
+    // On the heap: an array held across `.await` grows the future (see
+    // `output`).
+    let mut chunk = vec![0u8; 4096];
+    let outcome: Result<(), ProviderError> = loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break Err(ProviderError::Cancelled),
+            _ = &mut deadline => break Err(ProviderError::Timeout(format!(
+                "not finished within {} s", timeout.as_secs()))),
+            Some(line) = input.recv() => {
+                let mut bytes = line.into_bytes();
+                bytes.push(b'\n');
+                if stdin.write_all(&bytes).await.is_err() || stdin.flush().await.is_err() {
+                    break Err(ProviderError::Interrupted(
+                        "the program closed its input".into(),
+                    ));
+                }
+            }
+            Some(bytes) = err_rx.recv() => on_output(&bytes),
+            r = stdout.read(&mut chunk) => match r {
+                Ok(0) => break Ok(()),
+                Ok(n) => on_output(&chunk[..n]),
+                Err(e) => break Err(ProviderError::Interrupted(e.to_string())),
+            },
+        }
+    };
+    match outcome {
+        Ok(()) => {
+            // stdout closed: the process is exiting.
+            let status = tokio::select! {
+                s = run.child.wait() => s.ok(),
+                _ = cancel.cancelled() => { run.kill_tree().await; return Err(ProviderError::Cancelled) }
+                _ = tokio::time::sleep(Duration::from_secs(10)) => { run.kill_tree().await; None }
+            };
+            if let Some(t) = stderr_task {
+                let _ = tokio::time::timeout(Duration::from_secs(2), t).await;
+            }
+            while let Ok(bytes) = err_rx.try_recv() {
+                on_output(&bytes);
+            }
+            run.finish(false);
+            Ok(status.and_then(|s| s.code()))
+        }
+        Err(e) => {
+            run.kill_tree().await;
+            if let Some(t) = stderr_task {
+                t.abort();
+            }
+            Err(e)
+        }
+    }
+}
+
 /// A CLI process kept open and fed line by line (the interpreter's
 /// Claude Code with `--input-format stream-json`): the same start as a turn
 /// (its own process group or Job Object, the whole environment given,

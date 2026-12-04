@@ -10,10 +10,10 @@
 use crate::{assistant, cli_brain::CliBrains, state::AppState};
 use cs_agent::ProviderKind;
 use cs_agent::cli::install::{self, InstallPlan, Os, Prereqs, Vendor};
-use cs_agent::cli::{Version, discover};
+use cs_agent::cli::{Version, discover, signin};
 use cs_server::{
     ApiError, ApiResult, BrainChoice, CliCheck, CliInstall, CliInstallPlan, CliManual, CliManualOs,
-    CliPresence, CliSignIn, CliStale,
+    CliPresence, CliSignIn, CliSignInMethod, CliSignInView, CliSignInWay, CliStale,
 };
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -243,6 +243,7 @@ pub async fn check(app: &AppHandle, choice: &BrainChoice) -> ApiResult<CliCheck>
                 Some(cmd) => CliCheck::SignIn(CliSignIn {
                     name: vendor.name().into(),
                     command: cmd.into(),
+                    methods: shown_methods(vendor, lang(app).await),
                 }),
                 None => CliCheck::Ready,
             });
@@ -407,8 +408,176 @@ pub async fn run<'a>(
     Ok(note)
 }
 
-/// A terminal on the CLI's own sign-in (the app never sees credentials).
-pub async fn open_sign_in(app: &AppHandle, choice: &BrainChoice) -> ApiResult<()> {
+/// The vendor's sign-in methods as the stage lists them: the table's, in
+/// its order, a terminal method with the command the user would type.
+fn shown_methods(vendor: Vendor, lang: cs_lang::Lang) -> Vec<CliSignInMethod> {
+    signin::methods(vendor)
+        .into_iter()
+        .map(|m| CliSignInMethod {
+            id: m.id.into(),
+            label: (m.label)(lang),
+            way: match m.way {
+                signin::Way::Here(_) => CliSignInWay::Here,
+                signin::Way::Settings => CliSignInWay::Settings,
+                signin::Way::Terminal(args) => CliSignInWay::Terminal(
+                    std::iter::once(vendor.program())
+                        .chain(args.iter().copied())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+            },
+        })
+        .collect()
+}
+
+/// A terminal on the CLI's own sign-in (the app never sees credentials):
+/// the command of `method` when it is one the user runs in a terminal,
+/// else the program's sign-in command.
+pub async fn open_sign_in(
+    app: &AppHandle,
+    choice: &BrainChoice,
+    method: Option<&str>,
+) -> ApiResult<()> {
+    let (kind, program) = program_of(app, choice).await?;
+    let vendor = Vendor::for_choice(&choice.provider);
+    let args: Vec<&str> = match method.and_then(|id| signin::method(vendor?, id)) {
+        Some(signin::Method {
+            way: signin::Way::Terminal(args),
+            ..
+        }) => args.to_vec(),
+        _ => kind.login_command().split(' ').skip(1).collect(),
+    };
+    install::open_terminal(&program, &args).map_err(|e| ApiError::failed(e.to_string()))
+}
+
+/// The sign-in the app runs now, one at a time. Dropped (replaced, stopped,
+/// the app ending), its process is killed.
+#[derive(Default)]
+pub struct SignIns(std::sync::Mutex<Option<RunningSignIn>>);
+
+struct RunningSignIn {
+    provider: String,
+    session: signin::SignIn,
+    /// Its link went to the browser (once), or the program opens it.
+    opened: bool,
+}
+
+impl SignIns {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<RunningSignIn>> {
+        // Plain data: a panic elsewhere leaves it usable.
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// How long a sign-in the app started may stay open.
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// Starts the vendor's own sign-in command for `method`, hidden, with the
+/// same rebuilt environment as a turn (no key of the app's, no token).
+/// Only a method the table marks as run by the app; the command and its
+/// arguments are the table's, never the caller's.
+pub async fn sign_in_start(app: &AppHandle, choice: &BrainChoice, method: &str) -> ApiResult<()> {
+    let user_lang = lang(app).await;
+    let vendor = Vendor::for_choice(&choice.provider)
+        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let Some(signin::Method {
+        way: signin::Way::Here(spec),
+        ..
+    }) = signin::method(vendor, method)
+    else {
+        return Err(ApiError::invalid(cs_lang::tr!(
+            user_lang,
+            choose_brain::CHOOSE_AN_ACTION_SHOWN
+        )));
+    };
+    let (kind, program) = program_of(app, choice).await?;
+    let home = home()?;
+    let env =
+        cs_agent::cli::command::environment(kind, &program, &home, &|k| std::env::var_os(k), None);
+    let spawn = cs_agent::cli::process::Spawn {
+        program,
+        args: spec.args.iter().map(Into::into).collect(),
+        env,
+        cwd: home,
+        stdin: None,
+    };
+    let registry = app.state::<CliBrains>().registry();
+    log::info!("cli sign-in: starting {} ({method})", vendor.name());
+    let session = signin::SignIn::start(spawn, spec, Some(registry), SIGN_IN_TIMEOUT);
+    *app.state::<SignIns>().lock() = Some(RunningSignIn {
+        provider: choice.provider.clone(),
+        session,
+        opened: spec.opens_browser,
+    });
+    Ok(())
+}
+
+/// What the running sign-in of `choice` shows. Its link goes to the system
+/// browser the first time it is seen (the user's click started this
+/// sign-in; the link passed the vendor's list in `signin`), unless the
+/// program opens it itself.
+pub fn sign_in_view(app: &AppHandle, choice: &BrainChoice) -> Option<CliSignInView> {
+    let state = app.state::<SignIns>();
+    let mut g = state.lock();
+    let run = g.as_mut().filter(|r| r.provider == choice.provider)?;
+    let v = run.session.view();
+    if !run.opened
+        && let Some(link) = v.link.as_deref()
+        && let Some(url) = signin::allowed_link(link, run.session.spec().hosts)
+    {
+        run.opened = true;
+        // The host only: the query holds the sign-in's state.
+        match crate::page::open_in_browser(&url) {
+            Ok(()) => log::info!(
+                "cli sign-in: opened the sign-in page on {}",
+                url.host_str().unwrap_or_default()
+            ),
+            Err(e) => log::warn!("cli sign-in: the browser did not open: {}", e.message),
+        }
+    }
+    Some(CliSignInView {
+        running: v.running,
+        link: v.link,
+        refused_link: v.refused_link,
+        code: v.code,
+        wants_code: v.wants_code,
+    })
+}
+
+/// Hands the code the vendor's page gave the user to the running sign-in.
+/// Not logged, not kept.
+pub async fn sign_in_code(app: &AppHandle, choice: &BrainChoice, code: &str) -> ApiResult<()> {
+    let user_lang = lang(app).await;
+    let state = app.state::<SignIns>();
+    let g = state.lock();
+    let sent = match g.as_ref().filter(|r| r.provider == choice.provider) {
+        Some(run) => run.session.send_code(code),
+        None => Err(signin::SignInError::NotRunning),
+    };
+    sent.map_err(|e| {
+        ApiError::unavailable(match e {
+            signin::SignInError::NotRunning => {
+                cs_lang::tr!(user_lang, choose_brain::SIGN_IN_STOPPED)
+            }
+            signin::SignInError::NoCodeExpected | signin::SignInError::InvalidCode => {
+                cs_lang::tr!(user_lang, choose_brain::ANSWER_THE_STEP_SHOWN)
+            }
+        })
+    })
+}
+
+/// Stops the running sign-in, if any.
+pub fn sign_in_stop(app: &AppHandle) {
+    if let Some(state) = app.try_state::<SignIns>() {
+        *state.lock() = None;
+    }
+}
+
+/// The CLI brain of `choice` and the copy of its program discovery chose.
+async fn program_of(
+    app: &AppHandle,
+    choice: &BrainChoice,
+) -> ApiResult<(cs_agent::cli::CliKind, PathBuf)> {
     let provider = kind_of(&choice.provider)
         .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
     let kind = cs_agent::cli::CliKind::from_provider(provider)
@@ -430,8 +599,7 @@ pub async fn open_sign_in(app: &AppHandle, choice: &BrainChoice) -> ApiResult<()
                 ))
             })?,
     };
-    let args: Vec<&str> = kind.login_command().split(' ').skip(1).collect();
-    install::open_terminal(&program, &args).map_err(|e| ApiError::failed(e.to_string()))
+    Ok((kind, program))
 }
 
 /// A terminal on the user's shell, for the commands they run themselves.
