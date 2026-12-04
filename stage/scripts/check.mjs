@@ -68,28 +68,69 @@ test('brain badge validates metadata, renders plain text, and clears', () => {
   view.set(brain);
   assert.equal(view.el.querySelector('svg'), null);
   assert.deepEqual([...view.el.children].map((c) => c.className), ['presence-brain-name', 'presence-brain-model']);
-  // The icon is the server's choice; none or an unknown one: the neutral mark.
-  assert.deepEqual(view.shape, S.iconShape('chatgpt'));
-  assert.equal(view.shape.filled, true);
+  // The icon is the server's choice: a provider's mark in its own colours,
+  // a neutral icon as a shape; none or an unknown one: the neutral `brain`.
+  assert.equal(view.mark, S.MARKS.chatgpt);
+  assert.equal(view.shape, null);
+  view.set({...brain, icon: 'chip'});
+  assert.equal(view.mark, null);
+  assert.deepEqual(view.shape, S.iconShape('chip'));
   view.set(bare);
   assert.deepEqual(view.shape, S.iconShape('brain'));
   view.set({...brain, icon: 'no-such-icon'});
   assert.deepEqual(view.shape, S.iconShape('brain'));
   view.set(null);
   assert.equal(view.shape, null);
+  assert.equal(view.mark, null);
 });
 
-test('every provider icon the server may name is drawn, the vendor marks filled', () => {
-  for (const name of ['chip', 'endpoint', 'claude', 'chatgpt', 'gemini', 'antigravity', 'opencode', 'grok', 'copilot', 'brain'])
-    assert.ok(S.hasIcon(name), name);
-  for (const name of ['claude', 'chatgpt', 'grok', 'gemini']) assert.equal(S.iconShape(name).filled, true, name);
-  for (const name of ['antigravity', 'opencode', 'copilot', 'chip', 'endpoint']) assert.equal(S.iconShape(name).filled, false, name);
-  // The zodiac sign this name once drew is gone: one closed star.
-  assert.ok(/^M12 2C.*Z$/.test(S.iconShape('gemini').d));
-  // The window draws the same icons from its own copy of the paths.
+test('every provider icon the server may name is drawn: marks in their colours, the others as lines', () => {
+  const marks = ['claude', 'chatgpt', 'gemini', 'antigravity', 'opencode', 'grok', 'copilot'];
+  const neutral = ['chip', 'endpoint', 'brain'];
+  for (const name of [...marks, ...neutral]) assert.ok(S.hasIcon(name), name);
+  assert.deepEqual(Object.keys(S.MARKS).sort(), [...marks].sort());
+  for (const name of marks) {
+    assert.ok(S.iconMark(name), name);
+    assert.equal(S.iconShape(name), null, `${name}: a mark, not a line icon`);
+    const svg = S.icon(name, 24);
+    assert.equal(svg.getAttribute('viewBox'), S.MARKS[name].viewBox);
+    assert.ok(svg.children.length > 0, name);
+    // Its own fills: nothing is inherited from a `fill` or `stroke` of the element.
+    assert.equal(svg.getAttribute('fill'), null);
+    assert.equal(svg.getAttribute('stroke'), null);
+  }
+  for (const name of neutral) {
+    assert.equal(S.iconMark(name), null);
+    assert.equal(S.icon(name, 24).getAttribute('stroke'), 'currentColor');
+  }
+  // One colour by nature: the text colour, so they read on both themes.
+  const doc = (name, uid = 'a') => S.markDocument(S.MARKS[name], {ink: '#123456', soft: '0.3', uid});
+  for (const name of ['chatgpt', 'grok', 'copilot', 'opencode']) {
+    assert.ok(doc(name).includes('fill="#123456"'), name);
+    assert.ok(!/fill="#(?!123456)/.test(doc(name)), `${name}: no fixed colour`);
+  }
+  assert.ok(doc('opencode').includes('fill-opacity="0.3"'));
+  // Brand colours as the sources give them, untouched by the text colour.
+  assert.ok(doc('claude').includes('fill="#D97757"') && !doc('claude').includes('#123456'));
+  assert.ok(doc('gemini').includes('fill="#3186FF"') && doc('gemini').includes('stop-color="#F94543"'));
+  assert.ok(doc('antigravity').includes('fill="#3186FF"') && doc('antigravity').includes('feGaussianBlur'));
+  // Two drawings of one mark never share a gradient, mask or filter id.
+  for (const name of ['gemini', 'antigravity']) {
+    const ids = (d) => [...d.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    const [a, b] = [ids(doc(name, 'a')), ids(doc(name, 'b'))];
+    assert.ok(a.length > 0 && a.every((id) => id.startsWith('a-')) && !a.some((id) => b.includes(id)), name);
+    assert.ok(!doc(name).includes('@'), `${name}: every reference resolved`);
+    for (const ref of doc(name, 'a').matchAll(/url\(#([^)]+)\)/g)) assert.ok(a.includes(ref[1]), `${name}: ${ref[1]}`);
+  }
+  const [one, two] = [S.icon('gemini', 24), S.icon('gemini', 24)];
+  const firstId = (svg) => svg.querySelector('linearGradient').getAttribute('id');
+  assert.notEqual(firstId(one), firstId(two));
+  // Fixed data: no script, handler, link or foreign content in any mark.
+  for (const name of marks) assert.ok(!/<script|<foreignObject|<image|<use|href=| on[a-z]+=/i.test(doc(name)), name);
+  // The window draws the neutral icons from its own copy of the paths, the marks from the same file.
   const copy = readFileSync(new URL('../../src/components/BrainIcon.tsx', import.meta.url), 'utf8');
-  for (const name of ['chip', 'endpoint', 'claude', 'chatgpt', 'gemini', 'antigravity', 'opencode', 'grok', 'copilot', 'brain'])
-    assert.ok(copy.includes(`  ${name}: '${S.iconShape(name).d}',`), `${name}: src/components/BrainIcon.tsx differs`);
+  for (const name of neutral) assert.ok(copy.includes(`  ${name}: '${S.iconShape(name).d}',`), `${name}: src/components/BrainIcon.tsx differs`);
+  assert.ok(copy.includes("from '../../stage/src/blocks/marks'"));
 });
 
 // ------------------------------------------------------------ patches

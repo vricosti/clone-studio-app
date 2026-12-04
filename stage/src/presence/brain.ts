@@ -26,7 +26,8 @@
 **
 ****************************************************************************/
 
-import {iconShape} from '../blocks/icons';
+import {iconMark, iconShape} from '../blocks/icons';
+import type {Mark} from '../blocks/marks';
 import type {BrainBadge} from '../protocol';
 
 /** Drawn when the host names no icon, or one this page does not know. */
@@ -34,14 +35,17 @@ const FALLBACK = 'brain';
 
 /**
  * The brain in use, as the presence shows it. The mark itself is drawn by
- * the presence in its own canvas and colour (`PresenceView`): this holds
- * the words only, a line of muted text without a box, and the label that
+ * the presence in its own canvas (`PresenceView`), a provider's mark in its
+ * own colours, a neutral icon in the form's colour: this holds the words
+ * only, a line of muted text without a box, and the label that
  * is part of the presence button's accessible name.
  */
 export class BrainView {
   readonly el = document.createElement('span');
   readonly label = document.createElement('span');
-  /** The mark's shape in the 24×24 grid; null without a brain. */
+  /** A provider's own mark, in its colours; null for a neutral icon or no brain. */
+  mark: Mark | null = null;
+  /** A neutral icon's shape in the 24×24 grid; null with a mark or no brain. */
   shape: {d: string; filled: boolean} | null = null;
 
   constructor() {
@@ -57,7 +61,8 @@ export class BrainView {
     // Part of the presence button's accessible name, never a live region.
     this.label.textContent = brain ? [brain.name, brain.model].filter(Boolean).join(' · ') : '';
     // The server alone maps a provider to its icon (`cs_server::brains::icon`).
-    this.shape = brain ? (iconShape(brain.icon) ?? iconShape(FALLBACK)) : null;
+    this.mark = brain ? iconMark(brain.icon) : null;
+    this.shape = brain && !this.mark ? (iconShape(brain.icon) ?? iconShape(FALLBACK)) : null;
     if (!brain) return;
     for (const [kind, value] of [['name', brain.name], ['model', brain.model]]) {
       if (!value) continue;

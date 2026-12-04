@@ -77,6 +77,7 @@ export type Ctx2D = Pick<
   | 'stroke'
   | 'fill'
   | 'translate'
+  | 'drawImage'
   | 'scale'
   | 'globalCompositeOperation'
   | 'createRadialGradient'

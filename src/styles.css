@@ -5,6 +5,7 @@
   --surface: #ffffff;
   --surface-2: #efede8;
   --text: #1c1c1e;
+  --mark-soft: 0.1;
   --muted: #66666d;
   --border: #dedbd4;
   --border-strong: #c9c5bc;
@@ -39,6 +40,7 @@
     --surface: #1e1e21;
     --surface-2: #26262a;
     --text: #ececef;
+    --mark-soft: 0.3;
     --muted: #9c9ca5;
     --border: #2f2f34;
     --border-strong: #44444b;
@@ -2554,6 +2556,11 @@ progress.bar-thin::-webkit-progress-value {
   flex: none;
   align-self: center;
   color: var(--muted);
+}
+
+/* A provider's mark: its one-colour parts are the text colour. */
+.brain-line .brain-mark {
+  color: var(--text);
 }
 
 .brain-line .tag {

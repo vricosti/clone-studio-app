@@ -53,6 +53,7 @@ import {
 } from './engine/visual';
 import type {BrainBadge, PresenceState, PresenceStyleId} from '../protocol';
 import {BrainView} from './brain';
+import {markDocument} from '../blocks/marks';
 import type {StageAudio} from './feed';
 
 export interface VisualOf {
@@ -111,9 +112,10 @@ const MARKS = {
 };
 
 /**
- * The brain in use: its icon drawn by the presence itself, in the form's
- * colour, so that it is part of the figure and not a badge laid over it.
- * Fractions of the smaller side.
+ * The brain in use: its icon drawn by the presence itself, so that it is
+ * part of the figure and not a badge laid over it. A provider's mark keeps
+ * its own colours (its one-colour parts in the text colour); a neutral icon
+ * takes the form's colour. Fractions of the smaller side.
  */
 const BRAIN = {
   /** No mark under this side (CSS px): the corner, a small `presence` node. */
@@ -139,8 +141,8 @@ const MARK_KINDS: MarkKind[] = ['loading', 'transcribing', 'tool', 'blocked'];
 class Marks {
   private w: Record<MarkKind, number> = {loading: 0, transcribing: 0, tool: 0, blocked: 0};
   target: MarkKind | null = null;
-  /** The brain's icon, when one is shown. */
-  brain: {path: Path2D; filled: boolean} | null = null;
+  /** The brain's icon, when one is shown: a neutral shape, or a mark's image. */
+  brain: {path: Path2D; filled: boolean} | {image: HTMLImageElement} | null = null;
   style: PresenceStyleId = 'ring';
   private brainW = 0;
   /** How much of the centre the brain's mark takes (the engine's `hollow`). */
@@ -160,15 +162,24 @@ class Marks {
     ctx.save();
     ctx.translate(f.w / 2 - size / 2, f.h / 2 + (place === 'top' ? S * BRAIN.topY : 0) - size / 2);
     ctx.scale(k, k);
+    const image = 'image' in this.brain ? this.brain.image : null;
     if (place === 'cut') {
-      // Inside a filled disc of the same colour: the mark is cut out of
-      // it, so the page shows through.
+      // Inside a filled disc whose colour a mark's own could vanish in:
+      // the icon is cut out of it, so the page shows through.
       ctx.globalCompositeOperation = 'destination-out';
       ctx.strokeStyle = ctx.fillStyle = '#000';
       setAlpha(ctx, f, shown);
+    } else if (image) {
+      // A mark's colours as they are: not added to what is under them (the
+      // glow of a dark theme), not tinted by the state.
+      ctx.globalCompositeOperation = 'source-over';
+      setAlpha(ctx, f, shown * (1 - 0.6 * f.weights.sleeping));
     } else setAlpha(ctx, f, shown * BRAIN.alpha * presenceOf(f));
-    if (this.brain.filled) ctx.fill(this.brain.path, 'evenodd');
-    else {
+    if (image) {
+      // Not decoded yet, or refused: nothing this frame.
+      if (image.complete && image.naturalWidth > 0) ctx.drawImage(image, 0, 0, BRAIN.grid, BRAIN.grid);
+    } else if ('path' in this.brain && this.brain.filled) ctx.fill(this.brain.path, 'evenodd');
+    else if ('path' in this.brain) {
       ctx.lineWidth = BRAIN.stroke;
       ctx.lineJoin = 'round';
       ctx.stroke(this.brain.path);
@@ -284,7 +295,7 @@ export class PresenceView {
     this.engine.setFocused(document.hasFocus());
     motion.addEventListener('change', () => this.engine.setReducedMotion(motion.matches));
     // The theme's colours are read from CSS: after the browser applied them.
-    scheme.addEventListener('change', () => requestAnimationFrame(() => this.engine.refreshTheme()));
+    scheme.addEventListener('change', () => this.refreshTheme());
     window.addEventListener('focus', () => this.engine.setFocused(true));
     window.addEventListener('blur', () => this.engine.setFocused(false));
     new ResizeObserver((entries) => {
@@ -309,9 +320,27 @@ export class PresenceView {
 
   setBrain(brain: BrainBadge | null) {
     this.brain.set(brain);
-    const shape = this.brain.shape;
-    // No `Path2D` where there is no canvas to draw on (the Node checks).
-    this.marks.brain = shape && typeof Path2D !== 'undefined' ? {path: new Path2D(shape.d), filled: shape.filled} : null;
+    this.paintBrain();
+  }
+
+  /** The brain's icon for the canvas; again when the theme changes (a mark's one-colour parts). */
+  private paintBrain() {
+    const {mark, shape} = this.brain;
+    // No `Path2D` nor `Image` where there is no canvas to draw on (the Node checks).
+    if (mark && typeof Image !== 'undefined') {
+      const style = getComputedStyle(this.el);
+      const image = new Image();
+      image.onload = () => this.engine.wake();
+      // A constant of the page with three values filled in: never data.
+      image.src = `data:image/svg+xml,${encodeURIComponent(
+        markDocument(mark, {
+          ink: style.getPropertyValue('--text').trim() || '#888',
+          soft: style.getPropertyValue('--mark-soft').trim() || '0.3',
+          uid: 'presence',
+        }),
+      )}`;
+      this.marks.brain = {image};
+    } else this.marks.brain = shape && typeof Path2D !== 'undefined' ? {path: new Path2D(shape.d), filled: shape.filled} : null;
     this.engine.wake();
   }
 
@@ -326,7 +355,10 @@ export class PresenceView {
 
   /** The page's theme changed (welcome.theme, or the OS setting). */
   refreshTheme() {
-    requestAnimationFrame(() => this.engine.refreshTheme());
+    requestAnimationFrame(() => {
+      this.engine.refreshTheme();
+      this.paintBrain();
+    });
   }
 
   setActive(on: boolean) {

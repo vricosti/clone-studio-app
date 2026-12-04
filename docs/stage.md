@@ -536,11 +536,20 @@ What changed since the first version of this document, for the page:
     - A `list` item takes an optional `icon` (one of the icons, drawn
       before the title, decoration only; refused when it is not one of
       them). The brains of `models_list` carry theirs.
-    - New icons `antigravity`, `copilot`, `opencode`; `gemini` is redrawn
-      (a four-pointed star with concave sides, filled) in place of the
-      sign it drew before. These four, `chip` and `endpoint` are the
-      project's own drawings, not the vendors' artwork; `claude`,
-      `chatgpt` and `grok` are unchanged (Lobe Icons, MIT). The mapping:
+    - New icons `antigravity`, `copilot`, `opencode`; `gemini` no longer
+      draws the sign it drew before. The seven provider icons (`claude`,
+      `chatgpt`, `gemini`, `antigravity`, `opencode`, `grok`, `copilot`)
+      are the vendors' own marks in their own colours (the user's decision
+      of 2026-12-04: "use the real icons, with colours"), no longer one
+      path in `currentColor`: each is a fixed SVG fragment of
+      `stage/src/blocks/marks.ts` with its own fills (several shapes,
+      gradients, for Antigravity a mask and blurs), ids made unique per
+      drawing. They are constants compiled into the page; a scene still
+      only names an icon id. The marks that are one colour by nature
+      (`chatgpt`, `grok`, `copilot`, `opencode`) are drawn in the theme's
+      text colour so they read on both themes. Sources, versions, licences
+      and colours: `stage/src/blocks/ATTRIBUTION.md`. `chip`, `endpoint`
+      and `brain` stay line icons in `currentColor`. The mapping:
       `local` → `chip`, `custom` → `endpoint`, `anthropic` and
       `claude-cli` → `claude`, `openai` and `codex-cli` → `chatgpt`,
       `google` → `gemini`, `agy-cli` → `antigravity`, `opencode-cli` →
@@ -548,12 +557,15 @@ What changed since the first version of this document, for the page:
       else → `brain`. `dialogue`, `sparkle` and `bolt` no longer stand for
       a provider anywhere.
     - The badge of change 48 is no longer a box: no surface, border or
-      shadow. The icon is drawn by the presence in its own canvas, in the
-      form's colour of the moment (the tone of the state, the danger tint
-      when blocked, dimmed when asleep), so it follows the states and the
-      theme. Ring: at the centre, 0.13 of the smaller side, in place of the
+      shadow. The icon is drawn by the presence in its own canvas: a
+      provider's mark in its own colours, not tinted by the state (an
+      image made from the same fragment, its one-colour parts in the
+      theme's text colour, made again when the theme changes); a neutral
+      icon (`chip`, `endpoint`, `brain`) in the form's colour of the
+      moment. Ring: at the centre, 0.13 of the smaller side, in place of the
       ring's core; it leaves the centre to the pause sign. Orb: at the
-      centre, cut out of the disc (the page shows through). Bars and wave,
+      centre, cut out of the disc in one colour (the page shows through):
+      the disc's own colour would hide the blue marks. Bars and wave,
       which draw across the centre: smaller (0.075), above the form. The
       provider and the model are one line of small muted text under the
       figure (0.42 of the side below the centre), without a box, hidden
@@ -567,18 +579,24 @@ What changed since the first version of this document, for the page:
       the presence alone held in one state.
     Checked: `npm run stage:check` (the badge's message with and without
     `icon`, the neutral fallback, a list item's icon, every provider icon
-    drawn, and the window's copy of the paths equal to the page's);
-    cs-server's tests (every provider id has an icon of `scene::ICONS`,
-    two vendors never share one) and the regenerated fixtures of
-    `choose_brain`, `ask_brain` and `models_list`. Looked at, in headless
-    Edge on Windows through the demo page: the icons at 24 and 96 px on a
-    dark and a light background; the presence with a badge at 440 px (ring
-    idle, speaking, thinking, paused, hearing, blocked; orb idle and
-    speaking; bars and wave speaking; dark and light), 200 px and 110 px.
-    Not verified: the running app's webview (WebView2, WebKit), the `fill`
-    presence of a real conversation, the sleeping and loading states with a
-    badge, a right-to-left interface, the `models_list` rows and the
-    desktop Models screen in a real window.
+    drawn, the one-colour marks free of a fixed colour, the brand colours
+    present, ids unique per drawing and every reference resolved, no
+    script, link or foreign content in a mark, the window reading the same
+    file); cs-server's tests (every provider id has an icon of
+    `scene::ICONS`, two vendors never share one) and the regenerated
+    fixtures of `choose_brain`, `ask_brain` and `models_list`. Looked at,
+    in headless Edge on Windows through the demo page (`?demo=icons`,
+    `?demo=still`): every provider icon as cards and as list rows, dark and
+    light; the presence with a badge at 300 px (ring with each of the
+    seven marks and `chip`, idle, speaking, thinking, hearing, blocked,
+    paused; orb idle and speaking; bars and wave speaking; dark and
+    light), 200 px and 110 px; the desktop Models screen's brain list on
+    the window's mock data (three brains, light theme). Not verified: the running app's webview
+    (WebView2, WebKit; in particular a mark with blurs drawn as an image
+    on a canvas there), the `fill` presence of a real conversation, the
+    sleeping and loading states with a badge, a right-to-left interface,
+    the `models_list` rows of a real session and the desktop Models screen
+    in the app's own window or in its dark theme.
 
 ## Why
 

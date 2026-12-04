@@ -150,6 +150,18 @@ const presence: Demo = (ctl) => {
   });
 };
 
+/** Every provider icon, as cards and as list rows: to look at them on both themes. */
+const icons: Demo = (ctl) => {
+  const names = ['chip', 'endpoint', 'claude', 'chatgpt', 'gemini', 'antigravity', 'opencode', 'grok', 'copilot', 'brain'];
+  ctl.scene(
+    stack('root', [
+      n('choice', 'cards', {layout: 'cards', options: names.map((id) => ({id, label: id, icon: id}))}),
+      n('list', 'rows', {items: names.map((id) => ({id: `row-${id}`, title: id, icon: id, meta: id}))}),
+      n('list', 'again', {density: 'compact', items: names.map((id) => ({id: `again-${id}`, title: id, icon: id}))}),
+    ]),
+  );
+};
+
 /** The presence alone, held in `?state=<state>` (idle without it): for a still look at it. */
 const still: Demo = (ctl) => {
   ctl.scene(null);
@@ -1075,6 +1087,7 @@ export const DEMOS: Record<string, Demo> = {
   index,
   presence,
   still,
+  icons,
   empty,
   voices,
   choice,
