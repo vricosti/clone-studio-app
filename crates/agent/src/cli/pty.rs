@@ -267,6 +267,10 @@ pub struct PtySnapshot {
     /// How each row is drawn (see [`Screen::styles`]): one list of runs
     /// per row of `lines`.
     pub styles: Vec<Vec<StyleRun>>,
+    /// The rows that scrolled off the top, oldest first, and how each is
+    /// drawn (see [`Screen::history`]).
+    pub history: Vec<String>,
+    pub history_styles: Vec<Vec<StyleRun>>,
     pub cursor: Cursor,
     /// The program shows the cursor: usually where it expects typed text.
     pub cursor_visible: bool,
@@ -697,7 +701,10 @@ impl PtySession {
     /// The screen now.
     pub fn snapshot(&self) -> PtySnapshot {
         let screen = lock(&self.shared.screen);
+        let (history, history_styles) = screen.history();
         PtySnapshot {
+            history,
+            history_styles,
             lines: screen.lines(),
             styles: screen.styles(),
             cursor: screen.cursor(),
@@ -847,6 +854,8 @@ mod tests {
         let snapshot = PtySnapshot {
             lines: vec!["secret line".into()],
             styles: Vec::new(),
+            history: vec!["secret history".into()],
+            history_styles: Vec::new(),
             cursor: Cursor::default(),
             cursor_visible: true,
             options: vec![MenuOption {

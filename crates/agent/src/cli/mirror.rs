@@ -95,6 +95,12 @@ pub struct MirrorView {
     /// lengths in characters of that row, never past its end; a plain row
     /// has none.
     pub styles: Vec<Vec<StyleRun>>,
+    /// The rows that scrolled off the top of the program's screen, oldest
+    /// first, at most [`super::screen::MAX_HISTORY`] of [`MAX_COLS`]
+    /// characters, and how each is drawn: what the user scrolls back to.
+    /// Memory only, as the screen.
+    pub history: Vec<String>,
+    pub history_styles: Vec<Vec<StyleRun>>,
     /// The cursor (row, column) when the program shows it inside the
     /// bounds.
     pub cursor: Option<(u16, u16)>,
@@ -118,6 +124,7 @@ impl std::fmt::Debug for MirrorView {
         // Counts and flags only: the text is the program's.
         f.debug_struct("MirrorView")
             .field("lines", &self.lines.len())
+            .field("history", &self.history.len())
             .field("options", &self.options.len())
             .field("link", &self.link.is_some())
             .field("refused_link", &self.refused_link)
@@ -170,6 +177,22 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
         )
         .map(|(line, runs)| crop_runs(runs.map_or(&[], Vec::as_slice), line.chars().count()))
         .collect();
+    let history: Vec<String> = snapshot
+        .history
+        .iter()
+        .map(|l| l.chars().take(MAX_COLS).collect())
+        .collect();
+    let history_styles = history
+        .iter()
+        .zip(
+            snapshot
+                .history_styles
+                .iter()
+                .map(Some)
+                .chain(std::iter::repeat(None)),
+        )
+        .map(|(line, runs)| crop_runs(runs.map_or(&[], Vec::as_slice), line.chars().count()))
+        .collect();
     let cursor = (snapshot.cursor_visible
         && usize::from(snapshot.cursor.row) < MAX_ROWS
         && usize::from(snapshot.cursor.col) < MAX_COLS)
@@ -189,6 +212,8 @@ pub fn read(snapshot: &PtySnapshot, hosts: &[&str]) -> MirrorView {
         link_cells,
         lines,
         styles,
+        history,
+        history_styles,
         cursor,
         options: menu(snapshot)
             .into_iter()
@@ -337,15 +362,20 @@ impl std::fmt::Debug for Mirror {
 
 impl Mirror {
     /// Starts `spawn` (the vendor's program with `spec.args`, its whole
-    /// environment given) in a pseudo-terminal of [`COLS`] by [`ROWS`].
+    /// environment given) in a pseudo-terminal of `size` (columns, rows:
+    /// the grid the step last showed, so that a program that writes its
+    /// lines once wraps them at the width shown), [`COLS`] by [`ROWS`]
+    /// without one; inside the block's bounds either way.
     pub async fn start(
         spawn: &Spawn,
         spec: TerminalSpec,
+        size: Option<(u16, u16)>,
         registry: Option<&Arc<ChildRegistry>>,
     ) -> Result<Self, PtyError> {
+        let (cols, rows) = size.unwrap_or((COLS, ROWS));
         let opts = PtyOptions {
-            cols: COLS,
-            rows: ROWS,
+            cols: cols.clamp(MIN_COLS, MAX_COLS as u16),
+            rows: rows.clamp(MIN_ROWS, MAX_ROWS as u16),
             lifetime: LIFETIME,
             keep_survivors: true,
             ..PtyOptions::default()
@@ -431,6 +461,8 @@ mod tests {
         PtySnapshot {
             lines,
             styles: Vec::new(),
+            history: Vec::new(),
+            history_styles: Vec::new(),
             cursor: Cursor::default(),
             cursor_visible: false,
             options: Vec::new(),
@@ -519,6 +551,33 @@ mod tests {
     }
 
     #[test]
+    fn the_history_is_cropped_like_the_rows() {
+        let red = Style {
+            fg: Color::Ansi(1),
+            ..Style::default()
+        };
+        let mut s = snapshot(vec!["now".into()]);
+        s.history = vec!["y".repeat(300), "old".into()];
+        s.history_styles = vec![vec![StyleRun {
+            len: 300,
+            style: red,
+        }]];
+        let v = read(&s, HOSTS);
+        assert_eq!(v.history.len(), 2);
+        assert_eq!(v.history[0].chars().count(), MAX_COLS);
+        assert_eq!(
+            v.history_styles,
+            [
+                vec![StyleRun {
+                    len: MAX_COLS as u16,
+                    style: red
+                }],
+                vec![]
+            ]
+        );
+    }
+
+    #[test]
     fn each_number_is_offered_once_and_no_more_than_the_bound() {
         let mut s = snapshot(vec!["x".into()]);
         s.options = vec![
@@ -578,6 +637,7 @@ mod tests {
     #[test]
     fn debug_prints_no_screen_text() {
         let mut s = snapshot(vec!["secret row".into()]);
+        s.history = vec!["secret history".into()];
         s.options = vec![option(1, "secret label", true, 0)];
         s.urls = vec!["https://login.example.org/a?state=secret".into()];
         let v = read(&s, HOSTS);

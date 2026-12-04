@@ -3332,6 +3332,9 @@ input::placeholder {
   font-variant-ligatures: none;
   line-height: normal;
 }
+.b-terminal-history {
+  display: block;
+}
 
 .b-terminal-screen {
   display: block;
@@ -3368,6 +3371,16 @@ input::placeholder {
 }
 .b-terminal.is-interactive .b-terminal-pre {
   overflow-x: hidden;
+  /* The screen area scrolls by itself (change 57): the rows that left the
+     top are above, the wheel moves it and never the page. Its height is
+     set by the block to the rows it shows; the scrollbar's place is kept
+     whether it shows or not, so that the columns that fit do not change
+     when the first row scrolls off. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4f5a transparent;
 }
 .b-terminal.is-focused {
   outline: 2px solid var(--accent);

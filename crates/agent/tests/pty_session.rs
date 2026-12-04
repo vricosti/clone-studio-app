@@ -605,7 +605,7 @@ const SPEC: TerminalSpec = TerminalSpec {
 };
 
 async fn mirror(mode: &str, spec: TerminalSpec) -> Mirror {
-    Mirror::start(&fake(mode), spec, None)
+    Mirror::start(&fake(mode), spec, None, None)
         .await
         .expect("the fake program starts in a pseudo-terminal")
 }
@@ -694,7 +694,7 @@ async fn a_raw_mode_menu_of_a_node_program_takes_the_keys() {
         cwd: std::env::temp_dir(),
         stdin: None,
     };
-    let m = Mirror::start(&spawn, SPEC, None)
+    let m = Mirror::start(&spawn, SPEC, None, None)
         .await
         .expect("node starts in a pseudo-terminal");
     shows(&m, |v| has(v, "> 1. First method")).await;
@@ -725,6 +725,67 @@ async fn a_raw_mode_menu_of_a_node_program_takes_the_keys() {
     shows(&m, |v| has(v, "typed: x\u{e9}^C")).await;
     m.input(MirrorInput::Key(Key::Enter)).await.expect("Enter");
     shows(&m, |v| has(v, "chosen: 3") || !v.running).await;
+}
+
+/// Needs Node on the PATH: a program that writes an address far longer
+/// than the terminal is wide and then its prompt, in a real
+/// pseudo-terminal of 80 by 12. The prompt's row and the cursor are on
+/// the screen, the address is whole (wrapped at the 80 columns, never
+/// cut), and the rows that left the top are in the history.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Node"]
+async fn a_long_address_wraps_and_the_prompt_under_it_stays_on_the_screen() {
+    use cs_agent::cli::mirror::MirrorInput;
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake_code_prompt.mjs");
+    let spawn = Spawn {
+        program: "node".into(),
+        args: vec![script.into_os_string()],
+        env: std::env::vars_os().collect(),
+        cwd: std::env::temp_dir(),
+        stdin: None,
+    };
+    let m = Mirror::start(&spawn, SPEC, Some((80, 12)), None)
+        .await
+        .expect("node starts in a pseudo-terminal");
+    let view = shows(&m, |v| has(v, "Paste the code:")).await;
+    assert!(view.lines.len() <= 12, "{} rows", view.lines.len());
+    assert!(view.lines.iter().all(|l| l.chars().count() <= 80));
+    let prompt = view
+        .lines
+        .iter()
+        .position(|l| l.starts_with("Paste the code:"))
+        .expect("the prompt's row");
+    let (row, col) = view.cursor.expect("the cursor is shown");
+    assert_eq!((usize::from(row), col), (prompt, 16));
+    // The whole address, on the rows of the history and of the screen.
+    let all: Vec<&String> = view.history.iter().chain(&view.lines).collect();
+    let start = all
+        .iter()
+        .position(|l| l.starts_with("https://"))
+        .expect("the address");
+    let address: String = all[start..]
+        .iter()
+        .take_while(|l| !l.is_empty())
+        .map(|l| l.as_str())
+        .collect();
+    assert_eq!(address.chars().count(), 46 + 360, "the address is whole");
+    assert!(all[start].chars().count() == 80, "wrapped at the columns");
+    // What left the top can be scrolled back to.
+    assert_eq!(
+        view.history.first().map(String::as_str),
+        Some("banner 1"),
+        "{} rows of history",
+        view.history.len()
+    );
+    // A pasted code is written on the prompt's row.
+    m.input(MirrorInput::Paste("4/0Abc-dEf_123".into()))
+        .await
+        .expect("paste");
+    let view = shows(&m, |v| has(v, "Paste the code: 4/0Abc-dEf_123")).await;
+    assert_eq!(view.cursor.map(|c| c.1), Some(30));
+    m.input(MirrorInput::Key(Key::Enter)).await.expect("Enter");
+    shows(&m, |v| has(v, "taken: 14") || !v.running).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -781,7 +842,7 @@ async fn a_coloured_screen_is_mirrored_with_its_runs() {
 async fn a_mirror_that_cannot_start_is_an_error() {
     let mut spawn = fake("signin");
     spawn.program = std::env::temp_dir().join("cs-pty-test-no-such-program");
-    let error = Mirror::start(&spawn, SPEC, None)
+    let error = Mirror::start(&spawn, SPEC, None, None)
         .await
         .expect_err("nothing to start");
     assert!(matches!(error, PtyError::Start { .. }), "{error:?}");

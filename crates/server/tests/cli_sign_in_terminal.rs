@@ -125,6 +125,8 @@ fn menu() -> CliTerminalView {
                 ..run(23)
             }],
         ],
+        history: Vec::new(),
+        history_styles: Vec::new(),
         cursor: Some((2, 0)),
         options: vec![option(1, FIRST, true), option(2, SECOND, false)],
         link: false,

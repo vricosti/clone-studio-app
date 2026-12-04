@@ -491,6 +491,11 @@ pub struct CliTerminalView {
     /// characters. Fewer rows than `lines`, or runs shorter than their
     /// row: the rest is plain.
     pub styles: Vec<Vec<CliTerminalRun>>,
+    /// The rows that scrolled off the top of the screen, oldest first, and
+    /// how each is drawn: what the user scrolls back to. The program's
+    /// data as the rows are, kept by the host in memory only.
+    pub history: Vec<String>,
+    pub history_styles: Vec<Vec<CliTerminalRun>>,
     /// The cursor (row, column), when the program shows it.
     pub cursor: Option<(u16, u16)>,
     pub options: Vec<CliTerminalOption>,

@@ -139,8 +139,15 @@ const PALETTE = [
  * logo made of them has no gap between its rows.
  */
 const LINE = 1.2;
+/** The screen's own padding (`styles.css`): both sides, and top with bottom. */
+const PAD_X = 32;
+const PAD_Y = 28;
 const ROWS = 40;
 const COLS = 160;
+/** The rows that scrolled off the top of the screen, kept above it. */
+const HISTORY = 500;
+/** The fewest rows the window shows, however short the page is. */
+const VIEW_ROWS = 4;
 /** The least contrast a run's text keeps with its background. */
 const LEGIBLE = 4.5;
 
@@ -234,10 +241,65 @@ function span(text: string, run: TerminalRun, solid = false): HTMLElement {
   return el;
 }
 
+/**
+ * Draws one row from its text and runs; `was` is what it was last drawn
+ * from (an unchanged row is left alone). Returns what it is drawn from.
+ */
+function drawRow(el: HTMLElement, line: string, end: string, styles: unknown, was: string | undefined): string {
+  const runs = runsOf(styles);
+  if (!runs.length) {
+    // Text nodes keep program output inert, including HTML and escape sequences.
+    // A row that had runs is rewritten whole: the same text may have lost its colours.
+    if (was) el.textContent = line + end;
+    else setText(el, line + end);
+    return '';
+  }
+  const key = JSON.stringify([line, end, runs]);
+  if (was === key) return key;
+  // Counted in characters, as the host counts them, not in UTF-16 units.
+  const chars = Array.from(line);
+  const parts: (HTMLElement | string)[] = [];
+  let at = 0;
+  for (const run of runs) {
+    if (at >= chars.length) break;
+    // Full blocks apart from the rest of the run (see `span`).
+    let piece = '';
+    const flush = () => {
+      if (piece) parts.push(span(piece, run, piece[0] === BLOCK));
+      piece = '';
+    };
+    for (const c of chars.slice(at, at + run.len)) {
+      if (piece && (c === BLOCK) !== (piece[0] === BLOCK)) flush();
+      piece += c;
+    }
+    flush();
+    at += run.len;
+  }
+  el.replaceChildren(...parts, chars.slice(at).join('') + end);
+  return key;
+}
+
+/**
+ * Where a scrolling view `viewH` tall goes to show the cursor's row
+ * (`rowTop` to `rowTop + rowH` in the content, `null`: no cursor) of a
+ * content `contentH` tall: the bottom of the content, which is where a
+ * program writes, or higher when the cursor's row is above that.
+ */
+export function followTop(contentH: number, viewH: number, rowTop: number | null, rowH: number): number {
+  const bottom = Math.max(0, contentH - viewH);
+  if (rowTop === null) return bottom;
+  // The row whole, with the row above it when there is room.
+  const top = Math.max(0, rowTop - (viewH >= 3 * rowH ? rowH : 0));
+  return Math.min(bottom, top);
+}
+
 export function terminal(node: TerminalNode, ctx?: BlockContext): Block<TerminalNode> {
   const screen = h('span', {class: 'b-terminal-screen'});
   const caret = h('span', {class: 'b-terminal-cursor', 'aria-hidden': 'true', hidden: true});
-  const pre = h('pre', {class: 'b-terminal-pre'}, screen);
+  // What scrolled off the top of the program's screen (change 57), above
+  // it in the same scrolling area.
+  const past = h('span', {class: 'b-terminal-history'});
+  const pre = h('pre', {class: 'b-terminal-pre'}, past, screen);
   // A window around the screen: a bar with three decorative discs and the
   // title, which is the node's `label` (the host's text; a title the
   // program sets is dropped by the host's screen model).
@@ -253,10 +315,26 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
   const drawn: string[] = [];
   screen.append(caret);
   let current = node;
+  const pastRows: HTMLElement[] = [];
+  const pastDrawn: string[] = [];
   /** The rows of the grid the host was last told, when interactive. */
   let gridRows = 0;
+  /** The rows the window shows: the grid's, fewer on a very short page. */
+  let viewRows = 0;
+  /** What the view last followed: it moves when the screen does. */
+  let followed = '';
+  // The view on the cursor's row: after every change of the screen and
+  // every key sent, wherever the user had scrolled to.
+  const follow = () => {
+    if (!(pre.clientHeight > 0)) return;
+    const cursor = caret.hidden ? null : caret.getBoundingClientRect();
+    const rowTop = cursor ? cursor.top - pre.getBoundingClientRect().top + pre.scrollTop : null;
+    pre.scrollTop = followTop(pre.scrollHeight, pre.clientHeight, rowTop, cursor ? cursor.height : 0);
+  };
   const send = (input: TerminalInput) => {
-    if (current.props?.interactive === true) ctx?.emit(current.id, 'input', input);
+    if (current.props?.interactive !== true) return;
+    if (!('size' in input)) follow();
+    ctx?.emit(current.id, 'input', input);
   };
 
   // ---- the keyboard (an interactive terminal only)
@@ -364,20 +442,45 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
   const probe = h('span', {class: 'b-terminal-probe', 'aria-hidden': 'true'}, 'MMMMMMMMMM');
   let told = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The element the step scrolls in: what must not need to scroll. */
+  const scroller = (): Element | null => {
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const o = typeof getComputedStyle === 'function' ? getComputedStyle(a).overflowY : '';
+      if (o === 'auto' || o === 'scroll') return a;
+    }
+    return document.scrollingElement ?? null;
+  };
+  /** The window's height for `rows` rows: the scrolling area is exactly that. */
+  const tallAs = (rows: number) => {
+    viewRows = rows;
+    setAttr(pre, 'style', `${pre.style.fontSize ? `font-size: ${pre.style.fontSize}; ` : ''}height: calc(${rows * LINE}em + ${PAD_Y}px); height: calc(${rows}lh + ${PAD_Y}px)`);
+  };
   const fit = () => {
     if (current.props?.interactive !== true || !(pre.clientWidth > 0)) return;
     pre.style.fontSize = '';
     const box = probe.getBoundingClientRect();
-    // The screen's own padding (`styles.css`), on both sides.
-    const pad = 32;
-    const grid = gridSize(pre.clientWidth - pad, box.width / 10, box.height, window.innerHeight);
+    const grid = gridSize(pre.clientWidth - PAD_X, box.width / 10, box.height, window.innerHeight);
     if (!grid) return;
     pre.style.fontSize = grid.scale < 1 ? `${0.9 * grid.scale}em` : '';
-    gridRows = grid.rows;
-    const key = `${grid.cols}x${grid.rows}`;
-    if (key === told) return;
-    told = key;
-    send({size: {cols: grid.cols, rows: grid.rows}});
+    // The rows counted from the page's height are an estimate of what is
+    // around the terminal: measured now, with the window that tall. What
+    // the step would have to scroll by is taken off the rows, so that the
+    // rows told to the program are the rows shown.
+    tallAs(grid.rows);
+    const sc = scroller();
+    const over = sc ? sc.scrollHeight - sc.clientHeight : 0;
+    const cell = box.height * grid.scale;
+    const rows = over > 0 && cell > 0 ? Math.max(VIEW_ROWS, grid.rows - Math.ceil(over / cell)) : grid.rows;
+    if (rows !== grid.rows) tallAs(rows);
+    // A program gets ten rows at least; a window shorter than that shows
+    // the cursor's part of them and scrolls to the rest.
+    gridRows = Math.max(10, rows);
+    const key = `${grid.cols}x${gridRows}`;
+    if (key !== told) {
+      told = key;
+      send({size: {cols: grid.cols, rows: gridRows}});
+    }
+    followed = '';
     update(current);
   };
   const refit = () => {
@@ -411,6 +514,9 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     el.classList.add('is-interactive');
     screen.append(field, probe);
     observer?.observe(el);
+    // The page's height counts the rows: a taller or shorter page (the
+    // frame it is shown in was resized) changes them, not the width.
+    window.addEventListener('resize', refit);
     document.addEventListener('keydown', guard, true);
     // Shown: the keyboard goes to the terminal, unless the user is in a
     // field of their own.
@@ -442,39 +548,22 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
         rows[i] = h('span', {class: 'b-terminal-row'});
         screen.insertBefore(rows[i], caret);
       }
-      const end = i < lines.length - 1 ? '\n' : '';
-      const runs = runsOf(styles[i]);
-      if (!runs.length) {
-        // Text nodes keep program output inert, including HTML and escape sequences.
-        // A row that had runs is rewritten whole: the same text may have lost its colours.
-        if (drawn[i]) rows[i].textContent = line + end;
-        else setText(rows[i], line + end);
-        drawn[i] = '';
-        return;
+      drawn[i] = drawRow(rows[i], line, i < lines.length - 1 ? '\n' : '', styles[i], drawn[i]);
+    });
+    // The rows that left the top: the newest `HISTORY` of them, each a
+    // line of its own when copied.
+    const history = strs(n.props?.history).slice(-HISTORY);
+    const historyStyles: unknown[] = Array.isArray(n.props?.historyStyles) ? n.props.historyStyles.slice(-HISTORY) : [];
+    while (pastRows.length > history.length) {
+      pastRows.pop()?.remove();
+      pastDrawn.pop();
+    }
+    history.forEach((line, i) => {
+      if (!pastRows[i]) {
+        pastRows[i] = h('span', {class: 'b-terminal-row'});
+        past.append(pastRows[i]);
       }
-      const key = JSON.stringify([line, end, runs]);
-      if (drawn[i] === key) return;
-      drawn[i] = key;
-      // Counted in characters, as the host counts them, not in UTF-16 units.
-      const chars = Array.from(line);
-      const parts: (HTMLElement | string)[] = [];
-      let at = 0;
-      for (const run of runs) {
-        if (at >= chars.length) break;
-        // Full blocks apart from the rest of the run (see `span`).
-        let piece = '';
-        const flush = () => {
-          if (piece) parts.push(span(piece, run, piece[0] === BLOCK));
-          piece = '';
-        };
-        for (const c of chars.slice(at, at + run.len)) {
-          if (piece && (c === BLOCK) !== (piece[0] === BLOCK)) flush();
-          piece += c;
-        }
-        flush();
-        at += run.len;
-      }
-      rows[i].replaceChildren(...parts, chars.slice(at).join('') + end);
+      pastDrawn[i] = drawRow(pastRows[i], line, '\n', historyStyles[i], pastDrawn[i]);
     });
     const cursor = n.props?.cursor;
     const visible = !!cursor && Number.isInteger(cursor.row) && Number.isInteger(cursor.col) &&
@@ -488,6 +577,14 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     // Trimmed blank rows can still contain the cursor; an interactive
     // terminal keeps the height of its grid, so the step does not jump.
     setAttr(screen, 'style', `${tall(Math.max(8, gridRows, visible ? cursor.row + 1 : 0), 'min-height')}; min-width: ${visible ? cursor.col + 1 : 0}ch`);
+    // The view goes to the cursor's row when what the program shows
+    // changed; a patch that changes nothing of it leaves the user where
+    // they scrolled to.
+    const now = `${history.length}\n${visible ? `${cursor.row},${cursor.col}` : ''}\n${lines.join('\n')}`;
+    if (now !== followed) {
+      followed = now;
+      if (viewRows) follow();
+    }
   };
   update(node);
   return {
@@ -496,6 +593,7 @@ export function terminal(node: TerminalNode, ctx?: BlockContext): Block<Terminal
     destroy() {
       clearTimeout(timer);
       observer?.disconnect();
+      window.removeEventListener('resize', refit);
       document.removeEventListener('keydown', guard, true);
     },
   };

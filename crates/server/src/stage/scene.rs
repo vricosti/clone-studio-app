@@ -115,8 +115,9 @@ enum P {
     Fields,
     Check,
     Turns,
-    TerminalLines,
-    TerminalStyles,
+    /// The rows of a terminal, and how they are drawn: at most this many.
+    TerminalLines(usize),
+    TerminalStyles(usize),
     TerminalCursor,
     /// At most 8 pieces `{row, col, len}` inside the grid.
     TerminalLink,
@@ -249,10 +250,14 @@ const CATALOGUE: &[Spec] = &[
     Spec {
         kind: "terminal",
         props: &[
-            ("lines", P::TerminalLines, true),
+            ("lines", P::TerminalLines(40), true),
             // How the rows are drawn (change 54): data only, never a
             // style text.
-            ("styles", P::TerminalStyles, false),
+            ("styles", P::TerminalStyles(40), false),
+            // The rows that scrolled off the top (change 57): the same
+            // data as `lines` and `styles`, above them.
+            ("history", P::TerminalLines(500), false),
+            ("historyStyles", P::TerminalStyles(500), false),
             ("label", P::Str(200), false),
             ("cursor", P::TerminalCursor, false),
             // The terminal takes the keyboard (change 56): the host's
@@ -849,20 +854,20 @@ impl Checker<'_> {
                 }
             }
             P::Items => self.items(v),
-            P::TerminalLines => {
+            P::TerminalLines(max) => {
                 let rows = v.as_array().ok_or("expected an array of strings")?;
-                if rows.len() > 40 {
-                    return Err("at most 40 rows".into());
+                if rows.len() > max {
+                    return Err(format!("at most {max} rows"));
                 }
                 for row in rows {
                     text(row, 160)?;
                 }
                 Ok(())
             }
-            P::TerminalStyles => {
+            P::TerminalStyles(max) => {
                 let rows = v.as_array().ok_or("expected an array of rows")?;
-                if rows.len() > 40 {
-                    return Err("at most 40 rows".into());
+                if rows.len() > max {
+                    return Err(format!("at most {max} rows"));
                 }
                 for (r, row) in rows.iter().enumerate() {
                     let mut chars = 0;
@@ -1853,6 +1858,22 @@ mod tests {
             .is_ok()
         );
         assert!(errs(node(json!({"lines": vec![""; 41]}))).contains("at most 40 rows"));
+        // What scrolled off (change 57): the same rows, 500 at most.
+        assert!(
+            parse(node(json!({"lines": ["$ "], "history": vec!["old"; 500],
+                "historyStyles": [[{"len": 3, "fg": 1}]]})))
+            .is_ok()
+        );
+        assert!(
+            errs(node(json!({"lines": [], "history": vec![""; 501]}))).contains("at most 500 rows")
+        );
+        assert!(!errs(node(json!({"lines": [], "history": ["x".repeat(161)]}))).is_empty());
+        assert!(
+            !errs(node(
+                json!({"lines": [], "historyStyles": [[{"len": 1, "fg": "red"}]]})
+            ))
+            .is_empty()
+        );
         assert!(errs(node(json!({"lines": ["x".repeat(161)]}))).contains("160 characters"));
         assert!(parse(node(json!({"lines": [1]}))).is_err());
         for cursor in [

@@ -514,6 +514,10 @@ pub struct SignIns(
     std::sync::Mutex<Option<RunningSignIn>>,
     /// The program's own sign-in screen, mirrored on the stage.
     std::sync::Mutex<Option<RunningScreen>>,
+    /// The grid the sign-in step last said it shows (columns, rows): the
+    /// next program starts at it, so that lines it writes once are
+    /// wrapped at the width shown. Two numbers, memory only.
+    std::sync::Mutex<Option<(u16, u16)>>,
 );
 
 /// A vendor program's own sign-in screen running in a pseudo-terminal.
@@ -705,7 +709,12 @@ pub async fn terminal_start(app: &AppHandle, choice: &BrainChoice) -> ApiResult<
         "cli sign-in: starting the sign-in screen of {}",
         vendor.name()
     );
-    let mirror = cs_agent::cli::mirror::Mirror::start(&spawn, spec, Some(&registry))
+    let size = *app
+        .state::<SignIns>()
+        .2
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let mirror = cs_agent::cli::mirror::Mirror::start(&spawn, spec, size, Some(&registry))
         .await
         .map_err(|e| {
             use cs_agent::cli::pty::PtyError as E;
@@ -759,6 +768,12 @@ pub async fn terminal_view(
         lines: v.lines,
         styles: v
             .styles
+            .iter()
+            .map(|row| row.iter().map(shown_run).collect())
+            .collect(),
+        history: v.history,
+        history_styles: v
+            .history_styles
             .iter()
             .map(|row| row.iter().map(shown_run).collect())
             .collect(),
@@ -870,7 +885,13 @@ pub async fn terminal_send(
         CliTerminalInput::Ctrl(c) => mirror.input(MirrorInput::Key(Key::Ctrl(c))).await,
         CliTerminalInput::Typed(text) => mirror.input(MirrorInput::Text(text)).await,
         CliTerminalInput::Paste(text) => mirror.input(MirrorInput::Paste(text)).await,
-        CliTerminalInput::Resize { cols, rows } => mirror.resize(cols, rows),
+        CliTerminalInput::Resize { cols, rows } => {
+            *app.state::<SignIns>()
+                .2
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some((cols, rows));
+            mirror.resize(cols, rows)
+        }
         // The link the screen shows now, checked against the vendor's
         // list again: no address comes from the caller.
         CliTerminalInput::OpenLink => {

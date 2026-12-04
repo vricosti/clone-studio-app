@@ -146,6 +146,13 @@ export interface TerminalProps {
    */
   styles?: TerminalRun[][];
   /**
+   * The rows that scrolled off the top of the screen (change 57), oldest
+   * first: at most 500, as `lines`; and how each is drawn, as `styles`.
+   * Shown above the screen in the terminal's own scrolling area.
+   */
+  history?: string[];
+  historyStyles?: TerminalRun[][];
+  /**
    * The terminal takes the keyboard and sends `input` events (change 56):
    * only on the host's own scenes.
    */

@@ -79,6 +79,9 @@ const MAX_URL_CHARS: usize = 4096;
 const MAX_LINKS: usize = 64;
 /// CSI parameters kept; further ones are ignored.
 const MAX_PARAMS: usize = 32;
+/// Rows kept once they scrolled off the top of the screen: what the user
+/// can scroll back to. Memory only, gone with the screen.
+pub const MAX_HISTORY: usize = 500;
 /// Answers waiting to be written back; a program that floods questions
 /// gets no more than this until they are taken.
 const MAX_REPLY_BYTES: usize = 512;
@@ -248,6 +251,11 @@ pub struct Screen {
     /// Per row: the text went on to the next row by itself (the last column
     /// was passed), so both rows are one line of the program.
     wrapped: Vec<bool>,
+    /// The rows that left the top of the screen, oldest first, at most
+    /// [`MAX_HISTORY`]; none while the alternate screen is shown (a full
+    /// screen interface scrolls nothing a reader would look for).
+    history: std::collections::VecDeque<Vec<Cell>>,
+    alternate: bool,
     row: usize,
     col: usize,
     /// The last column was written: the next character goes to the next
@@ -302,6 +310,41 @@ impl Default for Screen {
     }
 }
 
+/// A row's cells up to the last one that shows something (a character, or
+/// a blank with a background), the second column of wide characters left
+/// out.
+fn shown(row: &[Cell]) -> Vec<Cell> {
+    let end = row
+        .iter()
+        .rposition(|c| !c.ch.is_whitespace() || c.style.paints())
+        .map_or(0, |i| i + 1);
+    row[..end]
+        .iter()
+        .filter(|c| c.ch != WIDE_TAIL)
+        .copied()
+        .collect()
+}
+
+/// The runs of a row of shown cells: those of the same style are one, and
+/// the plain end of the row has none.
+fn runs_of(row: &[Cell]) -> Vec<StyleRun> {
+    let mut runs: Vec<StyleRun> = Vec::new();
+    for cell in row {
+        match runs.last_mut() {
+            Some(run) if run.style == cell.style => run.len += 1,
+            // A row holds at most MAX_COLS cells.
+            _ => runs.push(StyleRun {
+                len: 1,
+                style: cell.style,
+            }),
+        }
+    }
+    while runs.last().is_some_and(|run| run.style == PLAIN) {
+        runs.pop();
+    }
+    runs
+}
+
 /// The size a screen asked for as `cols` by `rows` really gets: each
 /// between 1 and [`MAX_COLS`] / [`MAX_ROWS`].
 pub fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
@@ -325,6 +368,7 @@ impl Screen {
         // written (a prompt under a long text) stays on the screen.
         let above = (self.row + 1).saturating_sub(rows);
         if above > 0 {
+            self.keep(0, above);
             self.grid.drain(..above);
             self.wrapped.drain(..above);
             self.row -= above;
@@ -356,6 +400,8 @@ impl Screen {
             rows,
             grid: vec![vec![BLANK; cols]; rows],
             wrapped: vec![false; rows],
+            history: std::collections::VecDeque::new(),
+            alternate: false,
             row: 0,
             col: 0,
             pending_wrap: false,
@@ -418,26 +464,34 @@ impl Screen {
     /// the same style are one, and the plain end of a row has no run (a
     /// row without any attribute has none at all).
     pub fn styles(&self) -> Vec<Vec<StyleRun>> {
-        self.shown_rows()
+        self.shown_rows().iter().map(|row| runs_of(row)).collect()
+    }
+
+    /// The rows that scrolled off the top of the screen, oldest first, at
+    /// most [`MAX_HISTORY`]: their text and how each is drawn, as
+    /// [`Self::lines`] and [`Self::styles`] give the screen's.
+    pub fn history(&self) -> (Vec<String>, Vec<Vec<StyleRun>>) {
+        let lines = self
+            .history
             .iter()
-            .map(|row| {
-                let mut runs: Vec<StyleRun> = Vec::new();
-                for cell in row {
-                    match runs.last_mut() {
-                        Some(run) if run.style == cell.style => run.len += 1,
-                        // A row holds at most MAX_COLS cells.
-                        _ => runs.push(StyleRun {
-                            len: 1,
-                            style: cell.style,
-                        }),
-                    }
-                }
-                while runs.last().is_some_and(|run| run.style == PLAIN) {
-                    runs.pop();
-                }
-                runs
-            })
-            .collect()
+            .map(|row| row.iter().map(|c| c.ch).collect())
+            .collect();
+        let styles = self.history.iter().map(|row| runs_of(row)).collect();
+        (lines, styles)
+    }
+
+    /// Rows `from..from + n` are about to leave the top of the screen:
+    /// kept as history, the oldest dropped past the bound.
+    fn keep(&mut self, from: usize, n: usize) {
+        if self.alternate {
+            return;
+        }
+        for r in from..(from + n).min(self.grid.len()) {
+            if self.history.len() == MAX_HISTORY {
+                self.history.pop_front();
+            }
+            self.history.push_back(shown(&self.grid[r]));
+        }
     }
 
     /// The cells [`Self::lines`] and [`Self::styles`] are made of: each
@@ -445,21 +499,7 @@ impl Screen {
     /// blank with a background), the second column of wide characters left
     /// out; the empty rows at the bottom removed.
     fn shown_rows(&self) -> Vec<Vec<Cell>> {
-        let mut rows: Vec<Vec<Cell>> = self
-            .grid
-            .iter()
-            .map(|row| {
-                let end = row
-                    .iter()
-                    .rposition(|c| !c.ch.is_whitespace() || c.style.paints())
-                    .map_or(0, |i| i + 1);
-                row[..end]
-                    .iter()
-                    .filter(|c| c.ch != WIDE_TAIL)
-                    .copied()
-                    .collect()
-            })
-            .collect();
+        let mut rows: Vec<Vec<Cell>> = self.grid.iter().map(|row| shown(row)).collect();
         while rows.last().is_some_and(Vec::is_empty) {
             rows.pop();
         }
@@ -915,6 +955,7 @@ impl Screen {
                 if on && mode == 1049 {
                     self.save_cursor();
                 }
+                self.alternate = on;
                 self.erase_display(2);
                 self.top = 0;
                 self.bottom = self.rows - 1;
@@ -1155,6 +1196,11 @@ impl Screen {
     fn index(&mut self) {
         self.pending_wrap = false;
         if self.row == self.bottom {
+            // A line feed at the bottom of a region that starts at the
+            // top row: that row leaves the screen for the history.
+            if self.top == 0 {
+                self.keep(0, 1);
+            }
             self.scroll_up(self.top, self.bottom, 1);
         } else if self.row + 1 < self.rows {
             self.row += 1;
@@ -1260,8 +1306,11 @@ impl Screen {
                     self.wrapped[r] = false;
                 }
             }
-            // 3 erases the scrollback too; there is none here.
             2 | 3 => {
+                // 3 erases what scrolled off too.
+                if mode == 3 {
+                    self.history.clear();
+                }
                 for r in 0..rows {
                     self.erase_cells(r, 0, cols);
                     self.wrapped[r] = false;
@@ -1707,6 +1756,44 @@ mod tests {
         // A scrolling region keeps what is outside it.
         s.feed(b"\x1b[2;3r\x1b[3;1H\r\nlast");
         assert_eq!(s.lines(), vec!["zero", "three", "last"]);
+    }
+
+    #[test]
+    fn rows_that_scroll_off_the_top_are_kept_within_a_bound() {
+        let mut s = Screen::new(20, 3);
+        s.feed(b"\x1b[31mone\x1b[0m\r\ntwo\r\nthree\r\nfour\r\nfive");
+        assert_eq!(s.lines(), vec!["three", "four", "five"]);
+        let (lines, styles) = s.history();
+        assert_eq!(lines, vec!["one", "two"]);
+        assert_eq!(styles[0], vec![run(3, fg(Color::Ansi(1)))]);
+        assert!(styles[1].is_empty());
+        // A scrolling region that does not start at the top keeps nothing.
+        s.feed(b"\x1b[2;3r\x1b[3;1H\r\nsix\x1b[r\x1b[3;4H");
+        assert_eq!(s.lines(), vec!["three", "five", "six"]);
+        assert_eq!(s.history().0, vec!["one", "two"]);
+        // A shorter screen: the rows above the cursor's leave for the
+        // history too, in order.
+        s.resize(20, 2);
+        assert_eq!(s.history().0, vec!["one", "two", "three"]);
+        assert_eq!(s.lines(), vec!["five", "six"]);
+        // The alternate screen keeps nothing either.
+        s.feed(b"\x1b[?1049h\x1b[2;1Ha\r\nb\r\nc\x1b[?1049l");
+        assert_eq!(s.history().0.len(), 3);
+        // The oldest rows go past the bound.
+        for i in 0..MAX_HISTORY + 20 {
+            s.feed(format!("\r\nrow {i}").as_bytes());
+        }
+        let (lines, styles) = s.history();
+        assert_eq!(lines.len(), MAX_HISTORY);
+        assert_eq!(styles.len(), MAX_HISTORY);
+        assert_eq!(lines.last().map(String::as_str), Some("row 517"));
+        // Erasing the display with its history (ED 3) and a reset drop it.
+        s.feed(b"\x1b[3J");
+        assert!(s.history().0.is_empty());
+        s.feed(b"\r\nx\r\ny\r\nz");
+        assert!(!s.history().0.is_empty());
+        s.feed(b"\x1bc");
+        assert!(s.history().0.is_empty());
     }
 
     #[test]

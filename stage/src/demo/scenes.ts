@@ -87,6 +87,7 @@ const LIST: [string, string, string][] = [
   ['patch', 'Mises à jour', 'Des patchs en continu ne font pas perdre la saisie'],
   ['empty', 'Rien à montrer', 'La présence seule, en plein écran'],
   ['terminal', 'Terminal', 'L’écran d’un programme, avec ses couleurs et ses choix'],
+  ['terminal-code', 'Terminal, code', 'Une longue adresse, puis la ligne où coller un code'],
   ['backend', 'Fixtures du serveur', 'Les scènes réelles du serveur, dont le clonage'],
 ];
 
@@ -985,6 +986,54 @@ const terminalDemo: Demo = (ctl) => {
   });
 };
 
+/**
+ * The same step with a program that writes its lines once
+ * (`?demo=terminal-code`): a banner, an address far longer than the grid
+ * is wide, wrapped at its columns, then the prompt a code is pasted on.
+ * The rows above the grid's are its history (change 57): the screen area
+ * scrolls back to them and returns to the cursor on a key. What is typed
+ * or pasted is written on the prompt's row (the demo has no program).
+ */
+const terminalCodeDemo: Demo = (ctl) => {
+  const key = Object.keys(FIXTURES).find((k) => k.endsWith('/choose_brain/en/4t_sign_in_terminal.json'));
+  let size = {cols: 100, rows: 30};
+  let typed = '';
+  const props = (): Props => {
+    const address = `https://login.example.org/o/oauth2/auth?state=${'a1b2c3d4e5'.repeat(36)}`;
+    const all: string[] = Array.from({length: 40}, (_, i) => `banner ${i + 1}`);
+    all.push('Open this address to sign in:', '');
+    for (let i = 0; i < address.length; i += size.cols) all.push(address.slice(i, i + size.cols));
+    const prompt = `Paste the code: ${typed}`.slice(0, size.cols - 1);
+    all.push('', prompt);
+    const cut = Math.max(0, all.length - size.rows);
+    return {lines: all.slice(cut), history: all.slice(0, cut), cursor: {row: all.length - 1 - cut, col: prompt.length},
+      label: 'Example CLI', interactive: true};
+  };
+  const show = () => {
+    if (!key) {
+      ctl.scene(stack('root', [n('terminal', 'sign-in-screen', props(), undefined, true)]));
+      return;
+    }
+    const msg = JSON.parse(JSON.stringify(FIXTURES[key])) as {root: StageNode};
+    const visit = (node: StageNode) => {
+      const any = node as {id: string; props?: Props; children?: StageNode[]};
+      if (any.id === 'sign-in-screen') any.props = props();
+      any.children?.forEach(visit);
+    };
+    visit(msg.root);
+    ctl.raw(msg);
+  };
+  show();
+  ctl.onEvent((e) => {
+    const v = (e.value ?? {}) as {size?: {cols: number; rows: number}; text?: string; paste?: string; key?: string};
+    if (e.name !== 'input') return;
+    if (v.size) size = v.size;
+    else if (v.key === 'Backspace') typed = typed.slice(0, -1);
+    else typed += v.text ?? v.paste ?? '';
+    show();
+  });
+};
+
 // ------------------------------------------------------------ file browser
 
 /** A pretend disk for `?demo=files`, answered as the host would (opaque ids per listing). */
@@ -1184,6 +1233,7 @@ export const DEMOS: Record<string, Demo> = {
   still,
   icons,
   terminal: terminalDemo,
+  'terminal-code': terminalCodeDemo,
   empty,
   voices,
   choice,

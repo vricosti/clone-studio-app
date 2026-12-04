@@ -421,6 +421,45 @@ test('terminal: the keys, the text and a paste of an interactive terminal are in
   const tiny = S.terminalGrid(300, 8, 17, 700);
   assert.ok(tiny.cols < 80 && tiny.cols * 8 * tiny.scale <= 300);
   assert.equal(S.terminalGrid(0, 8, 17, 700), null);
+  // The view follows the cursor's row: the bottom of the content, where a
+  // program writes; higher when the cursor is above what the bottom shows.
+  assert.equal(S.terminalFollow(900, 300, 870, 15), 600);
+  assert.equal(S.terminalFollow(900, 300, 400, 15), 385);
+  assert.equal(S.terminalFollow(900, 300, null, 0), 600);
+  assert.equal(S.terminalFollow(200, 300, 30, 15), 0);
+  assert.equal(S.terminalFollow(900, 30, 400, 15), 400);
+});
+
+test('terminal: the rows that scrolled off are drawn above the screen, inert, and patched in place', () => {
+  const {r, scene} = mount();
+  const props = {lines: ['Paste the code: '], cursor: {row: 0, col: 16}, interactive: true,
+    history: ['<b>one</b>', 'two'], historyStyles: [[{len: 3, fg: 1}]]};
+  const initial = node('terminal', 'term', props);
+  r.render(initial);
+  const pre = scene.querySelector('.b-terminal-pre');
+  const past = pre.querySelector('.b-terminal-history');
+  const screen = pre.querySelector('.b-terminal-screen');
+  assert.equal(past.querySelectorAll('.b-terminal-row').length, 2);
+  assert.equal(past.textContent, '<b>one</b>\ntwo\n');
+  assert.equal(past.querySelector('b'), null);
+  assert.equal(past.querySelectorAll('.b-terminal-run').length, 1);
+  assert.equal(screen.querySelectorAll('.b-terminal-row').length, 1);
+  // The cursor and the link are placed in the screen, not in the history.
+  assert.equal(pre.querySelector('.b-terminal-cursor').parentNode, screen);
+  const first = past.querySelector('.b-terminal-row');
+  const more = S.applyOps(initial, [{op: 'set', id: 'term', props: {history: ['<b>one</b>', 'two', 'three']}}]);
+  assert.ok(more.ok);
+  r.render(more.root);
+  assert.equal(past.querySelectorAll('.b-terminal-row').length, 3);
+  assert.equal(past.querySelector('.b-terminal-row'), first);
+  const none = S.applyOps(more.root, [{op: 'set', id: 'term', props: {history: null, historyStyles: null}}]);
+  r.render(none.root);
+  assert.equal(past.querySelectorAll('.b-terminal-row').length, 0);
+  // More rows than the block takes: the newest are kept.
+  r.render(node('terminal', 'term', {lines: ['$ '], history: Array.from({length: 520}, (_, i) => `row ${i}`)}));
+  const rows = past.querySelectorAll('.b-terminal-row');
+  assert.equal(rows.length, 500);
+  assert.equal(rows[0].textContent, 'row 20\n');
 });
 
 test('terminal: without `interactive` it takes no key and sends nothing', () => {

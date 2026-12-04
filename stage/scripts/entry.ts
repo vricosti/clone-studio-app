@@ -45,4 +45,4 @@ export {sizeMessage} from '../src/size';
 export {readTransfer, isEditable, htmlToText, forwardedPaste} from '../src/paste';
 export {ignoredAction, ignoredText} from '../src/ignored';
 export {parseMarkdown, renderMarkdown, safeHref} from '../src/blocks/markdown';
-export {keyInput as terminalKey, gridSize as terminalGrid} from '../src/blocks/terminal';
+export {keyInput as terminalKey, gridSize as terminalGrid, followTop as terminalFollow} from '../src/blocks/terminal';

@@ -790,6 +790,58 @@ What changed since the first version of this document, for the page:
     ring and the blinking cursor (a headless window has no focus), a
     keyboard on glass, a screen reader, a right-to-left interface.
 
+57. **The terminal's screen area scrolls; the rows that left the top are
+    kept** (2026-12-04, the user's report: the program showed its sign-in
+    address, and the line where the code is pasted was not visible).
+    Additive, `protocol` stays 1.
+    - `terminal` gains `history` (strings, at most 500 rows of at most 160
+      characters, oldest first) and `historyStyles` (per row of `history`,
+      as `styles`): the rows that scrolled off the top of the program's
+      screen. `lines`, `cursor` and `link` are unchanged and still count
+      from the first row of `lines`. A terminal without them is drawn as
+      before. The host keeps them in memory only, for the time of the
+      step, and they are the program's data as the rows are (trusted
+      scenes; never logged, never given to a model).
+    - The page, for a terminal with `interactive`: the screen area (the
+      `pre` under the window's bar) is the one thing that scrolls
+      vertically, with its own thin scrollbar whose place is always kept
+      (`scrollbar-gutter: stable`, so the columns that fit do not change
+      when the first row leaves) and `overscroll-behavior: contain` (the
+      wheel never moves the page). Its height is set by the block to
+      exactly the rows it shows. The history is drawn above the screen in
+      that area. **The view follows the cursor's row**: after every change
+      of what the program shows (rows, cursor, history) and on every key,
+      text or paste sent, it goes to the bottom of the screen, or higher
+      when the cursor's row is above what the bottom shows
+      (`followTop`); a patch that changes nothing of the program's screen
+      leaves the user where they scrolled.
+    - **The rows told to the program are the rows shown.** The rows
+      counted from the page's height (change 56) were an estimate of what
+      is around the terminal (a constant); they are now corrected by
+      measure: with the area set that tall, what the step's scrolling
+      element would have to scroll by is taken off, row by row. Under ten
+      rows the program still gets ten (the host's minimum) and the area
+      shows the cursor's part of them (four rows at least). The count runs
+      again when the page's height changes (`resize` of the window: the
+      element's own observer only saw its width change).
+    - Development only: `?demo=terminal-code`, a program that writes forty
+      lines, an address of 406 characters wrapped at the grid's columns,
+      then a prompt; what is typed is written on the prompt's row.
+    Fixture: none new (`history` is absent from a screen that never
+    scrolled). Checked: `npm run stage:check` (the history drawn inert
+    above the screen, patched in place, cropped to its newest 500 rows;
+    `followTop`); the host's `terminal_rows_and_cursor_are_bounded` (500
+    rows, 160 characters, the runs' shape). Measured in headless Edge with
+    the `terminal-code` demo, at 1200 by 690, 1300 by 900 and 900 by 420:
+    rows told = rows shown (20, 34, and 10 told for 6 shown), the prompt's
+    row and the cursor inside the area, no horizontal overflow (scroll
+    width = width), the page itself not scrolling, the first history row
+    reached by setting the area's scroll to its top, a key bringing the
+    view back to the cursor. Not verified: the running app's webviews
+    (WebView2, WebKit: the wheel, `scrollbar-gutter`, `overscroll-behavior`,
+    the `lh` unit), a touch screen, a screen reader, the look of the
+    scrollbar on macOS and Linux, a real vendor program.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -951,7 +1003,7 @@ Layout and text
 - `heading` : `text`, `level: 1|2|3`.
 - `text` : `text`, `tone?: 'normal'|'muted'`, `size?: 'sm'|'md'|'lg'`, `mono?` (fixed-width), `clamp?` (lines shown before "Show all"), `copy?` (the page's own "Copy" button, copying exactly the text: a command to paste in a terminal). Plain text only, no markup.
 - `divider`.
-- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `styles?` (per row of `lines`, its runs in order: `{len, fg?, bg?, bold?, dim?, italic?, underline?, inverse?}`, `len` 1..160 and at most 160 characters a row, a colour a whole number 0..15 or `#rrggbb`, nothing else; change 54), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells). Display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height; its own dark background in both themes, the colours set by the page from the validated values. Changes 51 and 54.
+- `terminal` : `lines: string[]` (at most 40 rows, 160 characters per row; trailing blank rows already removed), `styles?` (per row of `lines`, its runs in order: `{len, fg?, bg?, bold?, dim?, italic?, underline?, inverse?}`, `len` 1..160 and at most 160 characters a row, a colour a whole number 0..15 or `#rrggbb`, nothing else; change 54), `label?` (accessible name, 200 characters), `cursor?: {row, col}` (whole numbers, 0..39 and 0..159, including blank cells), `history?` and `historyStyles?` (the rows that scrolled off the top, at most 500, as `lines` and `styles`; change 57), `interactive?`, `link?`, `linkLabel?` and the `input` event (change 56). Otherwise display only, no events or children; literal text, no wrapping, horizontal scroll and an eight-row minimum height; its own dark background in both themes, the colours set by the page from the validated values. Changes 51 and 54.
 
 The assistant
 - `presence` : `size: 'sm'|'md'|'lg'|'fill'`. The voice animation. A scene

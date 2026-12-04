@@ -40,7 +40,7 @@ use super::{Ctx, Expect, Field, Input, Next, Opt, Step, Workflow, WorkflowDef};
 use crate::brains::{
     self, BrainChoice, BrainsHost, BrainsReport, CliCheck, CliInstall, CliInstallPlan, CliPresence,
     CliSignIn, CliSignInView, CliSignInWay, CliStale, CliTerminalColor, CliTerminalInput,
-    CliTerminalView, SwitchOrigin, Target,
+    CliTerminalRun, CliTerminalView, SwitchOrigin, Target,
 };
 use crate::stage::protocol::Node;
 use async_trait::async_trait;
@@ -87,6 +87,8 @@ const TERMINAL_LINK_ROWS: usize = 8;
 /// to it whatever the host did.
 const TERMINAL_ROWS: usize = 40;
 const TERMINAL_COLS: usize = 160;
+/// The rows of its history (what scrolled off the top) the block takes.
+const TERMINAL_HISTORY: usize = 500;
 
 /// The status poll of a mirrored sign-in screen.
 struct TermPoll {
@@ -175,11 +177,11 @@ fn colour_json(c: CliTerminalColor) -> Option<Value> {
 /// `styles`: one list of runs per row of `lines`, each run cut to what is
 /// left of its row (a host's view is bounded here whatever the host did).
 /// Lengths, colours and flags only: nothing of it is text.
-fn styles_json(view: &CliTerminalView, lines: &[String]) -> Value {
+fn styles_json(styles: &[Vec<CliTerminalRun>], lines: &[String]) -> Value {
     let row = |i: usize, line: &String| -> Value {
         let mut left = line.chars().count();
         let mut out = Vec::new();
-        for run in view.styles.get(i).map_or(&[][..], Vec::as_slice) {
+        for run in styles.get(i).map_or(&[][..], Vec::as_slice) {
             let len = usize::from(run.len).min(left);
             if len == 0 {
                 break;
@@ -1261,7 +1263,7 @@ impl Chooser {
             .map(|(row, col, len)| json!({"row": row, "col": col, "len": len}))
             .collect();
         let mut screen = Node::trusted("sign-in-screen", "terminal")
-            .prop("styles", styles_json(view, &lines))
+            .prop("styles", styles_json(&view.styles, &lines))
             .prop("lines", json!(lines))
             .prop("label", crop(&s.name, 200))
             .prop("interactive", true)
@@ -1270,6 +1272,20 @@ impl Chooser {
                 "linkLabel",
                 tr!(lang, choose_brain::SIGN_IN_TERMINAL_OPEN_PAGE),
             );
+        // What scrolled off the top, the newest rows when a host gave more
+        // than the block takes. Absent when there is none, so that a
+        // screen that never scrolled is the same scene as before.
+        let skip = view.history.len().saturating_sub(TERMINAL_HISTORY);
+        let history: Vec<String> = view.history[skip..]
+            .iter()
+            .map(|l| crop(l, TERMINAL_COLS))
+            .collect();
+        if !history.is_empty() {
+            let styles = view.history_styles.get(skip..).unwrap_or(&[]);
+            screen = screen
+                .prop("historyStyles", styles_json(styles, &history))
+                .prop("history", json!(history));
+        }
         if let Some((row, col)) = view
             .cursor
             .filter(|(r, c)| usize::from(*r) < TERMINAL_ROWS && usize::from(*c) < TERMINAL_COLS)
