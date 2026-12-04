@@ -1,0 +1,125 @@
+/* Settings drawn from the backend's settings document. */
+
+.setting-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.setting-switch-label {
+  font-weight: 550;
+}
+
+.setting-select {
+  max-width: 100%;
+}
+
+.setting-reason {
+  font-style: italic;
+}
+
+.setting-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setting-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.setting-chip .button-icon {
+  width: 26px;
+  min-height: 26px;
+}
+
+.settings-provider {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+
+.settings-provider > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-provider[open] > summary {
+  margin-bottom: 4px;
+}
+
+.settings-provider .settings-section {
+  border: 0;
+  padding-top: 0;
+}
+
+.settings-provider .settings-section > .section-title {
+  display: none;
+}
+
+.settings-section > .section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The voice of each language: one thin line per language. */
+.vpl-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vpl-info {
+  display: inline-flex;
+  color: var(--muted);
+  cursor: help;
+}
+
+.vpl-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--border);
+}
+
+.vpl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 5px;
+  border-block-end: 1px solid var(--border);
+}
+
+.vpl-name {
+  flex: 0 1 14em;
+  min-inline-size: 0;
+}
+
+.vpl-select {
+  flex: 1 1 14em;
+  min-inline-size: 0;
+  max-inline-size: 28rem;
+}
+
+.vpl-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.vpl-none {
+  margin: 0;
+}

@@ -1,0 +1,21 @@
+# L'installation d'un modèle, telle que son bloc de progression la montre.
+
+[texts]
+preparing = "Préparation"
+downloading = "Téléchargement des fichiers"
+installing = "Installation des dépendances"
+finishing = "Finalisation"
+installed = "Installé"
+cancelled = "Installation annulée"
+failed = "Échec de l’installation"
+megabytes = "{{n}} Mo"
+gigabytes = "{{n}} Go"
+hf_token_missing = "Un jeton Hugging Face est nécessaire pour les fichiers protégés : ajoutez le vôtre dans les Réglages (Hugging Face), après avoir accepté les conditions du modèle sur sa page."
+hf_token_invalid = "Hugging Face a refusé le jeton : vérifiez-le dans les Réglages (Hugging Face)."
+hf_terms = "Ce compte Hugging Face n’a pas accepté les conditions du modèle : acceptez-les sur sa page, puis réessayez."
+title = "Installation de {{name}}"
+done_title = "{{name}} est installé"
+failed_title = "L’installation de {{name}} a échoué"
+cancel = "Annuler"
+retry = "Réessayer"
+installed_say = "{{name}} est installé."

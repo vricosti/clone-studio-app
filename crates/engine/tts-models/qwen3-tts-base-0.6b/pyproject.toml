@@ -1,0 +1,38 @@
+# Qwen3-TTS 12Hz 0.6B Base (Alibaba Qwen): the Python project of its adapter.
+# Embedded into the Rust binary (cs-engine `tts_models`) and installed with
+# `uv sync --frozen` into <root>/python-envs/qwen3-tts-base-0.6b/. After any
+# change here run `uv lock` in this directory so uv.lock stays in sync.
+#
+# qwen-tts 0.1.1's declared dependencies are replaced
+# (tool.uv.dependency-metadata) by the same list without gradio, which only
+# its demo uses. torch is not pinned upstream: 2.8.0, OmniVoice's.
+[project]
+name = "clone-studio-tts-qwen3"
+version = "0.1.0"
+requires-python = ">=3.10, <3.14"
+dependencies = [
+    "qwen-tts==0.1.1",
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "transformers==4.57.3",
+    "accelerate==1.12.0",
+    "numpy",
+    "soundfile",
+]
+
+[tool.uv]
+package = false
+
+[[tool.uv.dependency-metadata]]
+name = "qwen-tts"
+version = "0.1.1"
+requires-dist = [
+    "transformers==4.57.3",
+    "accelerate==1.12.0",
+    "librosa",
+    "torchaudio",
+    "soundfile",
+    "sox",
+    "onnxruntime",
+    "einops",
+]

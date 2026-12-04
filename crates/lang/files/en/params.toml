@@ -1,0 +1,16 @@
+# The one question that asks a workflow's parameter, by its type
+# (`cs_server::workflows::params::ask_step`): the same words for every
+# workflow that asks a value of that type.
+
+[texts.ask]
+site = "Which messaging service should it go through?"
+recipient = "Who should it go to? Say or type the name of the discussion."
+voice = "With which voice?"
+text = "What should the message say? Say it or type it."
+send_form = "Send it as a voice message or as a document?"
+value = "What should it be? Say it or type it."
+
+[texts.field]
+recipient = "Name of the person or discussion"
+text = "The message"
+value = "The answer"

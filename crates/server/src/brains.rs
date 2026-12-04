@@ -1,0 +1,762 @@
+//! The assistant's brains (the language models it can think with): which
+//! exist, which the user has set up, and switching between them. Only the
+//! in-app assistant gets this (`Tools::with_brains`), never outside agents.
+//!
+//! The rule, enforced by the host at apply time (`BrainsHost::switch`, over
+//! the settings document's one apply path with [`crate::Actor::BrainSwitch`]):
+//! the assistant may switch only to a brain that is **ready**, i.e. one the
+//! user has already set up in the Settings tab (key or sign-in present, a
+//! model), and may change the model and effort within it. Keys and
+//! endpoints stay the user's. (The privacy notice is information only:
+//! nothing has to be accepted.) A switch asked during a turn takes effect when that turn ends.
+//!
+//! This module holds the shapes, the spoken summary, and the matching of a
+//! spoken target ("Opus", "le modèle local", "Claude Code") against a
+//! listing, so the tools, the stage's chooser and the code-level voice
+//! commands read brains the same way.
+
+use async_trait::async_trait;
+use cs_lang::{Lang, mt, tr};
+use rmcp::schemars::{self, JsonSchema};
+use serde::{Deserialize, Serialize};
+
+use crate::studio::ApiResult;
+
+/// A brain's state: `ready`, or why not.
+pub const READY: &str = "ready";
+
+/// One model a provider offers.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct BrainModel {
+    /// The id requests use (a Claude Code alias such as `opus`, a registry
+    /// id for the local models).
+    pub id: String,
+    /// Its human name and version ("Claude Haiku 5.5"), from the provider's
+    /// list or the app's tables (`catalog::model_name`), when known.
+    pub name: Option<String>,
+    /// One line about it ("Fastest for quick answers"), when known.
+    pub note: Option<String>,
+    /// The model this provider uses now.
+    pub current: bool,
+    /// The effort levels it takes (empty: no effort setting).
+    pub efforts: Vec<String>,
+    /// The level used when none is chosen, when known.
+    pub default_effort: Option<String>,
+    /// The provider's model recommended for conversation: the best trade
+    /// between response time and intelligence (`provider::recommended` in
+    /// cs-agent). A provider chosen with no model of its own starts on it.
+    pub recommended: bool,
+    /// The level set with it when it is filled in that way (`low`; `off`
+    /// for the local model's thinking); `None` on other models.
+    pub recommended_effort: Option<String>,
+    /// Local models: installed on this computer.
+    pub installed: Option<bool>,
+    pub disk_bytes: Option<u64>,
+    /// Local models: the memory it needs once loaded.
+    pub memory_bytes: Option<u64>,
+    /// Local models: `fits`, `tight`, `does_not_fit`, `unknown` (by the
+    /// load rule, counting what loading it frees), or absent when loaded.
+    pub fit: Option<String>,
+    pub available_bytes: Option<u64>,
+    /// Why it cannot be chosen now (not installed, does not fit).
+    pub unavailable: Option<String>,
+}
+
+/// One provider and its state.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct BrainEntry {
+    /// `local`, `anthropic`, `openai`, `custom`, `claude-cli`, `codex-cli`.
+    pub provider: String,
+    pub name: String,
+    /// Where it runs: "this computer", "Anthropic's servers"...
+    pub runs_on: String,
+    /// [`READY`], or why not: `needs_key`, `needs_endpoint`, `needs_model`,
+    /// `not_signed_in`, `cli_missing`, `cli_too_old`,
+    /// `cli_unchecked`, `model_not_installed`, `runtime_missing`,
+    /// `unsupported`, `does_not_fit`, `quota_exhausted`.
+    pub state: String,
+    /// Why not, in plain English.
+    pub why: Option<String>,
+    /// What the user must do (in the Settings tab, or a terminal).
+    pub user_must: Option<String>,
+    /// `quota_exhausted`: when the provider said the limit resets (Unix
+    /// seconds).
+    pub quota_resets_at: Option<u64>,
+    /// The brain answering now.
+    pub current: bool,
+    /// The model this provider would use ('' when a CLI uses its default).
+    pub model: String,
+    pub effort: Option<String>,
+    /// The models it can use: `registry` (local), `fetched` (listed by the
+    /// provider this session), `suggested` (the app's list),
+    /// `claude-code-table` (Claude Code's models, named, from the app's
+    /// table), `catalog` (Codex), `configured` (only the one set).
+    pub models_from: String,
+    pub models: Vec<BrainModel>,
+}
+
+impl BrainEntry {
+    pub fn ready(&self) -> bool {
+        self.state == READY
+    }
+
+    pub fn model(&self, id: &str) -> Option<&BrainModel> {
+        self.models.iter().find(|m| m.id == id)
+    }
+}
+
+/// Every provider, in the settings' order.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct BrainsReport {
+    pub brains: Vec<BrainEntry>,
+    /// A switch asked during the turn now running, applied when it ends.
+    pub pending: Option<BrainChoice>,
+}
+
+impl BrainsReport {
+    /// The brain answering now first, and in every provider its model in
+    /// use first; the rest in the settings' order (`crate::current`).
+    pub fn current_first(mut self) -> Self {
+        use crate::current::{Role, ordered};
+        for b in &mut self.brains {
+            b.models = ordered(
+                std::mem::take(&mut b.models),
+                &[(Role::InUse, &|m: &BrainModel| m.current)],
+            );
+        }
+        self.brains = ordered(self.brains, &[(Role::InUse, &|b: &BrainEntry| b.current)]);
+        self
+    }
+
+    pub fn current(&self) -> Option<&BrainEntry> {
+        self.brains.iter().find(|b| b.current)
+    }
+
+    pub fn get(&self, provider: &str) -> Option<&BrainEntry> {
+        self.brains.iter().find(|b| b.provider == provider)
+    }
+}
+
+/// A brain to switch to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BrainChoice {
+    /// The provider, from list_brains: local, anthropic, openai, custom,
+    /// claude-cli, codex-cli.
+    pub provider: String,
+    /// One of that provider's models, from list_brains. Default: the one
+    /// it uses now.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// One of the model's effort levels, or "default". Default: kept if
+    /// the model takes it, else the provider's default.
+    #[serde(default)]
+    pub effort: Option<String>,
+}
+
+/// Who asks for the switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchOrigin {
+    /// The model, during its turn: applied when the turn ends.
+    Tool,
+    /// A click on the stage, or an utterance matched in code: applied now
+    /// (or at the end of a turn that is running).
+    Direct,
+}
+
+/// What a switch did.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct SwitchOutcome {
+    /// `switched` (applied now), `scheduled` (from the next request: the
+    /// turn running finishes with the brain it started with), `unchanged`.
+    pub status: String,
+    pub provider: String,
+    pub provider_name: String,
+    pub model: String,
+    pub effort: Option<String>,
+    /// Said aloud before the switch takes effect (the app says it itself).
+    pub say_now: String,
+}
+
+#[async_trait]
+pub trait BrainsHost: Send + Sync + 'static {
+    /// Every provider with its state and models (cached lists only: nothing
+    /// is fetched just to list).
+    async fn brains(&self) -> BrainsReport;
+    /// Switches, by the rule of the module doc. `Err` (`forbidden`,
+    /// `unavailable`, `invalid`) with what the user must do when refused;
+    /// nothing changed then.
+    async fn switch(&self, choice: &BrainChoice, origin: SwitchOrigin) -> ApiResult<SwitchOutcome>;
+    /// A user choice during guided setup may need a trip through Settings.
+    async fn configure(&self, choice: &BrainChoice) -> ApiResult<SwitchOutcome> {
+        self.switch(choice, SwitchOrigin::Direct).await
+    }
+    /// Opens the Settings tab (where the user sets brains up).
+    fn open_settings(&self);
+
+    /// The setup cards' programs (`claude-cli`, `codex-cli`, `agy-cli`,
+    /// `opencode-cli`, `grok-cli`) and what was found of each on this computer.
+    async fn clis(&self) -> Vec<(String, CliPresence)> {
+        Vec::new()
+    }
+    /// Where `choice`'s program stands, checked again now: usable (or not
+    /// a CLI), signed out, or to install (missing, or found but unusable)
+    /// with the automatic plan and the manual commands.
+    async fn cli_check(&self, _choice: &BrainChoice) -> ApiResult<CliCheck> {
+        Ok(CliCheck::Ready)
+    }
+    /// Runs the plan shown (or `method`, e.g. `"Homebrew"` on macOS when the
+    /// user picked the alternative install), after the user's trusted
+    /// confirmation. Each output line goes to `on_line`. `Ok`: what to tell
+    /// the user (where it went, and whether a terminal still runs an older
+    /// copy).
+    async fn install_cli(
+        &self,
+        _choice: &BrainChoice,
+        _method: Option<&str>,
+        _on_line: &OnLine,
+        _stop: &tokio_util::sync::CancellationToken,
+    ) -> ApiResult<String> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_INSTALL
+        )))
+    }
+    /// Opens a terminal on the CLI's own sign-in command.
+    async fn open_sign_in(&self, _choice: &BrainChoice) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_TERMINAL
+        )))
+    }
+    /// Opens a terminal on the user's shell, for the commands they run
+    /// themselves (nothing typed for them).
+    async fn open_terminal(&self) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_TERMINAL
+        )))
+    }
+    /// Opens `choice`'s vendor install page (the URL comes from the host's
+    /// own table, never from the caller) in the default browser.
+    async fn open_install_page(&self, _choice: &BrainChoice) -> ApiResult<()> {
+        Err(crate::studio::ApiError::unavailable(mt!(
+            brains::host::NO_BROWSER
+        )))
+    }
+}
+
+/// Receives an installer's output lines (a type alias, so that
+/// `async_trait` keeps the `&str` lifetime higher-ranked).
+pub type OnLine = dyn Fn(&str) + Send + Sync;
+
+/// A CLI's installation, exactly as it will run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliInstallPlan {
+    /// "Codex".
+    pub name: String,
+    /// "official install script", "Homebrew", "npm".
+    pub method: String,
+    /// The official script URL downloaded first, for a script.
+    pub download: Option<String>,
+    /// The command line run.
+    pub command: String,
+    /// The vendor's install page.
+    pub docs: String,
+    /// Preferred methods passed over, with why.
+    pub skipped: Vec<String>,
+}
+
+/// What the user runs to sign in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliSignIn {
+    pub name: String,
+    /// "codex login".
+    pub command: String,
+}
+
+/// What was found of a vendor's program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CliPresence {
+    Missing,
+    Usable,
+    /// Usable once signed in.
+    NeedsSignIn,
+    /// Found, but it cannot be used: never counted as installed.
+    Unusable(CliStale),
+}
+
+/// A copy found that cannot be used (the nearest to usable when several).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliStale {
+    pub path: String,
+    /// As it reported it, or as its npm package says when it does not run.
+    pub version: Option<String>,
+    /// The oldest version the app works with, when this one is older.
+    pub minimum: Option<String>,
+    /// It did not run, or did not report a version.
+    pub broken: bool,
+    /// How to remove it (an old npm global under its own Node), text only.
+    pub uninstall: Option<String>,
+}
+
+/// Where a provider's program stands before setting it up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CliCheck {
+    /// Usable, or not a program: set it up.
+    Ready,
+    SignIn(CliSignIn),
+    /// Missing, or found but unusable.
+    Install(Box<CliInstall>),
+}
+
+/// Installing a program: by the app (after the user's trusted click) or by
+/// the user, from the same table of official methods.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliInstall {
+    /// "Codex".
+    pub name: String,
+    pub stale: Option<CliStale>,
+    /// The automatic installation, or why there is none here.
+    pub plan: Result<CliInstallPlan, String>,
+    /// Optional alternative automatic plan offered alongside `plan` (on
+    /// macOS, Homebrew alongside the standard install script).
+    pub alt_plan: Option<CliInstallPlan>,
+    pub manual: CliManual,
+}
+
+/// The commands a user runs to install a program themselves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliManual {
+    /// This computer's OS first.
+    pub systems: Vec<CliManualOs>,
+    /// The vendor's install page.
+    pub docs: String,
+    /// Run once installed ("codex login"), when the program has one.
+    pub sign_in: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliManualOs {
+    /// "macOS", "Linux", "Windows".
+    pub os: String,
+    pub this_computer: bool,
+    /// (method, command line), preferred first.
+    pub commands: Vec<(String, String)>,
+}
+
+// ---------------------------------------------------------------- words
+
+/// "Claude Opus par Claude Code", "Gemma 4 12B sur cet ordinateur": a
+/// brain as it is said.
+pub fn spoken_brain(lang: Lang, provider: &str, provider_name: &str, model: &str) -> String {
+    let model = spoken_model(model);
+    let model = model.trim();
+    match (provider, model.is_empty()) {
+        ("local", true) => tr!(lang, brains::LOCAL_MODEL),
+        ("local", false) => tr!(lang, brains::LOCALLY, model = model),
+        (_, true) => provider_name.to_string(),
+        (p, false) if p.ends_with("-cli") => {
+            tr!(
+                lang,
+                brains::THROUGH,
+                model = model,
+                provider = provider_name
+            )
+        }
+        _ => format!("{model} ({provider_name})"),
+    }
+}
+
+/// How `id`, one of `b`'s models, is said: its name and version when the
+/// listing has it ("Claude Haiku 5.5"), else [`spoken_model`].
+pub fn model_label(b: &BrainEntry, id: &str) -> String {
+    b.model(id)
+        .and_then(|m| m.name.clone())
+        .unwrap_or_else(|| spoken_model(id))
+}
+
+/// `opus` → "Claude Opus" (the listing names the version when it can);
+/// ids stay ids.
+pub fn spoken_model(model: &str) -> String {
+    match model {
+        "opus" => "Claude Opus".into(),
+        "sonnet" => "Claude Sonnet".into(),
+        "haiku" => "Claude Haiku".into(),
+        "fable" => "Claude Fable".into(),
+        m => m.to_string(),
+    }
+}
+
+/// What is announced before a switch takes effect.
+pub fn announcement(lang: Lang, b: &BrainEntry, model: &str, _scheduled: bool) -> String {
+    let who = spoken_brain(lang, &b.provider, &b.name, model);
+    if b.provider == "local" {
+        tr!(lang, brains::SWITCHING_LOCAL, who = who)
+    } else {
+        tr!(lang, brains::SWITCHING_HOSTED, who = who)
+    }
+}
+
+/// "J'utilise Claude Opus par Claude Code."
+pub fn current_line(lang: Lang, r: &BrainsReport) -> String {
+    match r.current() {
+        Some(b) => {
+            let who = spoken_brain(lang, &b.provider, &b.name, &model_label(b, &b.model));
+            match &b.effort {
+                Some(e) => tr!(lang, brains::USING_EFFORT, who = who, effort = e),
+                None => tr!(lang, brains::USING, who = who),
+            }
+        }
+        None => tr!(lang, brains::NONE),
+    }
+}
+
+/// The tool's one-line summary, fit to be read aloud.
+pub fn summary(r: &BrainsReport) -> String {
+    let mut parts = Vec::new();
+    if let Some(b) = r.current() {
+        let mut s = mt!(brains::summary::NOW, name = b.name);
+        if !b.model.is_empty() {
+            match b.model(&b.model).and_then(|m| m.name.as_deref()) {
+                Some(name) if name != b.model => s.push_str(&mt!(
+                    brains::summary::MODEL_NAMED,
+                    name = name,
+                    id = b.model
+                )),
+                _ => s.push_str(&mt!(brains::summary::MODEL, id = b.model)),
+            }
+        }
+        if let Some(e) = &b.effort {
+            s.push_str(&mt!(brains::summary::EFFORT, effort = e));
+        }
+        if !b.ready() {
+            s.push_str(&mt!(brains::summary::NOT_READY_NOW, state = b.state));
+        }
+        s.push('.');
+        parts.push(s);
+    }
+    let ready: Vec<&str> = r
+        .brains
+        .iter()
+        .filter(|b| b.ready() && !b.current)
+        .map(|b| b.name.as_str())
+        .collect();
+    parts.push(if ready.is_empty() {
+        mt!(brains::summary::NONE_OTHER)
+    } else {
+        mt!(brains::summary::ALSO_READY, names = ready.join(", "))
+    });
+    let not: Vec<String> = r
+        .brains
+        .iter()
+        .filter(|b| !b.ready())
+        .map(|b| format!("{} ({})", b.name, b.state))
+        .collect();
+    if !not.is_empty() {
+        parts.push(mt!(brains::summary::NOT_READY, brains = not.join(", ")));
+    }
+    if let Some(p) = &r.pending {
+        parts.push(mt!(
+            brains::summary::PENDING,
+            provider = p.provider,
+            model = p
+                .model
+                .as_deref()
+                .map(|m| format!(" {m}"))
+                .unwrap_or_default()
+        ));
+    }
+    parts.join(" ")
+}
+
+// ---------------------------------------------------------------- matching
+
+/// Names a provider goes by, folded (lower case, no accents): the
+/// assistant's language's and English's (`brains.toml`).
+pub fn provider_names(lang: Lang, provider: &str) -> Vec<String> {
+    use cs_lang::lex::brains::providers as p;
+    let c = match provider {
+        "local" => p::LOCAL,
+        "anthropic" => p::ANTHROPIC,
+        "openai" => p::OPENAI,
+        "google" => p::GOOGLE,
+        "custom" => p::CUSTOM,
+        "claude-cli" => p::CLAUDE_CLI,
+        "codex-cli" => p::CODEX_CLI,
+        _ => return Vec::new(),
+    };
+    cs_lang::lexicon(lang).forms(c).to_vec()
+}
+
+/// Names a model goes by: its id, its display name, its family ("opus",
+/// "gemma"), normalised.
+pub fn model_names(m: &BrainModel) -> Vec<String> {
+    let mut out = vec![normalise(&m.id)];
+    if let Some(n) = &m.name {
+        out.push(normalise(n));
+    }
+    let id = m.id.to_ascii_lowercase();
+    for family in [
+        "opus", "sonnet", "haiku", "fable", "gemma", "qwen", "mini", "nano",
+    ] {
+        if id.contains(family) {
+            out.push(family.to_string());
+        }
+    }
+    // "gpt-5.4" said "gpt 5 4" or "gpt 5.4".
+    out.push(normalise(&id.replace(['-', '.', '_'], " ")));
+    out.retain(|s| !s.is_empty());
+    out.dedup();
+    out
+}
+
+/// Lower case, accents and punctuation off, single spaces (as the
+/// workflows' voice matching).
+pub fn normalise(text: &str) -> String {
+    cs_engine::stt::junk::normalise(text)
+}
+
+/// What a spoken target names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// One brain (and a model when one was named).
+    One(BrainChoice),
+    /// Several fit: show the chooser.
+    Ambiguous,
+}
+
+/// Reads `target` (the words after "passe sur", "utilise"...) against the
+/// listing: providers by their names (the longest first: "claude code"
+/// before "claude"), then models by theirs. `None` when nothing is named.
+/// Among several fits, the ready ones win; still several: ambiguous.
+pub fn match_target(lang: Lang, target: &str, r: &BrainsReport) -> Option<Target> {
+    let lex = cs_lang::lexicon(lang);
+    let normalized = normalise(target);
+    let target = lex
+        .strip_start(cs_lang::lex::brains::ARTICLES, &normalized)
+        .unwrap_or(normalized);
+    let target = target.as_str();
+    let through = lex.forms(cs_lang::lex::brains::THROUGH);
+    if target.is_empty() {
+        return None;
+    }
+    let mut hits = Vec::new();
+    for brain in &r.brains {
+        let names = provider_names(lang, &brain.provider);
+        if names.iter().any(|n| n == target) {
+            hits.push((brain, None));
+        }
+        for model in &brain.models {
+            let matches = model_names(model).iter().any(|alias| {
+                target == alias
+                    || names.iter().any(|name| {
+                        target == format!("{name} {alias}")
+                            || through.iter().any(|by| {
+                                // "opus par claude code", and the brand
+                                // said before it ("claude opus par …").
+                                target == format!("{alias} {by} {name}")
+                                    || target == format!("claude {alias} {by} {name}")
+                            })
+                    })
+                    || (brain.provider == "claude-cli" && target == format!("claude {alias}"))
+            });
+            if matches {
+                hits.push((brain, Some(model)));
+            }
+        }
+    }
+    if hits.iter().any(|(b, _)| b.ready()) {
+        hits.retain(|(b, _)| b.ready());
+    }
+    match hits.as_slice() {
+        [] => None,
+        [(b, m)] => Some(Target::One(BrainChoice {
+            provider: b.provider.clone(),
+            model: m.map(|m| m.id.clone()),
+            effort: None,
+        })),
+        _ => Some(Target::Ambiguous),
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub fn model(id: &str, efforts: &[&str]) -> BrainModel {
+        BrainModel {
+            id: id.into(),
+            name: None,
+            note: None,
+            current: false,
+            efforts: efforts.iter().map(|s| s.to_string()).collect(),
+            default_effort: None,
+            recommended: false,
+            recommended_effort: None,
+            installed: None,
+            disk_bytes: None,
+            memory_bytes: None,
+            fit: None,
+            available_bytes: None,
+            unavailable: None,
+        }
+    }
+
+    pub fn entry(provider: &str, name: &str, state: &str, models: Vec<BrainModel>) -> BrainEntry {
+        BrainEntry {
+            provider: provider.into(),
+            name: name.into(),
+            runs_on: "x".into(),
+            state: state.into(),
+            why: None,
+            user_must: None,
+            quota_resets_at: None,
+            current: false,
+            model: models.first().map(|m| m.id.clone()).unwrap_or_default(),
+            effort: None,
+            models_from: "registry".into(),
+            models,
+        }
+    }
+
+    pub fn report() -> BrainsReport {
+        let mut local = entry(
+            "local",
+            "Local model",
+            READY,
+            vec![
+                model("gemma-4-12b-it-q4_k_m", &["on"]),
+                model("qwen3.5-9b-q4_k_m", &[]),
+            ],
+        );
+        local.models[0].name = Some("Gemma 4 12B".into());
+        let anthropic = entry(
+            "anthropic",
+            "Claude (Anthropic)",
+            "needs_key",
+            vec![model("claude-opus-5-5", &["low", "high"])],
+        );
+        let mut cc = entry(
+            "claude-cli",
+            "Claude Code (CLI)",
+            READY,
+            ["sonnet", "haiku", "opus", "fable"]
+                .iter()
+                .map(|m| model(m, &["low", "high"]))
+                .collect(),
+        );
+        cc.current = true;
+        let codex = entry(
+            "codex-cli",
+            "Codex (CLI)",
+            READY,
+            vec![model("gpt-6-luna", &["low"])],
+        );
+        let openai = entry(
+            "openai",
+            "ChatGPT (OpenAI)",
+            READY,
+            vec![model("gpt-5.4", &[])],
+        );
+        let google = entry(
+            "google",
+            "Google (Gemini)",
+            READY,
+            vec![model("gemini-3.8-flash", &["low"])],
+        );
+        BrainsReport {
+            brains: vec![local, anthropic, openai, google, cc, codex],
+            pending: None,
+        }
+    }
+
+    #[test]
+    fn the_brain_in_use_and_its_model_come_first() {
+        let mut r = report();
+        let cc = r
+            .brains
+            .iter_mut()
+            .find(|b| b.provider == "claude-cli")
+            .unwrap();
+        cc.model = "opus".into();
+        cc.models[2].current = true;
+        let r = r.current_first();
+        let order: Vec<&str> = r.brains.iter().map(|b| b.provider.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                "claude-cli",
+                "local",
+                "anthropic",
+                "openai",
+                "google",
+                "codex-cli"
+            ]
+        );
+        let models: Vec<&str> = r.brains[0].models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(models, ["opus", "sonnet", "haiku", "fable"]);
+        // Again: nothing moves.
+        assert_eq!(r.clone().current_first(), r);
+    }
+
+    fn one(text: &str) -> Option<(String, Option<String>)> {
+        match match_target(Lang::French, text, &report())? {
+            Target::One(c) => Some((c.provider, c.model)),
+            Target::Ambiguous => Some(("?".into(), None)),
+        }
+    }
+
+    #[test]
+    fn spoken_targets() {
+        let p = |s: &str, m: Option<&str>| Some((s.to_string(), m.map(String::from)));
+        assert_eq!(one("le modèle local"), p("local", None));
+        assert_eq!(one("Gemma"), p("local", Some("gemma-4-12b-it-q4_k_m")));
+        assert_eq!(one("Qwen"), p("local", Some("qwen3.5-9b-q4_k_m")));
+        assert_eq!(one("Claude Code"), p("claude-cli", None));
+        // Opus: the API's is not set up, Claude Code's is.
+        assert_eq!(one("Opus"), p("claude-cli", Some("opus")));
+        assert_eq!(
+            one("Claude Opus par Claude Code"),
+            p("claude-cli", Some("opus"))
+        );
+        assert_eq!(one("Codex"), p("codex-cli", None));
+        assert_eq!(one("ChatGPT (Codex)"), p("codex-cli", None));
+        assert_eq!(one("ChatGPT"), p("openai", None));
+        assert_eq!(one("Gemini"), p("google", None));
+        assert_eq!(one("Google"), p("google", None));
+        // Claude alone is the API (not set up): still that one, the host
+        // says what is missing.
+        assert_eq!(one("Claude"), p("anthropic", None));
+        assert_eq!(one("Claude Opus"), p("claude-cli", Some("opus")));
+        assert_eq!(one("gpt 5.4"), p("openai", Some("gpt-5.4")));
+        // Codex's and ChatGPT's both fit "luna or 5.4"? No: two providers
+        // named, two ready: the chooser.
+        assert_eq!(one("Codex ou ChatGPT"), None);
+        assert_eq!(one("Opus pour écrire un poème"), None);
+        assert_eq!(one("la météo"), None);
+        assert_eq!(one(""), None);
+    }
+
+    #[test]
+    fn words_for_speech() {
+        let r = report();
+        assert_eq!(
+            current_line(Lang::French, &r),
+            "J'utilise Claude Sonnet par Claude Code (CLI)."
+        );
+        let b = r.get("claude-cli").unwrap();
+        assert_eq!(
+            announcement(Lang::French, b, "opus", true),
+            "Je passe sur Claude Opus par Claude Code (CLI) ; vos prochaines demandes lui seront envoyées."
+        );
+        let l = r.get("local").unwrap();
+        assert!(announcement(Lang::English, l, "", false).contains("stay on this computer"));
+        let s = summary(&r);
+        assert!(
+            s.starts_with("Now: Claude Code (CLI), model sonnet."),
+            "{s}"
+        );
+        assert!(
+            s.contains("Not ready: Claude (Anthropic) (needs_key)"),
+            "{s}"
+        );
+    }
+}

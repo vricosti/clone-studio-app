@@ -1,0 +1,97 @@
+# Machine-written (Dutch): awaits review by a native speaker.
+
+[texts]
+installed_on_this_computer = "Geïnstalleerd op deze computer"
+installed_sign_in_needed = "Geïnstalleerd; inloggen nodig"
+clone_studio_can_install_the = "Clone Studio kan de huidige versie installeren."
+not_installed_clone_studio_can = "Niet geïnstalleerd: Clone Studio kan het installeren"
+command_line_tool = "opdrachtregelprogramma"
+ready = "Klaar"
+api_key_billed_per_use = "API-sleutel, betaald per gebruik"
+on_this_computer = "Op deze computer"
+fits_in_memory_here = "past hier in het geheugen"
+tight_in_memory_here = "krap in het geheugen hier"
+does_not_fit_in_memory = "past hier niet in het geheugen"
+local_llm = "Lokale LLM"
+other_options = "Andere opties"
+a_provider_s_api_key = "De API-sleutel van een aanbieder, of een lokaal model op deze computer"
+install = "Installeren"
+i_have_read_the_command = "Ik heb de opdracht hierboven gelezen: Clone Studio mag dit officiële installatieprogramma downloaden en uitvoeren."
+yes_install = "Ja, installeren"
+yes_install_standard = "Ja, standaardinstallatie"
+yes_install_homebrew = "Installeren met Homebrew"
+or_with_method = "Of met {{method}}:"
+no_i_will_do_it = "Nee, ik doe het zelf"
+method = "Methode:"
+downloaded_first_from_the_official = "Eerst gedownload van de officiële site (HTTPS):"
+then_run = "Voer daarna uit:"
+not_used = "Niet gebruikt:"
+no_sudo_for_your_account = "Geen sudo, alleen voor je account. Documentatie:"
+done_check = "Klaar, controleren"
+open_a_terminal = "Een terminal openen"
+open_the_install_page = "De installatiepagina openen"
+let_clone_studio_install_it = "Clone Studio laten installeren"
+run_one_of_these_commands = "Voer een van deze opdrachten uit in een terminal (de eerste is de aanbevolen methode):"
+this_computer = "deze computer"
+then_sign_in_to_your = "Log daarna in bij je account:"
+to_remove_the_old_version = "Om de oude versie te verwijderen (je terminal kan die nog starten):"
+install_page = "Installatiepagina:"
+sign_in_to = "Inloggen bij"
+sign_in_happens_in_the = "Het inloggen gebeurt in het programma van de aanbieder en in je browser: Clone Studio ziet je inloggegevens nooit."
+an_api_key_is_entered = "Een API-sleutel vul je in bij Instellingen; het lokale model wordt op deze computer geïnstalleerd."
+recommended_for_conversation = "Aanbevolen voor gesprekken"
+model = "Model"
+the_recommended_model_answers_quickly = "Het aanbevolen model antwoordt snel, met een laag denkniveau. Tragere modellen antwoorden later."
+continue = "Doorgaan"
+installation_cancelled = "Installatie geannuleerd."
+not_signed_in_yet_finish = "Nog niet ingelogd. Rond het inloggen af in de terminal en controleer daarna opnieuw."
+tick_the_box_to_confirm = "Vink het vakje aan om te bevestigen."
+checking = "Bezig met controleren…"
+terminal_opened_paste_a_command = "Terminal geopend: plak daar een opdracht en druk dan op ‘Klaar, controleren’."
+install_page_opened_in_your = "Installatiepagina geopend in je browser."
+choose_an_action_shown = "Kies een getoonde actie."
+terminal_opened_sign_in_then = "Terminal geopend: log in en druk dan op ‘Klaar, controleren’."
+answer_the_step_shown = "Beantwoord de getoonde stap."
+which_provider_would_you_like = "Welke aanbieder wil je gebruiken?"
+in_use = "In gebruik"
+recommended_for_conversation_2 = " · Aanbevolen voor gesprekken"
+assistant_brains = "Intelligentieaanbieder"
+previous = "Vorige"
+next = "Volgende"
+official_script = "Officieel installatiescript"
+gigabytes = "{{size}} GB"
+of_memory = "{{size}} geheugen"
+would_you_like_clone_studio = "Wil je dat Clone Studio {{name}} downloadt en installeert?"
+is_not_installed_on_this = "{{name}} is niet geïnstalleerd op deze computer. Wil je dat Clone Studio het downloadt en installeert?"
+install_yourself = "{{name}} zelf installeren"
+setting_up = "{{name}} wordt ingesteld…"
+install_current = "Wil je dat Clone Studio de huidige versie downloadt en installeert?"
+manual_say_sign_in = "Hier zijn de opdrachten om {{name}} zelf te installeren. Voer er een uit in een terminal, log in met ‘{{cmd}}’ en druk dan op ‘Klaar, controleren’."
+manual_say = "Hier zijn de opdrachten om {{name}} zelf te installeren. Voer er een uit in een terminal en druk dan op ‘Klaar, controleren’."
+still_missing = "{{name}} is nog steeds niet te vinden op deze computer. Controleer of de opdracht zonder fout is afgerond en controleer dan opnieuw."
+sign_in_say = "{{name}} is geïnstalleerd. Log in bij je account: ik kan een terminal openen met ‘{{command}}’, zeg dan ‘controleren’."
+cannot_install_here = "Clone Studio kan het hier niet automatisch installeren: {{why}}"
+model_title = "Model van {{name}}"
+model_say = "{{name}} is klaar. Houd het aanbevolen model of kies een ander, en ga dan door."
+installing = "{{name}} wordt geïnstalleerd…"
+still_sign_in = "{{name}} is geïnstalleerd. Je moet nog inloggen."
+
+[texts.stale]
+version_in = "{{version}}, in {{dir}}"
+in = "in {{dir}}"
+old_broken = "Er is een oude versie van {{tool}} gevonden ({{at}}): die start niet en kan niet worden gebruikt."
+old = "Er is een oude versie van {{tool}} gevonden ({{at}}): die kan niet worden gebruikt ({{min}} of nieuwer is nodig)."
+broken = "Er is een kopie van {{tool}} gevonden ({{at}}): die start niet en kan niet worden gebruikt."
+
+[lexicon]
+check = ["controleren", "controleer", "klaar", "check"]
+terminal = ["terminal", "open de terminal", "terminal openen"]
+actually = ["eigenlijk", "toch", "liever"]
+
+[lexicon.provider]
+agy = []
+claude = []
+codex = []
+opencode = []
+grok = []
+local = ["lokaal", "lokale llm", "lokaal model"]

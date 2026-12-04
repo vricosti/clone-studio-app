@@ -1,0 +1,9 @@
+id = "whatsapp"
+name = "WhatsApp"
+hosts = ["web.whatsapp.com"]
+open = "https://web.whatsapp.com/"
+said = ["whatsapp", "what's app", "whats app", "whatsap", "watsapp"]
+
+[send]
+audio = ["voice_message", "document"]
+other = ["document"]

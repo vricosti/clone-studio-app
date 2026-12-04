@@ -1,0 +1,108 @@
+# Chatterbox Multilingual v3 (Resemble AI), run by chatterbox-server (engine
+# kind chatterbox-server: crates/engine/src/chatterbox/), the resident
+# server of our ggml port. Data only: the kind is code (the runtime, its
+# process, the requests); this entry describes the model. The two files are
+# our GGUF conversion of upstream's checkpoint (ResembleAI/chatterbox at
+# 5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18), quantised to Q4_0; revision,
+# sizes and LFS hashes read from the Hugging Face API on 2026-12-03.
+id = "chatterbox-mtl"
+engine = "chatterbox-server"
+name = "Chatterbox Multilingual"
+description = "Resemble AI's multilingual voice cloning model (v3, about 0.5B parameters), run by a native ggml server: it clones a voice from 6 to 10 seconds of audio without a transcript and speaks 18 languages."
+upstream = [
+    "https://github.com/resemble-ai/chatterbox",
+    "https://huggingface.co/ResembleAI/chatterbox",
+    "https://github.com/vricosti/chatterbox.cpp",
+    "https://huggingface.co/vricosti/chatterbox-multilingual-gguf",
+]
+engine_tag = "chatterbox-mtl-v3-gguf-39f292d"
+# The five conditioning tensors behind a small header, as written by the
+# server's POST /v1/voices (`voice_file`).
+profile_file = "voice.cbv"
+sample_rate = 24000
+# About 4 GB of video memory on a GPU: never next to the local language
+# model, whose layers want the same memory.
+residency = "like-omnivoice"
+spoken_names = ["chatterbox", "chatter box", "chatterbox multilingual"]
+notes = [
+    "The native runtime (chatterbox-server and the ggml libraries) is built by us from github.com/vricosti/chatterbox.cpp; its size is the kind's estimate (chatterbox::RUNTIME_BYTES_ESTIMATE), added to the files below. Not bundled with the app yet: a development build directory is needed (CLONE_STUDIO_CHATTERBOX_BUILD).",
+    "Measured on 2026-12-03 on Windows (i7-10700K, Radeon RX 5700 XT, Vulkan): models loaded in about 0.6 s; 7.4 s of speech in 11.9 s with a cloned voice, 2.0 s in 1.2 s with the built-in one; on the CPU 6.7 s of speech in 38 s. Nothing was heard by a person; a speech-to-text model read an English and a French sentence back, one French word wrong in one of them.",
+    "With a cloned voice the length of the speech varies with the sampler's seed (one short sentence came out between 0.8 and 9.9 s over six seeds, the same through upstream's command-line tool): the port's behaviour, not checked against the original PyTorch model.",
+    "The C++ tokenizer handles 18 of the model's 23 languages: Hebrew, Hindi, Japanese, Russian and Chinese are not offered.",
+    "No watermark: the port does not apply Resemble AI's Perth watermark, which the original Python package adds to every output.",
+    "A reference of 5 s or less is refused (undersized conditioning); the reference should be in the language it will speak, or the output inherits its accent (model card).",
+    "Voices cloned with the former Python version of this entry (profile voice.pt) cannot speak with this one: clone them again.",
+]
+
+[license]
+code = "MIT"
+code_url = "https://github.com/vricosti/chatterbox.cpp/blob/main/LICENSE"
+weights = "MIT"
+weights_url = "https://huggingface.co/vricosti/chatterbox-multilingual-gguf"
+commercial_use = true
+notice = "Chatterbox is Copyright (c) 2025 Resemble AI (MIT). This native version adds no watermark to what it generates."
+
+[capabilities]
+clones = true
+needs_transcript = false
+reference_secs = [6.0, 10.0]
+languages = ["ar", "da", "de", "el", "en", "es", "fi", "fr", "it", "ko", "ms", "nl", "no", "pl", "pt", "sv", "sw", "tr"]
+streaming = false
+speed = false
+style_controls = ["exaggeration", "cfg_weight", "temperature"]
+watermark = false
+
+[[presets]]
+id = "default"
+name = "Default voice"
+language = "en"
+note = "upstream's built-in voice (conds.pt, embedded in the model files); whose voice it is is not documented; it can speak every language of the model, with an accent"
+
+# The server's two model files, in the order the kind reads them: T3 (text
+# to speech tokens, with the tokenizer and the built-in voice), then S3Gen
+# (speech tokens to audio, with the voice encoders used to clone).
+[[files]]
+path = "chatterbox-t3-mtl-q4_0.gguf"
+repo = "vricosti/chatterbox-multilingual-gguf"
+revision = "39f292db4f3c6295e0cdd41afe14cc227b8baae3"
+size = 344985408
+sha256 = "d886fba27183c3000becb096b1a16526fafb67fe7abd541d7901040931524d16"
+[[files]]
+path = "chatterbox-s3gen-mtl-q4_0.gguf"
+repo = "vricosti/chatterbox-multilingual-gguf"
+revision = "39f292db4f3c6295e0cdd41afe14cc227b8baae3"
+size = 788379872
+sha256 = "b46b18adb0dc69be107c7e5a8c2a4b331e7e28193babd4167c803032a211de58"
+
+[memory]
+source = "measured"
+min_bytes = 1100000000
+max_bytes = 2300000000
+note = "working set of chatterbox-server on 2026-12-03 on Windows x64 (i7-10700K, Radeon RX 5700 XT), both Q4_0 files loaded, one clone and one sentence: on the CPU 1.07 GB loaded, 2.27 GB peak; on Vulkan 0.84 GB loaded, 1.36 GB peak, plus about 3.96 GB of dedicated video memory"
+
+# What the user may set (`model_params`): two fields of the server's
+# generate request, upstream's defaults at 0.5. Narrow ranges around them;
+# not verified by a trial.
+[[parameters]]
+key = "exaggeration"
+labels = { en = "Expressiveness", fr = "Expressivité", de = "Ausdrucksstärke", es = "Expresividad", it = "Espressività", pt = "Expressividade", nl = "Expressiviteit", zh = "表现力", ja = "表現の強さ", ko = "표현력", ar = "التعبيرية", he = "הבעה" }
+help = "How emphatic the speech is: 0.5 is upstream's default; higher is more dramatic and may sound less natural. Not verified."
+type = "number"
+min = 0.3
+max = 0.8
+step = 0.05
+default = 0.5
+affectsOutput = true
+verified = false
+
+[[parameters]]
+key = "cfg_weight"
+labels = { en = "Adherence to the voice", fr = "Fidélité à la voix", de = "Treue zur Stimme", es = "Fidelidad a la voz", it = "Fedeltà alla voce", pt = "Fidelidade à voz", nl = "Trouw aan de stem", zh = "贴近原声的程度", ja = "声への忠実さ", ko = "목소리 충실도", ar = "الالتزام بالصوت", he = "נאמנות לקול" }
+help = "How closely the speech follows the cloned voice and its pace: 0.5 is upstream's default; lower is slower and looser. Not verified."
+type = "number"
+min = 0.3
+max = 0.7
+step = 0.05
+default = 0.5
+affectsOutput = true
+verified = false

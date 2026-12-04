@@ -1,0 +1,11 @@
+# De eigen teksten van elke catalogusvermelding, op de id van de vermelding.
+
+[texts.clone_summary]
+omnivoice = "Kloont uit 3 tot 10 seconden audio en de tekst ervan, in veel talen; ontwerpt ook stemmen."
+zonos3_mini = "Kloont uit alleen de opname, zonder tekst; licht (ongeveer 1,2 GB)."
+kokoro = "Alleen kant-en-klare stemmen: kloont niet."
+voxtral_tts = "Alleen kant-en-klare stemmen: kloont niet."
+chatterbox_mtl = "Kloont uit 6 tot 10 seconden zonder tekst, in 18 talen."
+pocket_tts = "Klein, draait op de processor; kloont uit een korte opname zodra de beschermde bestanden zijn geïnstalleerd."
+qwen3_tts_base_0_6b = "Kloont uit een opname en de tekst ervan."
+breeze_tts_2 = "Kloont uit een opname en de tekst ervan."

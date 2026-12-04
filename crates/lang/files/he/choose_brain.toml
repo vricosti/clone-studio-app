@@ -1,0 +1,97 @@
+# Machine-written (Hebrew): awaits review by a native speaker.
+
+[texts]
+installed_on_this_computer = "מותקן במחשב הזה"
+installed_sign_in_needed = "מותקן; נדרשת התחברות"
+clone_studio_can_install_the = "Clone Studio יכול להתקין את הגרסה הנוכחית."
+not_installed_clone_studio_can = "לא מותקן: Clone Studio יכול להתקין אותו"
+command_line_tool = "כלי שורת פקודה"
+ready = "מוכן"
+api_key_billed_per_use = "מפתח API, חיוב לפי שימוש"
+on_this_computer = "במחשב הזה"
+fits_in_memory_here = "נכנס בזיכרון כאן"
+tight_in_memory_here = "בקושי נכנס בזיכרון כאן"
+does_not_fit_in_memory = "לא נכנס בזיכרון כאן"
+local_llm = "מודל שפה מקומי"
+other_options = "אפשרויות אחרות"
+a_provider_s_api_key = "מפתח API של ספק, או מודל מקומי במחשב הזה"
+install = "להתקין"
+i_have_read_the_command = "קראתי את הפקודה למעלה: Clone Studio רשאי להוריד ולהריץ את תוכנת ההתקנה הרשמית הזאת."
+yes_install = "כן, להתקין"
+yes_install_standard = "כן, התקנה רגילה"
+yes_install_homebrew = "להתקין עם Homebrew"
+or_with_method = "או עם {{method}}:"
+no_i_will_do_it = "לא, אעשה את זה בעצמי"
+method = "שיטה:"
+downloaded_first_from_the_official = "יורד קודם מהאתר הרשמי (HTTPS):"
+then_run = "ואז להריץ:"
+not_used = "לא בשימוש:"
+no_sudo_for_your_account = "בלי sudo, לחשבון שלכם בלבד. תיעוד:"
+done_check = "סיימתי, לבדוק"
+open_a_terminal = "לפתוח טרמינל"
+open_the_install_page = "לפתוח את דף ההתקנה"
+let_clone_studio_install_it = "לתת ל-Clone Studio להתקין אותו"
+run_one_of_these_commands = "יש להריץ אחת מהפקודות האלה בטרמינל (הראשונה היא השיטה המומלצת):"
+this_computer = "המחשב הזה"
+then_sign_in_to_your = "ואז להתחבר לחשבון שלכם:"
+to_remove_the_old_version = "כדי להסיר את הגרסה הישנה (ייתכן שהטרמינל עדיין מריץ אותה):"
+install_page = "דף ההתקנה:"
+sign_in_to = "להתחבר אל"
+sign_in_happens_in_the = "ההתחברות מתבצעת בתוכנה של הספק ובדפדפן שלכם: Clone Studio לעולם לא רואה את פרטי ההתחברות שלכם."
+an_api_key_is_entered = "מפתח API מוזן בהגדרות; המודל המקומי מותקן במחשב הזה."
+recommended_for_conversation = "מומלץ לשיחה"
+model = "מודל"
+the_recommended_model_answers_quickly = "המודל המומלץ עונה מהר, במאמץ נמוך. מודלים איטיים יותר עונים מאוחר יותר."
+continue = "להמשיך"
+installation_cancelled = "ההתקנה בוטלה."
+not_signed_in_yet_finish = "עדיין אין התחברות. יש לסיים את ההתחברות בטרמינל, ואז לבדוק שוב."
+tick_the_box_to_confirm = "יש לסמן את התיבה כדי לאשר."
+checking = "בודק…"
+terminal_opened_paste_a_command = "הטרמינל נפתח: יש להדביק בו פקודה, ואז ללחוץ על “סיימתי, לבדוק”."
+install_page_opened_in_your = "דף ההתקנה נפתח בדפדפן שלכם."
+choose_an_action_shown = "יש לבחור אחת מהפעולות המוצגות."
+terminal_opened_sign_in_then = "הטרמינל נפתח: יש להתחבר, ואז ללחוץ על “סיימתי, לבדוק”."
+answer_the_step_shown = "יש לענות על השלב המוצג."
+which_provider_would_you_like = "באיזה ספק להשתמש?"
+in_use = "בשימוש"
+recommended_for_conversation_2 = " · מומלץ לשיחה"
+assistant_brains = "ספק הבינה"
+previous = "הקודם"
+next = "הבא"
+official_script = "סקריפט ההתקנה הרשמי"
+gigabytes = "{{size}} GB"
+of_memory = "{{size}} של זיכרון"
+would_you_like_clone_studio = "ש-Clone Studio יוריד ויתקין את {{name}}?"
+is_not_installed_on_this = "{{name}} לא מותקן במחשב הזה. ש-Clone Studio יוריד ויתקין אותו?"
+install_yourself = "להתקין את {{name}} בעצמכם"
+setting_up = "מגדיר את {{name}}…"
+install_current = "ש-Clone Studio יוריד ויתקין את הגרסה הנוכחית?"
+manual_say_sign_in = "הנה הפקודות להתקנת {{name}} בעצמכם. יש להריץ אחת מהן בטרמינל, להתחבר עם “{{cmd}}”, ואז ללחוץ על “סיימתי, לבדוק”."
+manual_say = "הנה הפקודות להתקנת {{name}} בעצמכם. יש להריץ אחת מהן בטרמינל, ואז ללחוץ על “סיימתי, לבדוק”."
+still_missing = "עדיין לא ניתן למצוא את {{name}} במחשב הזה. יש לוודא שהפקודה הסתיימה בלי שגיאה, ואז לבדוק שוב."
+sign_in_say = "{{name}} מותקן. יש להתחבר לחשבון: אני יכול לפתוח טרמינל על “{{command}}”, ואז לומר “לבדוק”."
+cannot_install_here = "Clone Studio לא יכול להתקין אותו אוטומטית כאן: {{why}}"
+model_title = "המודל של {{name}}"
+model_say = "{{name}} מוכן. אפשר להשאיר את המודל המומלץ או לבחור אחר, ואז להמשיך."
+installing = "מתקין את {{name}}…"
+still_sign_in = "{{name}} מותקן. עדיין צריך להתחבר."
+
+[texts.stale]
+version_in = "{{version}}, ב-{{dir}}"
+in = "ב-{{dir}}"
+old_broken = "נמצאה גרסה ישנה של {{tool}} ({{at}}): היא לא פועלת ואי אפשר להשתמש בה."
+old = "נמצאה גרסה ישנה של {{tool}} ({{at}}): אי אפשר להשתמש בה (נדרשת {{min}} ומעלה)."
+broken = "נמצא עותק של {{tool}} ({{at}}): הוא לא פועל ואי אפשר להשתמש בו."
+
+[lexicon]
+check = ["לבדוק", "תבדוק", "תבדקי", "בדוק", "סיימתי"]
+terminal = ["טרמינל", "תפתח את הטרמינל", "מסוף"]
+actually = ["בעצם", "למעשה"]
+
+[lexicon.provider]
+agy = []
+claude = ["קלוד", "קלוד קוד"]
+codex = ["צ'אט ג'י פי טי", "קודקס"]
+opencode = []
+grok = ["גרוק"]
+local = ["מקומי", "מודל מקומי"]

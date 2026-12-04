@@ -1,0 +1,524 @@
+//! Installing a vendor CLI from the first-run brain choice, over cs-agent
+//! `cli::install` (the methods, the pinned download, the run) and
+//! `cli::discover` (every copy found, the usable one preferred). The stage's
+//! `choose_brain` workflow asks the question, takes the user's trusted
+//! click or shows the manual commands; this file only says where each
+//! program stands, finds the plan and the manual commands (one table for
+//! both), runs the plan, and checks the program again (path, version,
+//! sign-in). No restart is needed: the CLI is run by the absolute path
+//! discovery finds, and its status is re-probed.
+use crate::{assistant, cli_brain::CliBrains, state::AppState};
+use cs_agent::ProviderKind;
+use cs_agent::cli::install::{self, InstallPlan, Os, Prereqs, Vendor};
+use cs_agent::cli::{Version, discover};
+use cs_server::{
+    ApiError, ApiResult, BrainChoice, CliCheck, CliInstall, CliInstallPlan, CliManual, CliManualOs,
+    CliPresence, CliSignIn, CliStale,
+};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tauri::{AppHandle, Manager};
+use tokio_util::sync::CancellationToken;
+
+/// The setup cards' programs.
+const SETUP_CLIS: [&str; 5] = [
+    "claude-cli",
+    "codex-cli",
+    "agy-cli",
+    "opencode-cli",
+    "grok-cli",
+];
+
+fn home() -> ApiResult<PathBuf> {
+    cs_agent::cli::platform::user_home()
+        .ok_or_else(|| ApiError::unavailable("Home directory unavailable."))
+}
+
+fn kind_of(provider: &str) -> Option<ProviderKind> {
+    ProviderKind::ALL
+        .into_iter()
+        .find(|k| k.is_cli() && k.as_str() == provider)
+}
+
+async fn configured(app: &AppHandle, provider: &str) -> Option<String> {
+    let kind = kind_of(provider)?;
+    app.state::<AppState>()
+        .settings
+        .lock()
+        .await
+        .assistant_providers
+        .get(kind)
+        .cli_path
+        .clone()
+        .filter(|p| !p.trim().is_empty())
+}
+
+async fn lang(app: &AppHandle) -> cs_lang::Lang {
+    cs_lang::Lang::from_code(&assistant::language_of(
+        &*app.state::<AppState>().settings.lock().await,
+    ))
+}
+
+/// A copy that cannot be used, as the cards and steps describe it. A copy
+/// that does not run still says its npm package's version, and counts as
+/// old when that version is below the one the app needs.
+fn stale(vendor: Vendor, path: &Path, reported: Option<String>, too_old: bool) -> CliStale {
+    let minimum = vendor.kind().map(|k| k.minimum_version());
+    let version = reported.or_else(|| discover::package_version(path));
+    let old = too_old
+        || matches!((version.as_deref().and_then(Version::find), minimum),
+            (Some(v), Some(min)) if v < min);
+    CliStale {
+        path: path.display().to_string(),
+        version,
+        minimum: minimum.filter(|_| old).map(|m| m.to_string()),
+        broken: !too_old,
+        uninstall: install::uninstall_hint(vendor, path),
+    }
+}
+
+/// Where `provider`'s program stands (`force`: checked again now).
+async fn presence(app: &AppHandle, provider: &str, force: bool) -> CliPresence {
+    let (Some(vendor), Ok(home)) = (Vendor::for_choice(provider), home()) else {
+        return CliPresence::Missing;
+    };
+    let path = configured(app, provider).await;
+    if let Some(kind) = kind_of(provider)
+        && vendor.kind().is_some()
+    {
+        let Some(st) = app
+            .state::<CliBrains>()
+            .status(kind, path.as_deref(), force)
+            .await
+        else {
+            return CliPresence::Missing;
+        };
+        if st.usable {
+            return CliPresence::Usable;
+        }
+        if st.problem.as_deref() == Some("cli-not-logged-in") {
+            return CliPresence::NeedsSignIn;
+        }
+        return match st.path.as_deref().filter(|_| st.installed) {
+            Some(p) => CliPresence::Unusable(stale(
+                vendor,
+                Path::new(p),
+                st.version.clone(),
+                st.problem.as_deref() == Some("cli-too-old"),
+            )),
+            None => CliPresence::Missing,
+        };
+    }
+    // A program the app does not check further (Grok): the first copy that
+    // reports a version.
+    let copies = match path.as_deref() {
+        Some(p) => vendor.locate(&home, Some(p)).await.into_iter().collect(),
+        None => vendor.candidates(&home),
+    };
+    for p in &copies {
+        let version = reported_version(p).await;
+        log::info!(
+            "cli discovery: {} candidate {}: version {}",
+            vendor.name(),
+            p.display(),
+            version.as_deref().unwrap_or("?")
+        );
+        if version.is_some() {
+            return CliPresence::Usable;
+        }
+    }
+    match copies.first() {
+        Some(p) => CliPresence::Unusable(stale(vendor, p, None, false)),
+        None => CliPresence::Missing,
+    }
+}
+
+/// `<program> --version`, run with its own folder and the system's on PATH.
+/// Windows: the system's PATH is the registry's (machine then user), since
+/// an npm `.cmd` shim runs `node` from wherever Node's installer put it.
+async fn reported_version(program: &Path) -> Option<String> {
+    let mut dirs: Vec<PathBuf> = program
+        .parent()
+        .map(Path::to_path_buf)
+        .into_iter()
+        .collect();
+    if cfg!(windows) {
+        dirs.extend(cs_agent::cli::platform::registry_path());
+    } else {
+        dirs.extend(["/usr/bin", "/bin", "/usr/sbin", "/sbin"].map(PathBuf::from));
+    }
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.arg("--version")
+        .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
+        .kill_on_drop(true);
+    // A console program: no window flashes on Windows.
+    cs_engine::children::no_window(&mut cmd);
+    let out = tokio::time::timeout(Duration::from_secs(10), cmd.output())
+        .await
+        .ok()?
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Version::find(&String::from_utf8_lossy(&out.stdout)).map(|v| v.to_string())
+}
+
+/// The setup cards' programs and what was found of each.
+pub async fn clis(app: &AppHandle) -> Vec<(String, CliPresence)> {
+    let mut out = Vec::new();
+    for id in SETUP_CLIS {
+        out.push((id.to_string(), presence(app, id, false).await));
+    }
+    out
+}
+
+/// The commands to install `vendor` by hand: every OS of the table, this
+/// computer's first.
+pub fn manual(vendor: Vendor) -> CliManual {
+    let this = Os::current();
+    CliManual {
+        systems: vendor
+            .manual_all(this)
+            .into_iter()
+            .map(|(os, commands)| CliManualOs {
+                os: os.name().into(),
+                this_computer: os == this,
+                commands: commands
+                    .into_iter()
+                    .map(|c| (c.method.to_string(), c.line))
+                    .collect(),
+            })
+            .collect(),
+        docs: vendor.docs().into(),
+        sign_in: vendor.sign_in_command().map(String::from),
+    }
+}
+
+fn shown_plan(p: &InstallPlan) -> CliInstallPlan {
+    CliInstallPlan {
+        name: p.vendor.name().into(),
+        method: p.method.name().into(),
+        download: p.download.clone(),
+        command: p.command.clone(),
+        docs: p.docs.into(),
+        skipped: p.skipped.clone(),
+    }
+}
+
+/// Available automatic plans for `vendor`, with the login PATH they were
+/// chosen with. On macOS, when both the primary method and Homebrew are
+/// available, both are returned so the user can choose. Refused when the user
+/// set a path in Settings: installing elsewhere would not change what the app
+/// runs.
+async fn find_plans(
+    app: &AppHandle,
+    choice: &BrainChoice,
+    vendor: Vendor,
+) -> ApiResult<(Vec<InstallPlan>, Vec<PathBuf>)> {
+    if let Some(p) = configured(app, &choice.provider).await {
+        return Err(ApiError::failed(cs_lang::tr!(
+            lang(app).await,
+            cli_install::BAD_PATH,
+            path = p
+        ))
+        .for_user());
+    }
+    let home = home()?;
+    let dirs = install::login_path(&home).await;
+    let plans = vendor
+        .plans(Os::current(), &Prereqs::find(&dirs))
+        .map_err(ApiError::failed)?;
+    Ok((plans, dirs))
+}
+
+/// Where `choice`'s program stands, checked again now.
+pub async fn check(app: &AppHandle, choice: &BrainChoice) -> ApiResult<CliCheck> {
+    let Some(vendor) = Vendor::for_choice(&choice.provider) else {
+        return Ok(CliCheck::Ready);
+    };
+    let stale = match presence(app, &choice.provider, true).await {
+        CliPresence::Usable => return Ok(CliCheck::Ready),
+        CliPresence::NeedsSignIn => {
+            return Ok(match vendor.sign_in_command() {
+                Some(cmd) => CliCheck::SignIn(CliSignIn {
+                    name: vendor.name().into(),
+                    command: cmd.into(),
+                }),
+                None => CliCheck::Ready,
+            });
+        }
+        CliPresence::Unusable(s) => Some(s),
+        CliPresence::Missing => None,
+    };
+    let (plan, alt_plan) = match find_plans(app, choice, vendor).await {
+        Ok((plans, _)) => {
+            let mut it = plans.into_iter();
+            let primary = it.next().map(|p| shown_plan(&p));
+            let alt = it.next().map(|p| shown_plan(&p));
+            match primary {
+                Some(p) => (Ok(p), alt),
+                None => (
+                    Err(cs_lang::mt!(
+                        cli_install::NO_METHOD,
+                        name = vendor.name(),
+                        docs = vendor.docs()
+                    )),
+                    None,
+                ),
+            }
+        }
+        Err(e) => (Err(e.message), None),
+    };
+    Ok(CliCheck::Install(Box::new(CliInstall {
+        name: vendor.name().into(),
+        stale,
+        plan,
+        alt_plan,
+        manual: manual(vendor),
+    })))
+}
+
+/// Runs the plan the user confirmed (or `method` when the user picked an
+/// alternative such as Homebrew on macOS), adds the installed binary's folder
+/// to the user's `PATH` if the vendor installer did not, then checks the
+/// program.
+pub async fn run<'a>(
+    app: &AppHandle,
+    choice: &BrainChoice,
+    method: Option<&str>,
+    on_line: &'a (dyn Fn(&str) + Send + Sync + 'a),
+    stop: &CancellationToken,
+) -> ApiResult<String> {
+    let lang = lang(app).await;
+    let home = home()?;
+    let vendor = Vendor::for_choice(&choice.provider)
+        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let (plans, dirs) = find_plans(app, choice, vendor).await?;
+    let plan = match method {
+        None => plans.into_iter().next().ok_or_else(|| {
+            ApiError::failed(cs_lang::mt!(
+                cli_install::NO_METHOD,
+                name = vendor.name(),
+                docs = vendor.docs()
+            ))
+        })?,
+        Some(wanted) => plans
+            .into_iter()
+            .find(|p| p.method.name() == wanted)
+            .ok_or_else(|| {
+                ApiError::failed(cs_lang::mt!(
+                    cli_install::CANNOT_INSTALL,
+                    name = vendor.name(),
+                    skipped = wanted,
+                    docs = vendor.docs()
+                ))
+            })?,
+    };
+    let path = install::run(&plan, &home, &dirs, on_line, stop)
+        .await
+        .map_err(|e| {
+            log::info!("cli install: {} failed: {e:?}", plan.vendor.program());
+            ApiError::failed(e.message(lang))
+        })?;
+    let name = plan.vendor.name();
+    let mut version = None;
+    if let Some(kind) = kind_of(&choice.provider)
+        && let Some(st) = app.state::<CliBrains>().status(kind, None, true).await
+    {
+        if st.problem.as_deref() == Some("cli-too-old") || st.path.is_none() {
+            return Err(ApiError::failed(st.message.unwrap_or_else(|| {
+                cs_lang::mt!(cli_install::app::UNUSABLE, name = name)
+            })));
+        }
+        version = st.version;
+    }
+    log::info!(
+        "cli install: {} installed by {} at {} (version {})",
+        plan.vendor.program(),
+        plan.method.name(),
+        path.display(),
+        version.as_deref().unwrap_or("?")
+    );
+    let shown = path.display().to_string();
+    let version = version.map(|v| format!(" {v}")).unwrap_or_default();
+    // Check the real persistent PATH (Windows Registry / Unix login shell,
+    // without fallback folders) first: many vendor installers (such as Codex)
+    // already add their bin folder themselves. Only update user PATH when
+    // absent.
+    let mut persistent = install::persistent_path(&home).await;
+    if !install::on_path(&path, &persistent)
+        && plan.vendor.ensure_path()
+        && let Some(dir) = path.parent()
+    {
+        match cs_agent::cli::platform::ensure_dir_on_user_path(dir, &home) {
+            Ok(true) => {
+                log::info!("cli install: added {} to user PATH", dir.display());
+                persistent = install::persistent_path(&home).await;
+            }
+            Ok(false) => {}
+            Err(e) => {
+                log::warn!(
+                    "cli install: could not add {} to user PATH: {e}",
+                    dir.display()
+                );
+            }
+        }
+    }
+    let mut note = if install::on_path(&path, &persistent) {
+        cs_lang::tr!(
+            lang,
+            cli_install::INSTALLED,
+            name = name,
+            version = version,
+            path = shown
+        )
+    } else {
+        cs_lang::tr!(
+            lang,
+            cli_install::INSTALLED_OFF_PATH,
+            name = name,
+            version = version,
+            path = shown
+        )
+    };
+    // An older copy that a terminal finds first: the app uses the new one,
+    // the user's terminal would not.
+    let same = |a: &Path, b: &Path| {
+        std::fs::canonicalize(a)
+            .ok()
+            .zip(std::fs::canonicalize(b).ok())
+            .is_some_and(|(a, b)| a == b)
+    };
+    if let Some(first) = install::first_on_path(plan.vendor.program(), &persistent)
+        && !same(&first, &path)
+    {
+        let first_shown = first.display();
+        note.push(' ');
+        note.push_str(&match install::uninstall_hint(plan.vendor, &first) {
+            Some(cmd) => cs_lang::tr!(
+                lang,
+                cli_install::OLD_COPY_REMOVE,
+                old = first_shown,
+                command = cmd
+            ),
+            None => cs_lang::tr!(lang, cli_install::OLD_COPY, old = first_shown),
+        });
+    }
+    Ok(note)
+}
+
+/// A terminal on the CLI's own sign-in (the app never sees credentials).
+pub async fn open_sign_in(app: &AppHandle, choice: &BrainChoice) -> ApiResult<()> {
+    let provider = kind_of(&choice.provider)
+        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let kind = cs_agent::cli::CliKind::from_provider(provider)
+        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let path = configured(app, &choice.provider).await;
+    // The copy discovery chose (the usable one), not merely the first found.
+    let st = app
+        .state::<CliBrains>()
+        .status(provider, path.as_deref(), false)
+        .await;
+    let program = match st.and_then(|s| s.path.filter(|_| s.installed)) {
+        Some(p) => PathBuf::from(p),
+        None => discover::locate(kind, path.as_deref(), &home()?)
+            .await
+            .ok_or_else(|| {
+                ApiError::unavailable(cs_lang::mt!(
+                    cli_install::app::NOT_FOUND,
+                    name = kind.name()
+                ))
+            })?,
+    };
+    let args: Vec<&str> = kind.login_command().split(' ').skip(1).collect();
+    install::open_terminal(&program, &args).map_err(|e| ApiError::failed(e.to_string()))
+}
+
+/// A terminal on the user's shell, for the commands they run themselves.
+pub fn open_terminal() -> ApiResult<()> {
+    install::open_shell().map_err(|e| ApiError::failed(e.to_string()))
+}
+
+/// The vendor's install page, from the app's own table.
+pub fn open_install_page(choice: &BrainChoice) -> ApiResult<()> {
+    let vendor = Vendor::for_choice(&choice.provider)
+        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let url = tauri::Url::parse(vendor.docs()).map_err(|e| ApiError::failed(e.to_string()))?;
+    crate::page::open_in_browser(&url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The manual commands the stage shows are the table's, per OS, this
+    /// computer's first, with the vendor's sign-in command.
+    #[test]
+    fn manual_commands_are_the_install_table() {
+        for v in Vendor::ALL {
+            let m = manual(v);
+            let want = v.manual_all(Os::current());
+            assert_eq!(m.systems.len(), want.len(), "{v:?}");
+            for (sys, (os, cmds)) in m.systems.iter().zip(want) {
+                assert_eq!(sys.os, os.name());
+                assert_eq!(sys.this_computer, os == Os::current());
+                assert_eq!(
+                    sys.commands,
+                    cmds.into_iter()
+                        .map(|c| (c.method.to_string(), c.line))
+                        .collect::<Vec<_>>()
+                );
+            }
+            // This computer's first, when the vendor has a method for it
+            // (some have none for Windows).
+            if m.systems.iter().any(|s| s.this_computer) {
+                assert!(m.systems[0].this_computer, "{v:?}");
+            }
+            assert_eq!(m.docs, v.docs());
+            assert_eq!(m.sign_in.as_deref(), v.sign_in_command());
+        }
+        if Os::current() == Os::MacOs {
+            let codex = manual(Vendor::Codex);
+            assert_eq!(
+                codex.systems[0].commands,
+                [
+                    (
+                        "official install script".to_string(),
+                        "curl -fsSL https://chatgpt.com/codex/install.sh | sh".to_string()
+                    ),
+                    ("Homebrew".into(), "brew install --cask codex".into()),
+                    ("npm".into(), "npm install -g @openai/codex".into()),
+                ]
+            );
+            assert_eq!(codex.sign_in.as_deref(), Some("codex login"));
+        }
+    }
+
+    /// An npm copy that does not run: its package's version, old against
+    /// the minimum, broken, with its removal line.
+    #[cfg(unix)]
+    #[test]
+    fn a_broken_old_npm_copy_is_described() {
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("v20/lib/node_modules/@openai/codex");
+        std::fs::create_dir_all(pkg.join("bin")).unwrap();
+        std::fs::write(
+            pkg.join("package.json"),
+            r#"{"name":"@openai/codex","version":"0.115.0"}"#,
+        )
+        .unwrap();
+        std::fs::write(pkg.join("bin/codex.js"), "").unwrap();
+        let bin = dir.path().join("v20/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(pkg.join("bin/codex.js"), bin.join("codex")).unwrap();
+        let s = stale(Vendor::Codex, &bin.join("codex"), None, false);
+        assert_eq!(s.version.as_deref(), Some("0.115.0"));
+        assert_eq!(s.minimum.as_deref(), Some("0.163.0"));
+        assert!(s.broken);
+        assert!(
+            s.uninstall
+                .unwrap()
+                .ends_with("npm uninstall -g @openai/codex")
+        );
+    }
+}

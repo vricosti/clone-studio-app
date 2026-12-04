@@ -1,0 +1,405 @@
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {
+  cancelModelInstall,
+  getCleaningCapability,
+  getSpeakerModel,
+  installIsolationModel,
+  installSpeakerModel,
+  listIsolationModels,
+  listLlmModels,
+  listSttModels,
+  onLlmModelProgress,
+  onCleanerProgress,
+  onModelProgress,
+  selectSttModel,
+  setDefaultTtsModel,
+  type CleaningCapability,
+  type IsolationModelInfo,
+  type LlmModelInfo,
+  type ModelId,
+  type ModelInfo,
+  type SttModelId,
+  type SpeakerModelInfo,
+  type SttModelInfo,
+  type Voice,
+} from '../../lib/api';
+import {errorMessage} from '../../lib/format';
+import {assistantPreset, currentModelId} from '../../lib/models';
+import {useBackendEvent, type BusyReason} from '../../lib/hooks';
+import {Icon} from '../../components/Icon';
+import {isInstalling, useInstallationStatus} from '../../components/InstallationProgress';
+import {Notice} from '../../components/Notice';
+import {Screen} from '../../components/Screen';
+import {strings} from '../../i18n';
+import {pickModel, useModelInstall, type ModelInstall} from '../newVoice/ModelPicker';
+import {useCleanerInstall} from '../newVoice/useCleanerInstall';
+import {CleanerModels} from './CleanerModels';
+import {CompareSection} from './CompareSection';
+import {IsolationModels, SpeakerModel} from './SeparationModels';
+import {SttModels} from './SttModels';
+import {TtsModels} from './TtsModels';
+import {useSlotInstall} from './useSlotInstall';
+import {useSttInstall} from './useSttInstall';
+
+const t = strings.models;
+
+/** Progress events with no news for this long: that download is over. */
+const FOREIGN_STALE_MS = 5000;
+
+const runs = (i: {phase: string} | null) => i !== null && i.phase !== 'error';
+
+/**
+ * The Models destination: the speech-to-text model in use and the others,
+ * a comparison of them on a take recorded here, and the voice models with
+ * the one "New voice" proposes. Model lists are shared with the rest of the
+ * app through the parent, so an install here shows in "New voice" and back.
+ */
+export function ModelsScreen({
+  active,
+  models,
+  sttModels,
+  lastModelId,
+  voices,
+  assistantVoiceId,
+  dictationEpoch,
+  onModelsChanged,
+  reloadModels,
+  onSttModelsChanged,
+  onSettingsChanged,
+  onBusy,
+  onOpenAssistantSettings,
+}: {
+  /** False while the destination is hidden. */
+  active: boolean;
+  models: ModelInfo[];
+  sttModels: SttModelInfo[];
+  /** `settings.lastModelId`. */
+  lastModelId: ModelId | null;
+  /** The voices and the assistant's: its model is listed first. */
+  voices: Voice[];
+  assistantVoiceId: string | null;
+  /** Bumped by every dictation in Generate, which shares the clip slot. */
+  dictationEpoch: number;
+  onModelsChanged: (models: ModelInfo[]) => void;
+  reloadModels: () => Promise<void>;
+  onSttModelsChanged: (models: SttModelInfo[]) => void;
+  /** The default voice model changed: reload the settings. */
+  onSettingsChanged: () => Promise<unknown>;
+  onBusy: (reason: BusyReason | null) => void;
+  /** The assistant's language models are managed in its own settings. */
+  onOpenAssistantSettings: () => void;
+}) {
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState<SttModelId | null>(null);
+  const [savingDefault, setSavingDefault] = useState<ModelId | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [llmModels, setLlmModels] = useState<LlmModelInfo[] | null>(null);
+  /** A voice model download started elsewhere ("New voice"), seen by its events. */
+  const [foreign, setForeign] = useState<ModelInstall | null>(null);
+  const foreignTimer = useRef<number | null>(null);
+  const id = useId();
+
+  const tts = useModelInstall((list) => onModelsChanged(list));
+  const stt = useSttInstall(onSttModelsChanged);
+  const [cleaning, setCleaning] = useState<CleaningCapability | null>(null);
+  const cleaner = useCleanerInstall(setCleaning);
+  /** Undefined while asked; null: no speaker model in this build. */
+  const [speaker, setSpeaker] = useState<SpeakerModelInfo | null | undefined>(undefined);
+  const speakerInstall = useSlotInstall(() => installSpeakerModel(), setSpeaker);
+  const [isolation, setIsolation] = useState<IsolationModelInfo[] | null>(null);
+  const isolationInstall = useSlotInstall(installIsolationModel, setIsolation);
+  /** The shared slot, whoever started the install (the stage included). */
+  const slot = useInstallationStatus().status;
+
+  const ttsInstall = useRef(tts.install);
+  useLayoutEffect(() => {
+    ttsInstall.current = tts.install;
+  });
+
+  useBackendEvent(onModelProgress, (p) => {
+    const own = ttsInstall.current;
+    if (own && own.model === p.model && runs(own)) return;
+    setForeign((prev) => ({
+      model: p.model,
+      // A cancel asked from here stays shown until the events stop.
+      phase: prev?.model === p.model ? prev.phase : 'running',
+      downloaded: p.downloadedBytes ?? (prev?.model === p.model ? prev.downloaded : null),
+      total: p.totalBytes ?? (prev?.model === p.model ? prev.total : null),
+      error: null,
+    }));
+    if (foreignTimer.current !== null) window.clearTimeout(foreignTimer.current);
+    foreignTimer.current = window.setTimeout(() => setForeign(null), FOREIGN_STALE_MS);
+  });
+  /** A cleaner download started in "New voice": the slot is taken. */
+  const [cleanerElsewhere, setCleanerElsewhere] = useState(false);
+  const cleanerTimer = useRef<number | null>(null);
+  const cleanerOwn = useRef(cleaner.install);
+  useLayoutEffect(() => {
+    cleanerOwn.current = cleaner.install;
+  });
+  useBackendEvent(onCleanerProgress, () => {
+    if (runs(cleanerOwn.current)) return;
+    setCleanerElsewhere(true);
+    if (cleanerTimer.current !== null) window.clearTimeout(cleanerTimer.current);
+    cleanerTimer.current = window.setTimeout(() => setCleanerElsewhere(false), FOREIGN_STALE_MS);
+  });
+  /** The assistant's setup is downloading a language model: the slot is taken. */
+  const [llmInstalling, setLlmInstalling] = useState(false);
+  const llmTimer = useRef<number | null>(null);
+  useBackendEvent(onLlmModelProgress, () => {
+    setLlmInstalling(true);
+    if (llmTimer.current !== null) window.clearTimeout(llmTimer.current);
+    llmTimer.current = window.setTimeout(() => setLlmInstalling(false), FOREIGN_STALE_MS);
+  });
+
+  useEffect(
+    () => () => {
+      if (foreignTimer.current !== null) window.clearTimeout(foreignTimer.current);
+      if (llmTimer.current !== null) window.clearTimeout(llmTimer.current);
+      if (cleanerTimer.current !== null) window.clearTimeout(cleanerTimer.current);
+    },
+    [],
+  );
+
+  // Measured again on each visit: a model may have been installed elsewhere.
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    // Informative only: its own failure leaves the line out.
+    listLlmModels()
+      .then((list) => {
+        if (!cancelled) setLlmModels(list);
+      })
+      .catch((e) => console.error('listLlmModels failed', e));
+    getCleaningCapability()
+      .then((c) => {
+        if (!cancelled) setCleaning(c);
+      })
+      .catch((e) => console.error('getCleaningCapability failed', e));
+    getSpeakerModel()
+      .then((m) => {
+        if (!cancelled) setSpeaker(m);
+      })
+      .catch((e) => console.error('getSpeakerModel failed', e));
+    listIsolationModels()
+      .then((list) => {
+        if (!cancelled) setIsolation(list);
+      })
+      .catch((e) => console.error('listIsolationModels failed', e));
+    Promise.all([listSttModels(), reloadModels()])
+      .then(([sttList]) => {
+        if (cancelled) return;
+        setLoadError(null);
+        onSttModelsChanged(sttList);
+      })
+      .catch((e) => {
+        if (!cancelled) setLoadError(errorMessage(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, reloadModels, onSttModelsChanged]);
+
+  const foreignShown =
+    foreign && models.some((m) => m.id === foreign.model && !m.installed) ? foreign : null;
+  const installBusy =
+    runs(tts.install) ||
+    runs(stt.install) ||
+    runs(cleaner.install) ||
+    foreignShown !== null ||
+    llmInstalling ||
+    cleanerElsewhere;
+  /** For the sections whose progress only the shared slot reports. */
+  const slotBusy =
+    installBusy ||
+    runs(speakerInstall.install) ||
+    runs(isolationInstall.install) ||
+    (slot !== null && isInstalling(slot));
+
+  const startTts = (modelId: ModelId, languages?: string[]) => {
+    setActionError(null);
+    tts.start(modelId, languages);
+  };
+  const startStt = (modelId: SttModelId) => {
+    setActionError(null);
+    stt.start(modelId);
+  };
+
+  const use = (modelId: SttModelId) => {
+    if (selecting !== null) return;
+    setActionError(null);
+    setSelecting(modelId);
+    selectSttModel(modelId)
+      .then(onSttModelsChanged)
+      .catch((e) => setActionError(errorMessage(e)))
+      .finally(() => setSelecting(null));
+  };
+
+  const chooseDefault = (modelId: ModelId) => {
+    setActionError(null);
+    setSavingDefault(modelId);
+    setDefaultTtsModel(modelId)
+      .then(onSettingsChanged)
+      .catch((e) => setActionError(`${t.defaultError} ${errorMessage(e)}`))
+      .finally(() => setSavingDefault(null));
+  };
+
+  return (
+    <Screen title={t.title} lead={t.lead}>
+      {loadError && (
+        <Notice tone="error" title={t.listError}>
+          {loadError}
+        </Notice>
+      )}
+      {actionError && (
+        <Notice tone="error" title={t.actionError}>
+          {actionError}
+        </Notice>
+      )}
+
+      <section className="models-section" aria-labelledby={`${id}-stt`}>
+        <h2 id={`${id}-stt`} className="section-title">
+          {t.sttTitle}
+        </h2>
+        <p className="section-lead muted">{t.sttLead}</p>
+        <SttModels
+          models={sttModels}
+          install={stt.install}
+          installBusy={installBusy}
+          locked={comparing}
+          selecting={selecting}
+          onInstall={startStt}
+          onCancelInstall={stt.cancel}
+          onUse={use}
+          onChanged={onSttModelsChanged}
+        />
+      </section>
+
+      <CompareSection
+        models={sttModels}
+        active={active}
+        dictationEpoch={dictationEpoch}
+        selecting={selecting}
+        onUse={use}
+        onBusy={onBusy}
+        onComparing={setComparing}
+      />
+
+      <section className="models-section" aria-labelledby={`${id}-tts`}>
+        <h2 id={`${id}-tts`} className="section-title">
+          {t.ttsTitle}
+        </h2>
+        <p className="section-lead muted">{t.ttsLead}</p>
+        <TtsModels
+          models={models}
+          currentId={currentModelId(voices, assistantVoiceId, lastModelId) as ModelId | null}
+          assistantPreset={assistantPreset(voices, assistantVoiceId)}
+          defaultId={pickModel(models, null, lastModelId)}
+          saving={savingDefault}
+          install={tts.install ?? foreignShown}
+          installBusy={installBusy}
+          onInstall={startTts}
+          onCancelInstall={
+            tts.install
+              ? tts.cancel
+              : () => {
+                  setForeign((prev) => prev && {...prev, phase: 'cancelling'});
+                  cancelModelInstall().catch((e) => setActionError(errorMessage(e)));
+                }
+          }
+          onDefault={chooseDefault}
+          onChanged={onModelsChanged}
+        />
+      </section>
+
+      {cleaning && cleaning.cleaners.length > 0 && (
+        <section className="models-section" aria-labelledby={`${id}-clean`}>
+          <h2 id={`${id}-clean`} className="section-title">
+            {t.cleanTitle}
+          </h2>
+          <p className="section-lead muted">{t.cleanLead}</p>
+          <CleanerModels
+            capability={cleaning}
+            install={cleaner.install}
+            installBusy={installBusy}
+            locked={comparing}
+            onInstall={(cleanerId) => {
+              setActionError(null);
+              void cleaner.start(cleanerId);
+            }}
+            onCancelInstall={cleaner.cancel}
+            onChanged={setCleaning}
+          />
+        </section>
+      )}
+
+      {isolation && isolation.length > 0 && (
+        <section className="models-section" aria-labelledby={`${id}-isolation`}>
+          <h2 id={`${id}-isolation`} className="section-title">
+            {t.isolationTitle}
+          </h2>
+          <p className="section-lead muted">{t.isolationLead}</p>
+          <IsolationModels
+            models={isolation}
+            install={isolationInstall.install}
+            installBusy={slotBusy}
+            locked={comparing}
+            onInstall={(modelId) => {
+              setActionError(null);
+              isolationInstall.start(modelId);
+            }}
+            onCancelInstall={isolationInstall.cancel}
+            onChanged={setIsolation}
+          />
+        </section>
+      )}
+
+      {speaker && (
+        <section className="models-section" aria-labelledby={`${id}-speaker`}>
+          <h2 id={`${id}-speaker`} className="section-title">
+            {t.speakerTitle}
+          </h2>
+          <p className="section-lead muted">{t.speakerLead}</p>
+          <SpeakerModel
+            model={speaker}
+            install={speakerInstall.install}
+            installBusy={slotBusy}
+            locked={comparing}
+            onInstall={(modelId) => {
+              setActionError(null);
+              speakerInstall.start(modelId);
+            }}
+            onCancelInstall={speakerInstall.cancel}
+            onChanged={setSpeaker}
+          />
+        </section>
+      )}
+
+      <section className="models-section" aria-labelledby={`${id}-llm`}>
+        <h2 id={`${id}-llm`} className="section-title">
+          {t.llmTitle}
+        </h2>
+        <p className="section-lead muted">{t.llmLead}</p>
+        {llmModels && (
+          <p>
+            {llmModels.some((m) => m.installed)
+              ? t.llmInstalled(
+                  llmModels
+                    .filter((m) => m.installed)
+                    .map((m) => (m.selected ? t.llmInUse(m.name) : m.name))
+                    .join(', '),
+                )
+              : t.llmNone}
+          </p>
+        )}
+        <div>
+          <button type="button" className="button" onClick={onOpenAssistantSettings}>
+            <Icon name="assistant" size={16} />
+            {t.llmManage}
+          </button>
+        </div>
+      </section>
+    </Screen>
+  );
+}

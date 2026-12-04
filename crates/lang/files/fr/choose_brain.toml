@@ -1,0 +1,97 @@
+# Le choix du cerveau de l'assistant sur la scène.
+
+[texts]
+installed_on_this_computer = "Installé sur cet ordinateur"
+installed_sign_in_needed = "Installé ; connexion à faire"
+clone_studio_can_install_the = "Clone Studio peut installer la version actuelle."
+not_installed_clone_studio_can = "Pas installé : Clone Studio peut l’installer"
+command_line_tool = "outil en ligne de commande"
+ready = "Prêt"
+api_key_billed_per_use = "Clé d’API, facturée à l’usage"
+on_this_computer = "Sur cet ordinateur"
+fits_in_memory_here = "tient en mémoire ici"
+tight_in_memory_here = "juste en mémoire ici"
+does_not_fit_in_memory = "ne tient pas en mémoire ici"
+local_llm = "LLM local"
+other_options = "Autres options"
+a_provider_s_api_key = "Clé d’API d’un fournisseur, ou modèle local sur cet ordinateur"
+install = "Installer"
+i_have_read_the_command = "J’ai lu la commande ci-dessus : Clone Studio peut télécharger et exécuter cet installateur officiel."
+yes_install = "Oui, installer"
+yes_install_standard = "Oui, installation standard"
+yes_install_homebrew = "Installer avec Homebrew"
+or_with_method = "Ou avec {{method}} :"
+no_i_will_do_it = "Non, je le ferai moi-même"
+method = "Méthode :"
+downloaded_first_from_the_official = "Téléchargé d’abord, depuis le site officiel (HTTPS) :"
+then_run = "Puis exécuté :"
+not_used = "Non utilisé :"
+no_sudo_for_your_account = "Sans sudo, pour votre compte seulement. Documentation :"
+done_check = "J’ai fini, vérifier"
+open_a_terminal = "Ouvrir un terminal"
+open_the_install_page = "Ouvrir la page d’installation"
+let_clone_studio_install_it = "Laisser Clone Studio l’installer"
+run_one_of_these_commands = "Lancez une de ces commandes dans un terminal (la première est la méthode recommandée) :"
+this_computer = "cet ordinateur"
+then_sign_in_to_your = "Ensuite, connectez-vous à votre compte :"
+to_remove_the_old_version = "Pour retirer l’ancienne version (votre terminal pourrait encore la lancer) :"
+install_page = "Page d’installation :"
+sign_in_to = "Connexion à"
+sign_in_happens_in_the = "La connexion se fait dans le programme de l’éditeur et votre navigateur : Clone Studio ne voit jamais vos identifiants."
+an_api_key_is_entered = "Une clé d’API se renseigne dans les réglages ; le modèle local s’installe sur cet ordinateur."
+recommended_for_conversation = "Recommandé pour la conversation"
+model = "Modèle"
+the_recommended_model_answers_quickly = "Le modèle recommandé répond vite, avec un effort faible. Les modèles plus lents répondent plus tard."
+continue = "Continuer"
+installation_cancelled = "Installation annulée."
+not_signed_in_yet_finish = "Pas encore connecté. Terminez la connexion dans le terminal, puis vérifiez à nouveau."
+tick_the_box_to_confirm = "Cochez la case pour confirmer."
+checking = "Vérification…"
+terminal_opened_paste_a_command = "Terminal ouvert : collez-y une commande, puis appuyez sur « J’ai fini, vérifier »."
+install_page_opened_in_your = "Page d’installation ouverte dans votre navigateur."
+choose_an_action_shown = "Choisissez une action affichée."
+terminal_opened_sign_in_then = "Terminal ouvert : connectez-vous, puis appuyez sur « J’ai fini, vérifier »."
+answer_the_step_shown = "Répondez à l’étape affichée."
+which_provider_would_you_like = "Quel fournisseur voulez-vous utiliser ?"
+in_use = "En cours"
+recommended_for_conversation_2 = " · Recommandé pour la conversation"
+assistant_brains = "Fournisseur d’intelligence"
+previous = "Précédent"
+next = "Suivant"
+official_script = "Script d’installation officiel"
+gigabytes = "{{size}} Go"
+of_memory = "{{size}} de mémoire"
+would_you_like_clone_studio = "Voulez-vous que Clone Studio télécharge et installe {{name}} ?"
+is_not_installed_on_this = "{{name}} n’est pas installé sur cet ordinateur. Voulez-vous que Clone Studio le télécharge et l’installe ?"
+install_yourself = "Installer {{name}} vous-même"
+setting_up = "Configuration de {{name}}…"
+install_current = "Voulez-vous que Clone Studio télécharge et installe la version actuelle ?"
+manual_say_sign_in = "Voici les commandes pour installer {{name}} vous-même. Lancez-en une dans un terminal, connectez-vous avec « {{cmd}} », puis appuyez sur « J’ai fini, vérifier »."
+manual_say = "Voici les commandes pour installer {{name}} vous-même. Lancez-en une dans un terminal, puis appuyez sur « J’ai fini, vérifier »."
+still_missing = "{{name}} est toujours introuvable sur cet ordinateur. Vérifiez que la commande s’est terminée sans erreur, puis vérifiez à nouveau."
+sign_in_say = "{{name}} est installé. Connectez-vous à votre compte : j’ouvre un terminal sur « {{command}} » si vous voulez, puis dites-moi « vérifie »."
+cannot_install_here = "Clone Studio ne peut pas l’installer automatiquement ici : {{why}}"
+model_title = "Modèle de {{name}}"
+model_say = "{{name}} est prêt. Garde le modèle recommandé ou choisis-en un autre, puis continue."
+installing = "Installation de {{name}}…"
+still_sign_in = "{{name}} est installé. Il reste à vous connecter."
+
+[texts.stale]
+version_in = "{{version}}, dans {{dir}}"
+in = "dans {{dir}}"
+old_broken = "Une ancienne version de {{tool}} a été trouvée ({{at}}) : elle ne fonctionne pas et ne peut pas être utilisée."
+old = "Une ancienne version de {{tool}} a été trouvée ({{at}}) : elle ne peut pas être utilisée (il faut au moins la {{min}})."
+broken = "Une copie de {{tool}} a été trouvée ({{at}}) : elle ne fonctionne pas et ne peut pas être utilisée."
+
+[lexicon]
+check = ["vérifie", "c'est fait"]
+terminal = ["terminal", "ouvre le terminal"]
+actually = ["finalement"]
+
+[lexicon.provider]
+agy = []
+claude = []
+codex = []
+opencode = []
+grok = []
+local = ["en local", "llm local", "le modèle local"]

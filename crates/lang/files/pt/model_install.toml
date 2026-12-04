@@ -1,0 +1,21 @@
+# Escrito por um programa (tradução automática): aguarda a revisão de um falante nativo.
+
+[texts]
+preparing = "Preparando"
+downloading = "Baixando os arquivos"
+installing = "Instalando as dependências"
+finishing = "Finalizando"
+installed = "Instalado"
+cancelled = "Instalação cancelada"
+failed = "A instalação falhou"
+megabytes = "{{n}} MB"
+gigabytes = "{{n}} GB"
+hf_token_missing = "É preciso um token do Hugging Face para os ficheiros protegidos: adicione o seu nas Definições (Hugging Face) depois de aceitar as condições na página do modelo."
+hf_token_invalid = "O Hugging Face recusou o token: verifique-o nas Definições (Hugging Face)."
+hf_terms = "Esta conta Hugging Face não aceitou as condições do modelo: aceite-as na página dele e tente de novo."
+title = "A instalar {{name}}"
+done_title = "{{name}} está instalado"
+failed_title = "A instalação de {{name}} falhou"
+cancel = "Cancelar"
+retry = "Tentar de novo"
+installed_say = "{{name}} está instalado."

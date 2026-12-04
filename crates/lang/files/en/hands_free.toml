@@ -1,0 +1,6 @@
+# Hands-free listening: the words that only stop the assistant. Said alone
+# (repeated, or with "please"), they never start a turn. Kept tiny: anything
+# longer is a request for the model.
+
+[lexicon]
+stop = ["stop", "stop it", "cancel", "be quiet", "quiet", "shut up", "enough"]

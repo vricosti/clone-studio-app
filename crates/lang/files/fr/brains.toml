@@ -1,0 +1,24 @@
+# Le cerveau (modèle de langage) tel qu'il est dit : en cours, le changement.
+
+[texts]
+local_model = "le modèle local"
+locally = "{{model}} en local"
+through = "{{model}} par {{provider}}"
+switching_local = "Je passe sur {{who}} ; vos prochaines demandes restent sur cet ordinateur."
+switching_hosted = "Je passe sur {{who}} ; vos prochaines demandes lui seront envoyées."
+using = "J'utilise {{who}}."
+using_effort = "J'utilise {{who}}, effort {{effort}}."
+none = "Aucun cerveau n'est choisi."
+
+[lexicon]
+articles = ["le", "la"]
+through = ["par", "via"]
+
+[lexicon.providers]
+local = ["modèle local", "le local", "en local", "cet ordinateur"]
+anthropic = []
+openai = []
+google = ["gemini de google"]
+custom = ["point d'accès personnalisé", "personnalisé"]
+claude_cli = []
+codex_cli = []

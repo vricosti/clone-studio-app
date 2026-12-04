@@ -1,0 +1,1988 @@
+//! Installing a vendor CLI from the app, with the vendor's own official
+//! per-user method for the OS, chosen in code from `crates/agent/cli-installers.json`
+//! ([`super::catalog`]) and shown to the user before anything runs.
+//!
+//! Sources, read 2026-12-03 (refresh by reading the same pages again):
+//!
+//! | CLI | macOS / Linux | Windows | Fallbacks | Docs |
+//! |---|---|---|---|---|
+//! | Antigravity (`agy`) | `https://antigravity.google/cli/install.sh` (bash) | `https://antigravity.google/cli/install.ps1` | none | antigravity.google/docs |
+//! | Codex | `https://chatgpt.com/codex/install.sh` (sh; redirects to `releases.openai.com`; `CODEX_NON_INTERACTIVE=1`) | `https://chatgpt.com/codex/install.ps1` | `brew install --cask codex` (macOS), `npm install -g @openai/codex` | github.com/openai/codex README |
+//! | Claude Code | `https://claude.ai/install.sh` (bash; redirects to `downloads.claude.ai`) | `https://claude.ai/install.ps1`, `winget install Anthropic.ClaudeCode` | `brew install --cask claude-code` (macOS), `npm install -g @anthropic-ai/claude-code` (Node 22+) | code.claude.com/docs/en/setup |
+//! | Grok | `https://x.ai/cli/install.sh` (bash) | `https://x.ai/cli/install.ps1` | none official | docs.x.ai/build/overview |
+//! | Gemini | `npm install -g @google/gemini-cli` (Node 20+) | same | `brew install gemini-cli` | github.com/google-gemini/gemini-cli |
+//! | opencode | `https://opencode.ai/v2/install` (bash) | none (no supported package manager) | `brew install anomalyco/tap/opencode-v2`, `npm install -g @opencode/cli` | opencode.ai/docs |
+//!
+//! The same table gives the commands shown to a user who installs it
+//! themselves ([`Vendor::manual`]): a script as the one-liner its vendor
+//! documents ([`Script::doc_line`]: `curl -fsSL <url> | sh` or `| bash`,
+//! `irm <url> | iex` in PowerShell), the package managers as their usual
+//! command. One source for both paths; a test checks they agree.
+//!
+//! The order is the fewest prerequisites first: a vendor script needs only
+//! `sh`/`bash` and `curl` or `wget` (present on macOS); Homebrew and npm
+//! must be installed already. None needs `sudo`; none is run with it.
+//!
+//! A script is never piped into a shell: the app downloads it over HTTPS
+//! from the vendor's pinned host (redirects only to the vendor's own hosts),
+//! logs its size and SHA-256, writes it to a temporary folder and runs that
+//! file. What runs is exactly [`InstallPlan::command`], which the user saw
+//! and confirmed on a trusted control (cs-server `choose_brain`).
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use cs_lang::mt;
+use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
+
+use super::process::{Spawn, StreamOptions, Verdict, stream_with};
+use crate::provider::ProviderError;
+
+/// How long an installer may run.
+pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// A vendor's install script is a few tens of KB.
+const MAX_SCRIPT_BYTES: usize = 1024 * 1024;
+/// Output lines kept for the progress view and the error.
+const TAIL_LINES: usize = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vendor {
+    Agy,
+    Claude,
+    Codex,
+    Grok,
+    /// Google's Gemini CLI (`@google/gemini-cli`): detected and installable,
+    /// not yet a delegated brain (no isolation verified against it).
+    Gemini,
+    /// opencode (anomalyco): detected and installable, not a brain.
+    Opencode,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Os {
+    MacOs,
+    Linux,
+    Windows,
+}
+
+impl Os {
+    pub fn current() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else {
+            Self::Linux
+        }
+    }
+}
+
+/// What runs a downloaded script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interpreter {
+    Sh,
+    Bash,
+    PowerShell,
+}
+
+/// A vendor's install script.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Script {
+    /// The official URL, as the vendor's docs give it.
+    pub url: String,
+    /// The only hosts it may be served from (the URL's own and the hosts
+    /// it redirects to).
+    pub hosts: Vec<String>,
+    pub interpreter: Interpreter,
+    /// Variables the vendor documents for unattended runs.
+    pub env: Vec<(String, String)>,
+    /// The one-liner the vendor documents for a user to paste in a
+    /// terminal (the app itself never pipes a script into a shell).
+    pub doc_line: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Method {
+    Script(Script),
+    /// `brew install <args>`.
+    Homebrew(Vec<String>),
+    /// `npm install -g <package>`.
+    Npm(String),
+    /// `winget install <id>`.
+    Winget(String),
+}
+
+impl Method {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Script(_) => "official install script",
+            Self::Homebrew(_) => "Homebrew",
+            Self::Npm(_) => "npm",
+            Self::Winget(_) => "WinGet",
+        }
+    }
+
+    /// The command a user types to install it themselves, as documented.
+    pub fn manual_line(&self) -> String {
+        match self {
+            Self::Script(s) => s.doc_line.clone(),
+            Self::Homebrew(a) => format!("brew {}", a.join(" ")),
+            Self::Npm(pkg) => format!("npm install -g {pkg}"),
+            Self::Winget(id) => format!("winget install {id}"),
+        }
+    }
+}
+
+/// One way to install a CLI by hand, for one OS.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ManualCommand {
+    /// [`Method::name`]: "official install script", "Homebrew", "npm".
+    pub method: &'static str,
+    pub line: String,
+}
+
+impl Os {
+    pub const ALL: [Os; 3] = [Os::MacOs, Os::Linux, Os::Windows];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::MacOs => "macOS",
+            Self::Linux => "Linux",
+            Self::Windows => "Windows",
+        }
+    }
+}
+
+/// The tools a method may need, found on this computer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Prereqs {
+    /// `curl` or `wget` (the vendor scripts download with them).
+    pub downloader: bool,
+    pub sh: Option<PathBuf>,
+    pub bash: Option<PathBuf>,
+    pub powershell: Option<PathBuf>,
+    pub brew: Option<PathBuf>,
+    pub npm: Option<PathBuf>,
+    pub winget: Option<PathBuf>,
+}
+
+impl Prereqs {
+    /// Looks for each tool in `dirs` (the login shell's PATH, then the
+    /// usual places).
+    pub fn find(dirs: &[PathBuf]) -> Self {
+        let find = |names: &[&str]| -> Option<PathBuf> {
+            dirs.iter().find_map(|d| {
+                names
+                    .iter()
+                    .map(|n| d.join(n))
+                    .find(|p| super::discover::is_executable(p))
+            })
+        };
+        Self {
+            downloader: find(&["curl", "wget", "curl.exe"]).is_some(),
+            sh: find(&["sh"]),
+            bash: find(&["bash"]),
+            powershell: find(&["powershell.exe", "pwsh.exe", "pwsh"]),
+            brew: find(&["brew"]),
+            // On Windows the extension-less `npm` beside `npm.cmd` is a sh
+            // script, not a program (`is_executable` says so).
+            npm: find(&["npm", "npm.cmd", "npm.exe"]),
+            winget: find(&["winget.exe"]),
+        }
+    }
+}
+
+/// What will be run, exactly as shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallPlan {
+    pub vendor: Vendor,
+    pub method: Method,
+    /// The program spawned (for a script, its interpreter).
+    pub program: PathBuf,
+    /// Its arguments; a script's path is appended at run time.
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    /// The script's official URL (downloaded first), for a script.
+    pub download: Option<String>,
+    /// The command line, as shown: `CODEX_NON_INTERACTIVE=1 /bin/sh install.sh`.
+    pub command: String,
+    /// The vendor's install page.
+    pub docs: &'static str,
+    /// Preferred methods passed over, with why ("Homebrew: not installed").
+    pub skipped: Vec<String>,
+}
+
+impl Vendor {
+    /// Every CLI the app looks for.
+    pub const ALL: [Vendor; 6] = [
+        Self::Agy,
+        Self::Claude,
+        Self::Codex,
+        Self::Opencode,
+        Self::Grok,
+        Self::Gemini,
+    ];
+
+    pub fn catalog_key(self) -> &'static str {
+        match self {
+            Self::Agy => "agy",
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Grok => "grok",
+            Self::Gemini => "gemini",
+            Self::Opencode => "opencode",
+        }
+    }
+
+    pub fn for_choice(provider: &str) -> Option<Self> {
+        match provider {
+            "agy-cli" => Some(Self::Agy),
+            "claude-cli" => Some(Self::Claude),
+            "codex-cli" => Some(Self::Codex),
+            "grok-cli" => Some(Self::Grok),
+            "gemini-cli" => Some(Self::Gemini),
+            "opencode-cli" => Some(Self::Opencode),
+            _ => None,
+        }
+    }
+
+    pub fn program(self) -> &'static str {
+        super::catalog::entry(self).program.as_str()
+    }
+
+    pub fn name(self) -> &'static str {
+        super::catalog::entry(self).name.as_str()
+    }
+
+    /// Whether the app should add the installed binary's directory to the
+    /// user's PATH when the vendor installer did not do so.
+    pub fn ensure_path(self) -> bool {
+        super::catalog::entry(self).ensure_path
+    }
+
+    /// The CLIs the assistant can use as a brain.
+    pub fn kind(self) -> Option<super::CliKind> {
+        match self {
+            Self::Claude => Some(super::CliKind::Claude),
+            Self::Codex => Some(super::CliKind::Codex),
+            _ => None,
+        }
+    }
+
+    pub fn docs(self) -> &'static str {
+        super::catalog::entry(self).docs.as_str()
+    }
+
+    /// The official methods for `os`, preferred first, read from
+    /// `crates/agent/cli-installers.json`.
+    pub fn methods(self, os: Os) -> Vec<Method> {
+        use super::catalog::MethodSpec;
+        super::catalog::entry(self)
+            .methods
+            .for_os(os)
+            .iter()
+            .map(|spec| match spec {
+                MethodSpec::Script {
+                    url,
+                    hosts,
+                    env,
+                    doc_line,
+                    ..
+                } => Method::Script(Script {
+                    url: url.clone(),
+                    hosts: hosts.clone(),
+                    interpreter: spec
+                        .interpreter()
+                        .expect("validated by cli-installers.json catalog"),
+                    env: env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    doc_line: doc_line.clone(),
+                }),
+                MethodSpec::Homebrew { args } => Method::Homebrew(args.clone()),
+                MethodSpec::Npm { package } => Method::Npm(package.clone()),
+                MethodSpec::Winget { id } => Method::Winget(id.clone()),
+            })
+            .collect()
+    }
+
+    /// The commands a user runs to install it themselves on `os`, in the
+    /// same order as the automatic methods.
+    pub fn manual(self, os: Os) -> Vec<ManualCommand> {
+        self.methods(os)
+            .into_iter()
+            .map(|m| ManualCommand {
+                method: m.name(),
+                line: m.manual_line(),
+            })
+            .collect()
+    }
+
+    /// Every OS's manual commands, `this` OS first.
+    pub fn manual_all(self, this: Os) -> Vec<(Os, Vec<ManualCommand>)> {
+        let mut out: Vec<_> = Os::ALL
+            .into_iter()
+            .map(|os| (os, self.manual(os)))
+            .filter(|(_, c)| !c.is_empty())
+            .collect();
+        out.sort_by_key(|(os, _)| *os != this);
+        out
+    }
+
+    /// The vendor's own sign-in command, for the CLIs the app checks.
+    pub fn sign_in_command(self) -> Option<&'static str> {
+        self.kind().map(super::CliKind::login_command)
+    }
+
+    /// Its npm package, when npm is one of its methods.
+    pub fn npm_package(self) -> Option<&'static str> {
+        use super::catalog::MethodSpec;
+        let entry = super::catalog::entry(self);
+        Os::ALL.into_iter().find_map(|os| {
+            entry.methods.for_os(os).iter().find_map(|m| match m {
+                MethodSpec::Npm { package } => Some(package.as_str()),
+                _ => None,
+            })
+        })
+    }
+
+    fn build_plan(
+        self,
+        method: Method,
+        pre: &Prereqs,
+        downloader: &str,
+        skipped: &[String],
+    ) -> Result<InstallPlan, String> {
+        let found = match &method {
+            Method::Script(s) => match s.interpreter {
+                Interpreter::PowerShell => pre.powershell.clone().ok_or("PowerShell"),
+                _ if !pre.downloader => Err(downloader),
+                Interpreter::Sh => pre.sh.clone().ok_or("sh"),
+                Interpreter::Bash => pre.bash.clone().ok_or("bash"),
+            },
+            Method::Homebrew(_) => pre.brew.clone().ok_or("Homebrew"),
+            Method::Npm(_) => pre.npm.clone().ok_or("npm (Node.js)"),
+            Method::Winget(_) => pre.winget.clone().ok_or("WinGet"),
+        };
+        let program = found.map_err(|missing| format!("{}: {missing} not found", method.name()))?;
+        let (args, env, download, shown): (Vec<String>, Vec<(String, String)>, _, String) =
+            match &method {
+                Method::Script(s) => {
+                    let file = script_file(s.interpreter);
+                    let mut args = Vec::new();
+                    if s.interpreter == Interpreter::PowerShell {
+                        args.extend(
+                            [
+                                "-NoProfile",
+                                "-NonInteractive",
+                                "-ExecutionPolicy",
+                                "Bypass",
+                            ]
+                            .map(String::from),
+                        );
+                        args.push("-File".into());
+                    }
+                    let env = s.env.clone();
+                    // Shown in the syntax of the shell that runs it.
+                    let prefix: String = if s.interpreter == Interpreter::PowerShell {
+                        env.iter()
+                            .map(|(k, v)| format!("$env:{k}='{v}'; "))
+                            .collect()
+                    } else {
+                        env.iter().map(|(k, v)| format!("{k}={v} ")).collect()
+                    };
+                    let mut words = vec![program.display().to_string()];
+                    words.extend(args.iter().cloned());
+                    words.push(file.into());
+                    (
+                        args,
+                        env,
+                        Some(s.url.clone()),
+                        format!("{prefix}{}", words.join(" ")),
+                    )
+                }
+                Method::Homebrew(a) => {
+                    let args = a.clone();
+                    let shown = format!("brew {}", args.join(" "));
+                    (
+                        args,
+                        vec![("HOMEBREW_NO_AUTO_UPDATE".into(), "1".into())],
+                        None,
+                        shown,
+                    )
+                }
+                Method::Npm(pkg) => (
+                    vec!["install".into(), "-g".into(), pkg.clone()],
+                    vec![],
+                    None,
+                    format!("npm install -g {pkg}"),
+                ),
+                Method::Winget(id) => (
+                    vec![
+                        "install".into(),
+                        "--exact".into(),
+                        "--id".into(),
+                        id.clone(),
+                        "--accept-source-agreements".into(),
+                        "--accept-package-agreements".into(),
+                    ],
+                    vec![],
+                    None,
+                    format!("winget install --exact --id {id}"),
+                ),
+            };
+        Ok(InstallPlan {
+            vendor: self,
+            method,
+            program,
+            args,
+            env,
+            download,
+            command: shown,
+            docs: self.docs(),
+            skipped: skipped.to_vec(),
+        })
+    }
+
+    /// Available automatic plans for `os`. On macOS, when both the primary
+    /// method (typically the official install script) and Homebrew have their
+    /// prerequisites satisfied, both are returned `[primary, homebrew]` so the
+    /// user can choose between standard install and Homebrew. On other OSes,
+    /// returns the single best available plan.
+    pub fn plans(self, os: Os, pre: &Prereqs) -> Result<Vec<InstallPlan>, String> {
+        let mut skipped = Vec::new();
+        let downloader = mt!(cli_install::NEED_DOWNLOADER);
+        let mut plans = Vec::new();
+        for method in self.methods(os) {
+            let is_homebrew = matches!(method, Method::Homebrew(_));
+            if !plans.is_empty() && !(os == Os::MacOs && is_homebrew) {
+                continue;
+            }
+            match self.build_plan(method, pre, &downloader, &skipped) {
+                Ok(plan) => {
+                    plans.push(plan);
+                    if os != Os::MacOs || is_homebrew {
+                        break;
+                    }
+                }
+                Err(reason) => {
+                    if plans.is_empty() {
+                        skipped.push(reason);
+                    }
+                }
+            }
+        }
+        if !plans.is_empty() {
+            return Ok(plans);
+        }
+        Err(if skipped.is_empty() {
+            mt!(
+                cli_install::NO_METHOD,
+                name = self.name(),
+                docs = self.docs()
+            )
+        } else {
+            mt!(
+                cli_install::CANNOT_INSTALL,
+                name = self.name(),
+                skipped = skipped.join("; "),
+                docs = self.docs()
+            )
+        })
+    }
+
+    /// The first official method whose prerequisites are here.
+    pub fn plan(self, os: Os, pre: &Prereqs) -> Result<InstallPlan, String> {
+        self.plans(os, pre).map(|mut ps| ps.remove(0))
+    }
+
+    /// Picks the plan matching `method` (`Method::name`, e.g. `"Homebrew"` or
+    /// `"official install script"`), or the default plan when `method` is `None`.
+    pub fn plan_for_method(
+        self,
+        os: Os,
+        pre: &Prereqs,
+        method: Option<&str>,
+    ) -> Result<InstallPlan, String> {
+        let plans = self.plans(os, pre)?;
+        match method {
+            None => Ok(plans.into_iter().next().unwrap()),
+            Some(wanted) => plans
+                .into_iter()
+                .find(|p| p.method.name() == wanted)
+                .ok_or_else(|| {
+                    mt!(
+                        cli_install::CANNOT_INSTALL,
+                        name = self.name(),
+                        skipped = wanted,
+                        docs = self.docs()
+                    )
+                }),
+        }
+    }
+
+    /// Which CLIs are on this computer, with their paths.
+    pub async fn detect_all(home: &Path) -> Vec<(Vendor, Option<PathBuf>)> {
+        let mut out = Vec::new();
+        for v in Self::ALL {
+            out.push((v, v.locate(home, None).await));
+        }
+        out
+    }
+
+    pub async fn locate(self, home: &Path, configured: Option<&str>) -> Option<PathBuf> {
+        if let Some(kind) = self.kind() {
+            return super::discover::locate(kind, configured, home).await;
+        }
+        if let Some(c) = configured.map(str::trim).filter(|c| !c.is_empty()) {
+            let p = PathBuf::from(c);
+            return (p.is_absolute() && super::discover::is_executable(&p)).then_some(p);
+        }
+        self.candidates(home).into_iter().next()
+    }
+
+    /// Every copy of the program found in the usual places (from the JSON
+    /// catalog for this OS/architecture) and on PATH, in search order (no
+    /// login shell): an old npm global under another Node is listed next to a
+    /// fresh install.
+    pub fn candidates(self, home: &Path) -> Vec<PathBuf> {
+        if let Some(kind) = self.kind() {
+            return super::discover::candidates(kind, home);
+        }
+        let names = super::platform::program_names(self.program());
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let nvm: Vec<PathBuf> = std::fs::read_dir(home.join(".nvm/versions/node"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path().join("bin"))
+            .collect();
+        let mut dirs = super::catalog::install_dirs(self, home, super::discover::Scope::System);
+        let mut push_unique = |p: PathBuf| {
+            if !dirs.contains(&p) {
+                dirs.push(p);
+            }
+        };
+        for fallback in [home.join(".local/bin"), home.join(".npm-global/bin")] {
+            push_unique(fallback);
+        }
+        if cfg!(windows) {
+            if let Some(roaming) = std::env::var_os("APPDATA") {
+                push_unique(PathBuf::from(roaming).join("npm"));
+            }
+        } else {
+            for d in ["/opt/homebrew/bin", "/usr/local/bin"] {
+                push_unique(PathBuf::from(d));
+            }
+        }
+        let found = dirs
+            .into_iter()
+            .chain(nvm)
+            .chain(std::env::split_paths(&path).filter(|d| d.is_absolute()))
+            .chain(super::platform::registry_path())
+            .flat_map(|dir| names.iter().map(move |n| dir.join(n)).collect::<Vec<_>>())
+            .filter(|p| super::discover::is_executable(p));
+        super::discover::distinct(found)
+    }
+
+    /// After an installation that started at `since`: the copy it wrote
+    /// (its file or its link is newer), even when an older copy comes first
+    /// in the search order; else the first found.
+    pub async fn installed_since(
+        self,
+        home: &Path,
+        since: std::time::SystemTime,
+    ) -> Option<PathBuf> {
+        // npm packs files with a fixed old date: the link it makes is new.
+        let changed = |p: &Path| {
+            [std::fs::metadata(p), std::fs::symlink_metadata(p)]
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.modified().ok())
+                .max()
+        };
+        let since = since - Duration::from_secs(5);
+        if let Some(p) = self
+            .candidates(home)
+            .into_iter()
+            .find(|p| changed(p).is_some_and(|t| t >= since))
+        {
+            return Some(p);
+        }
+        self.locate(home, None).await
+    }
+}
+
+/// How to remove an old copy installed as an npm global (`path` under a
+/// Node's `bin`), with that Node's own npm first on PATH, so that it is
+/// uninstalled from that Node and not from the active one. Text shown to
+/// the user only; the app never runs it.
+pub fn uninstall_hint(vendor: Vendor, path: &Path) -> Option<String> {
+    let pkg = vendor.npm_package()?;
+    if cfg!(windows) {
+        return windows_uninstall_hint(pkg, path);
+    }
+    let real = std::fs::canonicalize(path).ok()?;
+    if !real.components().any(|c| c.as_os_str() == "node_modules") {
+        return None;
+    }
+    let bin = path.parent()?.to_string_lossy().into_owned();
+    let quoted: String = bin
+        .chars()
+        .flat_map(|c| {
+            let esc = matches!(c, '"' | '$' | '`' | '\\').then_some('\\');
+            esc.into_iter().chain(std::iter::once(c))
+        })
+        .collect();
+    Some(format!("PATH=\"{quoted}:$PATH\" npm uninstall -g {pkg}"))
+}
+
+/// Windows: npm's global shim (`<prefix>\codex.cmd`) sits beside the
+/// prefix's `node_modules`, not in it (no link to follow). The line is for
+/// PowerShell, the terminal the app opens: that Node's folder first on
+/// PATH for this one command, so its own npm removes it.
+fn windows_uninstall_hint(pkg: &str, path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if ext != "cmd" {
+        return None;
+    }
+    let bin = path.parent()?;
+    if !bin.join("node_modules").join(pkg).is_dir() {
+        return None;
+    }
+    let quoted = bin.to_string_lossy().replace('\'', "''");
+    Some(format!(
+        "$env:Path = '{quoted};' + $env:Path; npm uninstall -g {pkg}"
+    ))
+}
+
+/// The first copy of `program` a terminal would run (the login PATH's
+/// order), to tell the user when it is not the one the app installed.
+pub fn first_on_path(program: &str, path_dirs: &[PathBuf]) -> Option<PathBuf> {
+    super::platform::find_in(program, path_dirs)
+}
+
+fn script_file(i: Interpreter) -> &'static str {
+    if i == Interpreter::PowerShell {
+        "install.ps1"
+    } else {
+        "install.sh"
+    }
+}
+
+/// Whether `url` is HTTPS on one of `hosts` (exactly; no subdomain, no
+/// user info, default port).
+pub fn pinned(url: &url::Url, hosts: &[&str]) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.host_str().is_some_and(|h| hosts.contains(&h))
+}
+
+/// Why an installation did not happen, in plain words (English; the
+/// caller may translate by kind).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallError {
+    Network(String),
+    /// The script came from (or redirected to) a host that is not the
+    /// vendor's.
+    NotPinned(String),
+    Permission(String),
+    Timeout,
+    Cancelled,
+    Failed {
+        code: Option<i32>,
+        tail: String,
+    },
+    /// Ran fine, but the program is not where the vendor puts it.
+    Missing(String),
+}
+
+impl InstallError {
+    pub fn message(&self, lang: cs_lang::Lang) -> String {
+        use cs_lang::tr;
+        match self {
+            Self::Network(e) => tr!(lang, cli_install::error::NETWORK, error = e),
+            Self::NotPinned(h) => tr!(lang, cli_install::error::NOT_PINNED, host = h),
+            Self::Permission(t) => tr!(lang, cli_install::error::PERMISSION, tail = t),
+            Self::Timeout => tr!(lang, cli_install::error::TIMEOUT),
+            Self::Cancelled => tr!(lang, cli_install::error::CANCELLED),
+            Self::Failed { code, tail } => tr!(
+                lang,
+                cli_install::error::FAILED,
+                code = code.map_or(tr!(lang, cli_install::error::BY_SIGNAL), |c| c.to_string()),
+                tail = tail
+            ),
+            Self::Missing(p) => tr!(lang, cli_install::error::MISSING, program = p),
+        }
+    }
+}
+
+/// Reads the end of an installer's output for the usual causes.
+pub fn classify(code: Option<i32>, tail: &str) -> InstallError {
+    let low = tail.to_ascii_lowercase();
+    // The installers' own words (curl, npm, PowerShell's Invoke-WebRequest:
+    // "Access to the path '...' is denied." is `unauthorizedaccess`).
+    let any = |signs: String| {
+        signs
+            .lines()
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .any(|w| low.contains(w))
+    };
+    if any(mt!(cli_install::signs::NETWORK)) {
+        return InstallError::Network(last_line(tail));
+    }
+    if any(mt!(cli_install::signs::PERMISSION)) {
+        return InstallError::Permission(last_line(tail));
+    }
+    InstallError::Failed {
+        code,
+        tail: last_line(tail),
+    }
+}
+
+fn last_line(tail: &str) -> String {
+    tail.lines()
+        .rev()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .take(3)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" / ")
+        .chars()
+        .take(400)
+        .collect()
+}
+
+/// A downloaded script.
+pub struct Fetched {
+    pub bytes: Vec<u8>,
+    pub sha256: String,
+}
+
+/// Downloads `script` from its pinned host; any redirect must stay on the
+/// vendor's hosts. Nothing is sent before the URL itself is checked.
+pub async fn fetch_script(script: &Script) -> Result<Fetched, InstallError> {
+    let url = url::Url::parse(&script.url).map_err(|e| InstallError::Network(e.to_string()))?;
+    let host_refs: Vec<&str> = script.hosts.iter().map(String::as_str).collect();
+    if !pinned(&url, &host_refs) {
+        return Err(InstallError::NotPinned(
+            url.host_str().unwrap_or("?").to_string(),
+        ));
+    }
+    let hosts = script.hosts.clone();
+    let policy = reqwest::redirect::Policy::custom(move |a| {
+        let refs: Vec<&str> = hosts.iter().map(String::as_str).collect();
+        if a.previous().len() >= 5 {
+            a.error("too many redirects")
+        } else if pinned(a.url(), &refs) {
+            a.follow()
+        } else {
+            let host = a.url().host_str().unwrap_or("?").to_string();
+            a.error(format!("redirected to {host}"))
+        }
+    });
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .redirect(policy)
+        .no_proxy()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| InstallError::Network(e.to_string()))?;
+    let resp = client.get(url).send().await.map_err(|e| {
+        let text = format!("{e:?}");
+        match text.split_once("redirected to ") {
+            Some((_, h)) => InstallError::NotPinned(
+                h.split(|c: char| c == '"' || c == ')' || c.is_whitespace())
+                    .next()
+                    .unwrap_or("?")
+                    .to_string(),
+            ),
+            None => InstallError::Network(e.to_string()),
+        }
+    })?;
+    if !pinned(resp.url(), &host_refs) {
+        return Err(InstallError::NotPinned(
+            resp.url().host_str().unwrap_or("?").to_string(),
+        ));
+    }
+    let resp = resp
+        .error_for_status()
+        .map_err(|e| InstallError::Network(e.to_string()))?;
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| InstallError::Network(e.to_string()))?;
+    if bytes.len() > MAX_SCRIPT_BYTES || bytes.is_empty() {
+        return Err(InstallError::Failed {
+            code: None,
+            tail: format!("unexpected installer size ({} bytes)", bytes.len()),
+        });
+    }
+    if bytes.trim_ascii_start().starts_with(b"<") {
+        return Err(InstallError::Failed {
+            code: None,
+            tail: mt!(cli_install::WEB_PAGE_NOT_INSTALLER),
+        });
+    }
+    let sha256 = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok(Fetched {
+        bytes: bytes.to_vec(),
+        sha256,
+    })
+}
+
+/// The real persistent `PATH` a new terminal gets on this computer, without
+/// adding fallback folders:
+/// - Windows: machine + user `Path` read fresh from the registry (expanded).
+/// - macOS / Linux: `$PATH` reported by the user's login shell.
+pub async fn persistent_path(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = super::platform::registry_path();
+    if !cfg!(windows) {
+        let shell = std::env::var_os("SHELL")
+            .filter(|s| Path::new(s).is_absolute())
+            .unwrap_or_else(|| OsString::from("/bin/zsh"));
+        let spawn = Spawn {
+            program: PathBuf::from(shell),
+            args: vec!["-l".into(), "-c".into(), "printf %s \"$PATH\"".into()],
+            env: vec![
+                ("HOME".into(), home.as_os_str().to_owned()),
+                ("PATH".into(), "/usr/bin:/bin:/usr/sbin:/sbin".into()),
+                ("USER".into(), std::env::var_os("USER").unwrap_or_default()),
+            ],
+            cwd: home.to_path_buf(),
+            stdin: None,
+        };
+        if let Ok((Some(0), out, _)) =
+            super::process::output(&spawn, Duration::from_secs(5), 64 * 1024).await
+        {
+            dirs.extend(std::env::split_paths(out.trim()).filter(|d| d.is_absolute()));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| seen.insert(d.clone()));
+    dirs
+}
+
+/// The user's login-shell PATH (an app started from the Finder has a
+/// minimal one), with the usual per-user folders the installers use. On
+/// Windows the PATH a new terminal would get, from the registry (an
+/// installer writes it there; the app's own is from its launch), then the
+/// app's, then the per-user folders.
+pub async fn login_path(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = persistent_path(home).await;
+    if let Some(p) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&p).filter(|d| d.is_absolute()));
+    }
+    for d in [".local/bin", ".npm-global/bin", ".volta/bin"] {
+        dirs.push(home.join(d));
+    }
+    if let Ok(rd) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+        dirs.extend(rd.flatten().map(|e| e.path().join("bin")));
+    }
+    if cfg!(windows) {
+        let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+        if let Some(root) = env("SystemRoot") {
+            dirs.push(root.join("System32"));
+            dirs.push(root.join(r"System32\WindowsPowerShell\v1.0"));
+        }
+        if let Some(local) = env("LOCALAPPDATA") {
+            dirs.push(local.join(r"Microsoft\WindowsApps"));
+            dirs.push(local.join(r"Microsoft\WinGet\Links"));
+            dirs.push(local.join(r"Programs\OpenAI\Codex\bin"));
+            dirs.push(local.join(r"agy\bin"));
+        }
+        if let Some(roaming) = env("APPDATA") {
+            dirs.push(roaming.join("npm"));
+        }
+        if let Some(nvm) = env("NVM_SYMLINK") {
+            dirs.push(nvm);
+        }
+        if let Some(pf) = env("ProgramFiles") {
+            dirs.push(pf.join("nodejs"));
+        }
+    } else {
+        for d in [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+            "/usr/sbin",
+            "/sbin",
+        ] {
+            dirs.push(PathBuf::from(d));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| seen.insert(d.clone()));
+    dirs
+}
+
+/// Runs `plan` (after the user confirmed it): downloads the script if
+/// there is one, then streams the output lines to `on_line`. Cancellable,
+/// bounded by [`INSTALL_TIMEOUT`]. On success, the program's path.
+pub async fn run<'a>(
+    plan: &InstallPlan,
+    home: &Path,
+    path_dirs: &[PathBuf],
+    on_line: &'a (dyn Fn(&str) + Send + Sync + 'a),
+    cancel: &CancellationToken,
+) -> Result<PathBuf, InstallError> {
+    let started = std::time::SystemTime::now();
+    let dir = tempfile::tempdir().map_err(|e| InstallError::Failed {
+        code: None,
+        tail: e.to_string(),
+    })?;
+    let mut args: Vec<OsString> = plan.args.iter().map(OsString::from).collect();
+    if let Method::Script(s) = &plan.method {
+        on_line(&format!("Downloading {}", s.url));
+        let fetched = tokio::select! {
+            r = fetch_script(s) => r?,
+            _ = cancel.cancelled() => return Err(InstallError::Cancelled),
+        };
+        log::info!(
+            "cli install: {} script {} ({} bytes, sha256 {})",
+            plan.vendor.program(),
+            s.url,
+            fetched.bytes.len(),
+            fetched.sha256
+        );
+        on_line(&format!(
+            "{} bytes, SHA-256 {}",
+            fetched.bytes.len(),
+            &fetched.sha256[..16]
+        ));
+        let file = dir.path().join(script_file(s.interpreter));
+        tokio::fs::write(&file, &fetched.bytes)
+            .await
+            .map_err(|e| InstallError::Failed {
+                code: None,
+                tail: e.to_string(),
+            })?;
+        args.push(file.into_os_string());
+    }
+    log::info!(
+        "cli install: {} by {} ({})",
+        plan.vendor.program(),
+        plan.method.name(),
+        plan.command
+    );
+    // Case-insensitive on Windows, where the app's variable is `Path`.
+    let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
+        .filter(|(k, _)| !super::platform::same_key(k, "PATH"))
+        .collect();
+    env.push((
+        "PATH".into(),
+        std::env::join_paths(path_dirs).unwrap_or_default(),
+    ));
+    env.push(("HOME".into(), home.as_os_str().to_owned()));
+    env.push(("NO_COLOR".into(), "1".into()));
+    env.extend(
+        plan.env
+            .iter()
+            .map(|(k, v)| (OsString::from(k), OsString::from(v))),
+    );
+    // stderr is where installers write their progress: merge it into
+    // stdout on Unix so every line reaches the progress view (on Windows
+    // the stream reads both pipes, see below).
+    let (program, args) = if cfg!(unix) {
+        let mut a: Vec<OsString> = vec![
+            "-c".into(),
+            "exec 2>&1; exec \"$0\" \"$@\"".into(),
+            plan.program.clone().into_os_string(),
+        ];
+        a.extend(args);
+        (PathBuf::from("/bin/sh"), a)
+    } else {
+        (plan.program.clone(), args)
+    };
+    let spawn = Spawn {
+        program,
+        args,
+        env,
+        cwd: dir.path().to_path_buf(),
+        stdin: None,
+    };
+    let tail = Arc::new(Mutex::new(Vec::<String>::new()));
+    let t = tail.clone();
+    let exit = stream_with(
+        &spawn,
+        None,
+        "cli-install",
+        move |line| {
+            let line: String = line.chars().take(300).collect();
+            on_line(&line);
+            let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+            t.push(line);
+            if t.len() > TAIL_LINES {
+                t.remove(0);
+            }
+            Verdict::Continue
+        },
+        cancel,
+        INSTALL_TIMEOUT,
+        StreamOptions {
+            merge_stderr: cfg!(windows),
+            // What an installer that succeeded started (a shell
+            // integration, an updater) is not killed with it.
+            keep_survivors: true,
+        },
+    )
+    .await
+    .map_err(|e| match e {
+        ProviderError::Cancelled => InstallError::Cancelled,
+        ProviderError::Timeout(_) => InstallError::Timeout,
+        other => InstallError::Failed {
+            code: None,
+            tail: other.to_string(),
+        },
+    })?;
+    let lines = tail.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
+    if exit.code != Some(0) {
+        return Err(classify(exit.code, &format!("{lines}\n{}", exit.stderr)));
+    }
+    plan.vendor
+        .installed_since(home, started)
+        .await
+        .ok_or_else(|| InstallError::Missing(plan.vendor.program().into()))
+}
+
+/// Whether `program` is reachable through `path_dirs` (case-insensitive and
+/// trailing-slash-insensitive on Windows).
+pub fn on_path(program: &Path, path_dirs: &[PathBuf]) -> bool {
+    let Some(dir) = program.parent() else {
+        return false;
+    };
+    let same_dir = |a: &Path, b: &Path| {
+        if a == b {
+            return true;
+        }
+        if cfg!(windows) {
+            let norm = |p: &Path| {
+                p.to_string_lossy()
+                    .trim_end_matches(['\\', '/'])
+                    .to_ascii_lowercase()
+            };
+            if norm(a) == norm(b) {
+                return true;
+            }
+        }
+        std::fs::canonicalize(a)
+            .ok()
+            .zip(std::fs::canonicalize(b).ok())
+            .is_some_and(|(ca, cb)| ca == cb)
+    };
+    path_dirs.iter().any(|d| same_dir(d, dir))
+}
+
+/// Opens a terminal window running `<program> <args>` (the vendor's own
+/// sign-in: the app never sees credentials). `program` is the absolute
+/// path the app found; `args` are constants.
+pub fn open_terminal(program: &Path, args: &[&str]) -> std::io::Result<()> {
+    if cfg!(target_os = "macos") {
+        let quoted = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+        let mut line = quoted(&program.to_string_lossy());
+        for a in args {
+            line.push(' ');
+            line.push_str(&quoted(a));
+        }
+        return open_command_file(&format!(
+            "{line}\necho\necho 'You can close this window.'\n"
+        ));
+    }
+    if cfg!(windows) {
+        // PowerShell started directly in a new console: `cmd /c start`
+        // would re-read the command line with cmd's own quoting. The
+        // program and its arguments are single-quoted PowerShell strings.
+        let quoted = |s: &str| format!("'{}'", s.replace('\'', "''"));
+        let mut line = format!("& {}", quoted(&program.to_string_lossy()));
+        for a in args {
+            line.push(' ');
+            line.push_str(&quoted(a));
+        }
+        return windows_console(&["-NoExit", "-Command", &line]);
+    }
+    linux_terminal(Some((program, args)))
+}
+
+/// Opens a terminal window on the user's own shell, in their home folder,
+/// for the commands they run themselves (nothing is typed for them).
+pub fn open_shell() -> std::io::Result<()> {
+    if cfg!(target_os = "macos") {
+        return open_command_file("cd \"$HOME\"\nexec \"${SHELL:-/bin/zsh}\" -l\n");
+    }
+    if cfg!(windows) {
+        return windows_console(&["-NoExit"]);
+    }
+    linux_terminal(None)
+}
+
+/// `powershell.exe <args>` in a new console window, in the user's home.
+fn windows_console(args: &[&str]) -> std::io::Result<()> {
+    let ps = std::env::var_os("SystemRoot")
+        .map(|r| PathBuf::from(r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"));
+    let mut c = std::process::Command::new(ps);
+    c.args(args);
+    if let Some(home) = super::platform::user_home() {
+        c.current_dir(home);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NEW_CONSOLE: its own window (the app has none).
+        c.creation_flags(0x0000_0010);
+    }
+    c.spawn().map(|_| ())
+}
+
+/// A `.command` file opens in Terminal without asking for the Automation
+/// permission that AppleScript would need; it deletes itself first.
+fn open_command_file(body: &str) -> std::io::Result<()> {
+    let file = tempfile::Builder::new()
+        .prefix("clone-studio-terminal-")
+        .suffix(".command")
+        .tempfile()?;
+    std::fs::write(file.path(), format!("#!/bin/sh\nrm -f \"$0\"\n{body}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o700))?;
+    }
+    let (_, path) = file.keep().map_err(|e| e.error)?;
+    std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Terminal"])
+        .arg(path)
+        .spawn()?;
+    Ok(())
+}
+
+fn linux_terminal(run: Option<(&Path, &[&str])>) -> std::io::Result<()> {
+    for (term, flag) in [
+        ("x-terminal-emulator", "-e"),
+        ("gnome-terminal", "--"),
+        ("konsole", "-e"),
+        ("xterm", "-e"),
+    ] {
+        let mut c = std::process::Command::new(term);
+        if let Some((program, args)) = run {
+            c.arg(flag).arg(program).args(args);
+        }
+        if c.spawn().is_ok() {
+            return Ok(());
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        mt!(cli_install::NO_TERMINAL),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all() -> Prereqs {
+        Prereqs {
+            downloader: true,
+            sh: Some("/bin/sh".into()),
+            bash: Some("/bin/bash".into()),
+            powershell: Some("C:/ps/powershell.exe".into()),
+            brew: Some("/opt/homebrew/bin/brew".into()),
+            npm: Some("/usr/local/bin/npm".into()),
+            winget: Some("C:/winget.exe".into()),
+        }
+    }
+
+    #[test]
+    fn codex_on_a_mac_uses_the_official_script() {
+        let p = Vendor::Codex.plan(Os::MacOs, &all()).unwrap();
+        assert_eq!(
+            p.download.as_deref(),
+            Some("https://chatgpt.com/codex/install.sh")
+        );
+        assert_eq!(p.command, "CODEX_NON_INTERACTIVE=1 /bin/sh install.sh");
+        assert!(p.skipped.is_empty());
+    }
+
+    #[test]
+    fn macos_offers_choice_between_standard_and_homebrew() {
+        let plans = Vendor::Claude.plans(Os::MacOs, &all()).unwrap();
+        assert_eq!(plans.len(), 2);
+        assert_eq!(plans[0].method.name(), "official install script");
+        assert_eq!(plans[1].method.name(), "Homebrew");
+        assert_eq!(plans[1].command, "brew install --cask claude-code");
+
+        let codex_plans = Vendor::Codex.plans(Os::MacOs, &all()).unwrap();
+        assert_eq!(codex_plans.len(), 2);
+        assert_eq!(codex_plans[0].method.name(), "official install script");
+        assert_eq!(codex_plans[1].method.name(), "Homebrew");
+
+        let chosen = Vendor::Codex
+            .plan_for_method(Os::MacOs, &all(), Some("Homebrew"))
+            .unwrap();
+        assert_eq!(chosen.command, "brew install --cask codex");
+
+        // Without Homebrew installed, only the standard script is offered.
+        let no_brew = Prereqs {
+            brew: None,
+            ..all()
+        };
+        assert_eq!(Vendor::Claude.plans(Os::MacOs, &no_brew).unwrap().len(), 1);
+        // On Linux and Windows, only the single primary plan is returned.
+        assert_eq!(Vendor::Claude.plans(Os::Linux, &all()).unwrap().len(), 1);
+        assert_eq!(Vendor::Claude.plans(Os::Windows, &all()).unwrap().len(), 1);
+        // Agy has no Homebrew formula, so only one plan on macOS.
+        assert_eq!(Vendor::Agy.plans(Os::MacOs, &all()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn selection_table_per_os_with_missing_prerequisites() {
+        let none = Prereqs {
+            sh: Some("/bin/sh".into()),
+            bash: Some("/bin/bash".into()),
+            ..Default::default()
+        };
+        let brew_only = Prereqs {
+            brew: Some("/opt/homebrew/bin/brew".into()),
+            ..none.clone()
+        };
+        let npm_only = Prereqs {
+            npm: Some("/usr/bin/npm".into()),
+            ..none.clone()
+        };
+        let cases: &[(Vendor, Os, &Prereqs, Option<&str>)] = &[
+            (
+                Vendor::Codex,
+                Os::MacOs,
+                &all(),
+                Some("CODEX_NON_INTERACTIVE=1 /bin/sh install.sh"),
+            ),
+            (
+                Vendor::Codex,
+                Os::MacOs,
+                &brew_only,
+                Some("brew install --cask codex"),
+            ),
+            (Vendor::Codex, Os::Linux, &brew_only, None),
+            (
+                Vendor::Codex,
+                Os::Linux,
+                &npm_only,
+                Some("npm install -g @openai/codex"),
+            ),
+            (
+                Vendor::Codex,
+                Os::Windows,
+                &all(),
+                Some(
+                    "$env:CODEX_NON_INTERACTIVE='1'; C:/ps/powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1",
+                ),
+            ),
+            (
+                Vendor::Claude,
+                Os::MacOs,
+                &all(),
+                Some("/bin/bash install.sh"),
+            ),
+            (
+                Vendor::Claude,
+                Os::Windows,
+                &all(),
+                Some(
+                    "C:/ps/powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1",
+                ),
+            ),
+            (
+                Vendor::Codex,
+                Os::Windows,
+                &Prereqs {
+                    powershell: None,
+                    ..all()
+                },
+                Some("npm install -g @openai/codex"),
+            ),
+            (
+                Vendor::Claude,
+                Os::MacOs,
+                &brew_only,
+                Some("brew install --cask claude-code"),
+            ),
+            (
+                Vendor::Claude,
+                Os::Windows,
+                &Prereqs {
+                    powershell: None,
+                    ..all()
+                },
+                Some("winget install --exact --id Anthropic.ClaudeCode"),
+            ),
+            (
+                Vendor::Grok,
+                Os::Linux,
+                &all(),
+                Some("/bin/bash install.sh"),
+            ),
+            (Vendor::Grok, Os::Linux, &npm_only, None),
+            (
+                Vendor::Gemini,
+                Os::MacOs,
+                &all(),
+                Some("npm install -g @google/gemini-cli"),
+            ),
+            (
+                Vendor::Gemini,
+                Os::MacOs,
+                &brew_only,
+                Some("brew install gemini-cli"),
+            ),
+            (
+                Vendor::Agy,
+                Os::Windows,
+                &all(),
+                Some(
+                    "C:/ps/powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1",
+                ),
+            ),
+            (Vendor::Agy, Os::MacOs, &all(), Some("/bin/bash install.sh")),
+            (Vendor::Agy, Os::Linux, &all(), Some("/bin/bash install.sh")),
+            (Vendor::Opencode, Os::Windows, &all(), None),
+            (
+                Vendor::Opencode,
+                Os::Linux,
+                &all(),
+                Some("/bin/bash install.sh"),
+            ),
+        ];
+        for (v, os, pre, want) in cases {
+            let got = v.plan(*os, pre);
+            assert_eq!(
+                got.as_ref().ok().map(|p| p.command.as_str()),
+                *want,
+                "{v:?} on {os:?}: {got:?}"
+            );
+        }
+        let p = Vendor::Codex.plan(Os::MacOs, &brew_only).unwrap();
+        assert_eq!(
+            p.skipped,
+            ["official install script: curl or wget not found"]
+        );
+        let e = Vendor::Codex.plan(Os::Linux, &none).unwrap_err();
+        assert!(e.contains("npm (Node.js) not found"), "{e}");
+    }
+
+    /// The commands shown to a user who installs it themselves are the
+    /// module table's, per OS, in the automatic order; each script line is
+    /// the documented one-liner over the very URL the app would download.
+    #[test]
+    fn manual_commands_are_the_documented_table() {
+        use Os::*;
+        let table: &[(Vendor, Os, &[&str])] = &[
+            (
+                Vendor::Agy,
+                MacOs,
+                &["curl -fsSL https://antigravity.google/cli/install.sh | bash"],
+            ),
+            (
+                Vendor::Agy,
+                Linux,
+                &["curl -fsSL https://antigravity.google/cli/install.sh | bash"],
+            ),
+            (
+                Vendor::Agy,
+                Windows,
+                &[
+                    "powershell -ExecutionPolicy ByPass -c \"irm https://antigravity.google/cli/install.ps1 | iex\"",
+                ],
+            ),
+            (
+                Vendor::Codex,
+                MacOs,
+                &[
+                    "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+                    "brew install --cask codex",
+                    "npm install -g @openai/codex",
+                ],
+            ),
+            (
+                Vendor::Codex,
+                Linux,
+                &[
+                    "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+                    "npm install -g @openai/codex",
+                ],
+            ),
+            (
+                Vendor::Codex,
+                Windows,
+                &[
+                    "powershell -ExecutionPolicy ByPass -c \"irm https://chatgpt.com/codex/install.ps1 | iex\"",
+                    "npm install -g @openai/codex",
+                ],
+            ),
+            (
+                Vendor::Claude,
+                MacOs,
+                &[
+                    "curl -fsSL https://claude.ai/install.sh | bash",
+                    "brew install --cask claude-code",
+                    "npm install -g @anthropic-ai/claude-code",
+                ],
+            ),
+            (
+                Vendor::Claude,
+                Linux,
+                &[
+                    "curl -fsSL https://claude.ai/install.sh | bash",
+                    "npm install -g @anthropic-ai/claude-code",
+                ],
+            ),
+            (
+                Vendor::Claude,
+                Windows,
+                &[
+                    "powershell -ExecutionPolicy ByPass -c \"irm https://claude.ai/install.ps1 | iex\"",
+                    "winget install Anthropic.ClaudeCode",
+                    "npm install -g @anthropic-ai/claude-code",
+                ],
+            ),
+            (
+                Vendor::Grok,
+                MacOs,
+                &["curl -fsSL https://x.ai/cli/install.sh | bash"],
+            ),
+            (
+                Vendor::Grok,
+                Linux,
+                &["curl -fsSL https://x.ai/cli/install.sh | bash"],
+            ),
+            (
+                Vendor::Grok,
+                Windows,
+                &[
+                    "powershell -ExecutionPolicy ByPass -c \"irm https://x.ai/cli/install.ps1 | iex\"",
+                ],
+            ),
+            (
+                Vendor::Gemini,
+                MacOs,
+                &[
+                    "npm install -g @google/gemini-cli",
+                    "brew install gemini-cli",
+                ],
+            ),
+            (
+                Vendor::Gemini,
+                Linux,
+                &[
+                    "npm install -g @google/gemini-cli",
+                    "brew install gemini-cli",
+                ],
+            ),
+            (
+                Vendor::Gemini,
+                Windows,
+                &["npm install -g @google/gemini-cli"],
+            ),
+            (
+                Vendor::Opencode,
+                MacOs,
+                &[
+                    "curl -fsSL https://opencode.ai/v2/install | bash",
+                    "brew install anomalyco/tap/opencode-v2",
+                    "npm install -g @opencode/cli",
+                ],
+            ),
+            (
+                Vendor::Opencode,
+                Linux,
+                &[
+                    "curl -fsSL https://opencode.ai/v2/install | bash",
+                    "brew install anomalyco/tap/opencode-v2",
+                    "npm install -g @opencode/cli",
+                ],
+            ),
+            (Vendor::Opencode, Windows, &[]),
+        ];
+        for v in Vendor::ALL {
+            for os in Os::ALL {
+                let want = table
+                    .iter()
+                    .find(|(tv, to, _)| *tv == v && *to == os)
+                    .unwrap_or_else(|| panic!("{v:?} on {os:?} missing from the table"))
+                    .2;
+                let got: Vec<_> = v.manual(os).into_iter().map(|c| c.line).collect();
+                assert_eq!(got, want, "{v:?} on {os:?}");
+                for m in v.methods(os) {
+                    if let Method::Script(s) = m {
+                        assert!(s.doc_line.contains(&s.url), "{}", s.doc_line);
+                        let pipe = match s.interpreter {
+                            Interpreter::Sh => " | sh",
+                            Interpreter::Bash => " | bash",
+                            Interpreter::PowerShell => " | iex",
+                        };
+                        assert!(s.doc_line.contains(pipe), "{}", s.doc_line);
+                    }
+                }
+            }
+        }
+        // This computer's OS first; an OS without any method is left out.
+        let all = Vendor::Opencode.manual_all(Os::Linux);
+        assert_eq!(
+            all.iter().map(|(os, _)| *os).collect::<Vec<_>>(),
+            [Os::Linux, Os::MacOs]
+        );
+        assert_eq!(Vendor::Codex.manual_all(Os::Windows)[0].0, Os::Windows);
+        assert_eq!(Vendor::Codex.sign_in_command(), Some("codex login"));
+        assert_eq!(Vendor::Claude.sign_in_command(), Some("claude auth login"));
+        assert_eq!(Vendor::Grok.sign_in_command(), None);
+        assert_eq!(Vendor::Codex.npm_package(), Some("@openai/codex"));
+        assert_eq!(Vendor::Grok.npm_package(), None);
+    }
+
+    /// An old npm global: removed with its own Node's npm first on PATH
+    /// (text only). A copy that is not an npm global gets no hint.
+    #[cfg(unix)]
+    #[test]
+    fn an_old_npm_global_gets_its_own_uninstall_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir
+            .path()
+            .join("v20/lib/node_modules/@openai/codex/bin/codex.js");
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&target, "").unwrap();
+        let bin = dir.path().join("v20/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(&target, bin.join("codex")).unwrap();
+        assert_eq!(
+            uninstall_hint(Vendor::Codex, &bin.join("codex")).unwrap(),
+            format!(
+                "PATH=\"{}:$PATH\" npm uninstall -g @openai/codex",
+                bin.display()
+            )
+        );
+        let plain = dir.path().join("codex");
+        std::fs::write(&plain, "").unwrap();
+        assert_eq!(uninstall_hint(Vendor::Codex, &plain), None);
+        assert_eq!(uninstall_hint(Vendor::Grok, &bin.join("codex")), None);
+    }
+
+    #[test]
+    fn scripts_come_from_pinned_hosts_only() {
+        for v in Vendor::ALL {
+            for os in [Os::MacOs, Os::Linux, Os::Windows] {
+                for m in v.methods(os) {
+                    if let Method::Script(s) = m {
+                        let refs: Vec<&str> = s.hosts.iter().map(String::as_str).collect();
+                        assert!(
+                            pinned(&url::Url::parse(&s.url).unwrap(), &refs),
+                            "{}",
+                            s.url
+                        );
+                    }
+                }
+            }
+        }
+        let hosts = &["chatgpt.com", "releases.openai.com"];
+        let ok = |u: &str| pinned(&url::Url::parse(u).unwrap(), hosts);
+        assert!(ok("https://releases.openai.com/codex/install.sh"));
+        assert!(!ok("http://chatgpt.com/codex/install.sh"));
+        assert!(!ok("https://chatgpt.com.evil.example/codex/install.sh"));
+        assert!(!ok("https://evil.chatgpt.com/install.sh"));
+        assert!(!ok("https://user@chatgpt.com/install.sh"));
+        assert!(!ok("https://chatgpt.com:8443/install.sh"));
+        assert!(!ok("https://raw.githubusercontent.com/x/install.sh"));
+    }
+
+    #[tokio::test]
+    async fn an_unpinned_script_is_refused_before_any_request() {
+        let s = Script {
+            url: "https://127.0.0.1:1/install.sh".into(),
+            hosts: vec!["chatgpt.com".into()],
+            interpreter: Interpreter::Sh,
+            env: vec![],
+            doc_line: String::new(),
+        };
+        assert!(matches!(
+            fetch_script(&s).await,
+            Err(InstallError::NotPinned(h)) if h == "127.0.0.1"
+        ));
+    }
+
+    #[test]
+    fn failures_in_plain_words() {
+        assert!(matches!(
+            classify(Some(6), "curl: (6) Could not resolve host: chatgpt.com"),
+            InstallError::Network(_)
+        ));
+        assert!(matches!(
+            classify(Some(1), "mkdir: /Users/x/.local/bin: Permission denied"),
+            InstallError::Permission(_)
+        ));
+        let e = classify(Some(2), "a\nb\n\nboom\n");
+        assert_eq!(
+            e,
+            InstallError::Failed {
+                code: Some(2),
+                tail: "a / b / boom".into()
+            }
+        );
+        assert!(e.message(cs_lang::Lang::French).contains("code 2"));
+    }
+
+    #[cfg(unix)]
+    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    /// An npm plan run against a fake `npm` that "installs" a fake codex
+    /// into the home's `~/.local/bin`: the output streams, the program is
+    /// found again afterwards. Nothing real is installed.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn runs_a_plan_streams_output_and_finds_the_program() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("tools");
+        std::fs::create_dir_all(&bin).unwrap();
+        let local = home.path().join(".local/bin");
+        let fake = script(
+            &bin,
+            "codex-build",
+            "if [ \"$1\" = login ]; then echo 'Not logged in'; exit 1; fi\necho 'codex-cli 0.170.0'\n",
+        );
+        let npm = script(
+            &bin,
+            "npm",
+            &format!(
+                "echo \"npm $*\"\necho warning >&2\nmkdir -p '{0}'\ncp '{1}' '{0}/codex'\n",
+                local.display(),
+                fake.display()
+            ),
+        );
+        let plan = Vendor::Codex
+            .plan(
+                Os::Linux,
+                &Prereqs {
+                    npm: Some(npm),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let lines = Mutex::new(Vec::new());
+        let found = run(
+            &plan,
+            home.path(),
+            &[bin.clone(), "/usr/bin".into(), "/bin".into()],
+            &|l| lines.lock().unwrap().push(l.to_string()),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(found, local.join("codex"));
+        let lines = lines.into_inner().unwrap();
+        assert!(
+            lines.contains(&"npm install -g @openai/codex".to_string()),
+            "{lines:?}"
+        );
+        assert!(lines.contains(&"warning".to_string()), "{lines:?}");
+        assert!(!on_path(&found, &[bin]));
+        // Detected again: version above the minimum, not signed in, and
+        // the one command to sign in.
+        let cwd = tempfile::tempdir().unwrap();
+        // Confined to the temporary home: the fake is signed out, so a
+        // search of the whole system would go on and run a real copy.
+        let st = super::super::discover::probe_in(
+            super::super::CliKind::Codex,
+            None,
+            home.path(),
+            cwd.path(),
+            super::super::discover::Scope::HomeOnly,
+        )
+        .await;
+        assert_eq!(st.path.as_deref(), Some(found.to_str().unwrap()));
+        assert_eq!(st.version.as_deref(), Some("0.170.0"));
+        assert_eq!(st.logged_in, Some(false));
+        assert_eq!(st.problem.as_deref(), Some("cli-not-logged-in"));
+        assert_eq!(st.login_command, "codex login");
+    }
+
+    /// An old copy first in the search order (`~/.local/bin`) and the
+    /// installer writing elsewhere (`~/.npm-global/bin`): the fresh copy is
+    /// the one returned.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_fresh_copy_wins_over_an_older_one_found_first() {
+        let home = tempfile::tempdir().unwrap();
+        let local = home.path().join(".local/bin");
+        std::fs::create_dir_all(&local).unwrap();
+        let stale = script(&local, "codex", "echo 'codex-cli 0.115.0'\n");
+        std::fs::File::options()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(3600 * 24 * 200))
+            .unwrap();
+        let fresh_dir = home.path().join(".npm-global/bin");
+        let tools = home.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        let npm = script(
+            &tools,
+            "npm",
+            &format!(
+                "mkdir -p '{0}'\nprintf '#!/bin/sh\\necho codex-cli 0.170.0\\n' > '{0}/codex'\nchmod 755 '{0}/codex'\n",
+                fresh_dir.display()
+            ),
+        );
+        let plan = Vendor::Codex
+            .plan(
+                Os::Linux,
+                &Prereqs {
+                    npm: Some(npm),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let found = run(
+            &plan,
+            home.path(),
+            &[tools, "/usr/bin".into(), "/bin".into()],
+            &|_| {},
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(found, fresh_dir.join("codex"));
+        assert_eq!(Vendor::Codex.candidates(home.path())[0], stale);
+        assert_eq!(
+            first_on_path("codex", &[local.clone(), fresh_dir.clone()]),
+            Some(stale)
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failing_or_cancelled_installer_is_explained() {
+        let home = tempfile::tempdir().unwrap();
+        let npm = script(
+            home.path(),
+            "npm",
+            "echo 'npm ERR! code EACCES' >&2\nexit 243\n",
+        );
+        let plan = Vendor::Gemini
+            .plan(
+                Os::Linux,
+                &Prereqs {
+                    npm: Some(npm),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let dirs = [PathBuf::from("/usr/bin"), PathBuf::from("/bin")];
+        let e = run(
+            &plan,
+            home.path(),
+            &dirs,
+            &|_| {},
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(e, InstallError::Permission(_)), "{e:?}");
+
+        let slow = script(home.path(), "npm2", "sleep 30\n");
+        let plan = InstallPlan {
+            program: slow,
+            ..plan
+        };
+        let cancel = CancellationToken::new();
+        let c = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            c.cancel();
+        });
+        let e = run(&plan, home.path(), &dirs, &|_| {}, &cancel)
+            .await
+            .unwrap_err();
+        assert_eq!(e, InstallError::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn gemini_is_found_in_a_home_bin() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let exe = bin.join(&super::super::platform::program_names("gemini")[0]);
+        std::fs::write(&exe, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert_eq!(Vendor::Gemini.locate(home.path(), None).await, Some(exe));
+    }
+
+    /// Windows: an old npm global (`<prefix>\codex.cmd` beside
+    /// `<prefix>\node_modules\@openai\codex`) gets a PowerShell line with
+    /// that prefix first on PATH; anything else gets none.
+    #[cfg(windows)]
+    #[test]
+    fn windows_npm_global_uninstall_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefix = dir.path().join("it's npm");
+        std::fs::create_dir_all(prefix.join(r"node_modules\@openai\codex")).unwrap();
+        std::fs::write(prefix.join("codex.cmd"), "").unwrap();
+        assert_eq!(
+            uninstall_hint(Vendor::Codex, &prefix.join("codex.cmd")).unwrap(),
+            format!(
+                "$env:Path = '{};' + $env:Path; npm uninstall -g @openai/codex",
+                prefix.display().to_string().replace('\'', "''")
+            )
+        );
+        std::fs::write(prefix.join("codex.exe"), "").unwrap();
+        assert_eq!(
+            uninstall_hint(Vendor::Codex, &prefix.join("codex.exe")),
+            None
+        );
+        assert_eq!(
+            uninstall_hint(Vendor::Claude, &prefix.join("codex.cmd")),
+            None
+        );
+    }
+
+    /// Windows: an npm plan run against a fake `npm.cmd` (Python behind
+    /// the shim shape `launch` reads) that "installs" a fake codex into
+    /// `~/.local/bin`: stdout and stderr lines both stream, the program is
+    /// found again. Then a slow installer is cancelled and its job killed.
+    /// Nothing real is installed.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn windows_runs_a_plan_streams_both_pipes_and_cancels() {
+        let Some(py) = super::super::test_python() else {
+            eprintln!("skipped: no python.exe found");
+            return;
+        };
+        let home = tempfile::tempdir().unwrap();
+        let tools = home.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        let local = home.path().join(".local/bin");
+        let codex_py = tools.join("codex-build.py");
+        std::fs::write(
+            &codex_py,
+            "import sys\nif sys.argv[1:2] == ['login']:\n    print('Not logged in'); sys.exit(1)\nprint('codex-cli 0.170.0')\n",
+        )
+        .unwrap();
+        let npm = super::super::fake_program(
+            &py,
+            &tools,
+            "npm",
+            &format!(
+                "import os, sys\nprint('npm ' + ' '.join(sys.argv[1:]), flush=True)\n\
+                 print('warning', file=sys.stderr, flush=True)\n\
+                 os.makedirs(r'{local}', exist_ok=True)\n\
+                 open(os.path.join(r'{local}', 'codex.cmd'), 'w').write(r'@\"{py}\" -I \"{codex}\" %*' + '\\r\\n')\n",
+                local = local.display(),
+                py = py.display(),
+                codex = codex_py.display(),
+            ),
+        );
+        let plan = Vendor::Codex
+            .plan(
+                Os::Windows,
+                &Prereqs {
+                    npm: Some(npm),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(plan.command, "npm install -g @openai/codex");
+        let lines = Mutex::new(Vec::new());
+        let found = run(
+            &plan,
+            home.path(),
+            std::slice::from_ref(&tools),
+            &|l| lines.lock().unwrap().push(l.to_string()),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(found, local.join("codex.cmd"));
+        let lines = lines.into_inner().unwrap();
+        assert!(
+            lines.contains(&"npm install -g @openai/codex".to_string()),
+            "{lines:?}"
+        );
+        assert!(lines.contains(&"warning".to_string()), "{lines:?}");
+        let cwd = tempfile::tempdir().unwrap();
+        let st = super::super::discover::probe(
+            super::super::CliKind::Codex,
+            Some(found.to_str().unwrap()),
+            home.path(),
+            cwd.path(),
+        )
+        .await;
+        assert_eq!(st.version.as_deref(), Some("0.170.0"));
+        assert_eq!(st.problem.as_deref(), Some("cli-not-logged-in"));
+
+        // A slow installer that starts a child of its own: cancelled, both die.
+        let marker = home.path().join("grandchild-alive");
+        let slow = super::super::fake_program(
+            &py,
+            &tools,
+            "slow",
+            &format!(
+                "import subprocess, sys, time\n\
+                 subprocess.Popen([sys.executable, '-c', 'import time\\nfor i in range(60):\\n    open(r\"{m}\", \"w\").write(str(i)); time.sleep(0.2)'])\n\
+                 time.sleep(30)\n",
+                // Forward slashes: the path sits in a Python string literal.
+                m = marker.display().to_string().replace('\\', "/")
+            ),
+        );
+        let plan = InstallPlan {
+            program: slow,
+            ..plan
+        };
+        let cancel = CancellationToken::new();
+        let c = cancel.clone();
+        // Cancel once the grandchild is seen running, not after a fixed delay:
+        // under the suite's load two Python starts took more than 1.5 s
+        // (2026-11-27) and the cancel came before the grandchild existed.
+        let started = marker.clone();
+        tokio::spawn(async move {
+            for _ in 0..250 {
+                if started.exists() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            c.cancel();
+        });
+        let e = run(&plan, home.path(), &[tools], &|_| {}, &cancel)
+            .await
+            .unwrap_err();
+        assert_eq!(e, InstallError::Cancelled);
+        assert!(marker.exists(), "the grandchild had started");
+        let seen = std::fs::read_to_string(&marker).unwrap();
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            seen,
+            "the installer's own child was killed with it (job object)"
+        );
+    }
+}

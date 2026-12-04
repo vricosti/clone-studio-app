@@ -1,0 +1,371 @@
+{
+  "rev": 1,
+  "root": {
+    "children": [
+      {
+        "id": "installed-title",
+        "props": {
+          "size": "sm",
+          "text": "Installed"
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "act-installed",
+        "props": {
+          "empty": "None installed.",
+          "items": [
+            {
+              "current": true,
+              "id": "0",
+              "meta": "Apache-2.0 · 850 MB",
+              "title": "Qwen3-ASR 0.6B Q8_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "check",
+                  "id": "use",
+                  "label": "Use Voxtral Mini 3B 2507 Q4_K_M",
+                  "tone": "secondary"
+                }
+              ],
+              "id": "1",
+              "meta": "Apache-2.0 · 3.0 GB",
+              "subtitle": "Can reply to what was said instead of transcribing it (a short question or command): not suited to spoken commands.",
+              "title": "Voxtral Mini 3B 2507 Q4_K_M"
+            }
+          ]
+        },
+        "trusted": true,
+        "type": "list"
+      },
+      {
+        "id": "available-title",
+        "props": {
+          "size": "sm",
+          "text": "Available to install · 17 models"
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "general-title",
+        "props": {
+          "size": "sm",
+          "text": "General and multilingual · 13 models",
+          "tone": "muted"
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "act-available-general",
+        "props": {
+          "empty": "Everything is installed.",
+          "items": [
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Nemotron 3.5 ASR Streaming 0.6B Q8_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "0",
+              "meta": "OpenMDW-1.1 · 751 MB",
+              "title": "Nemotron 3.5 ASR Streaming 0.6B Q8_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Parakeet TDT 0.6B v3 Q8_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "1",
+              "meta": "CC-BY-4.0 · 740 MB",
+              "title": "Parakeet TDT 0.6B v3 Q8_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3-turbo q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "2",
+              "meta": "MIT · 574 MB",
+              "title": "Whisper large-v3-turbo q5_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper base",
+                  "tone": "primary"
+                }
+              ],
+              "id": "3",
+              "meta": "MIT · 148 MB",
+              "title": "Whisper base"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper small q5_1",
+                  "tone": "primary"
+                }
+              ],
+              "id": "4",
+              "meta": "MIT · 190 MB",
+              "title": "Whisper small q5_1"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper small",
+                  "tone": "primary"
+                }
+              ],
+              "id": "5",
+              "meta": "MIT · 488 MB",
+              "title": "Whisper small"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper medium q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "6",
+              "meta": "MIT · 539 MB",
+              "title": "Whisper medium q5_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper medium",
+                  "tone": "primary"
+                }
+              ],
+              "id": "7",
+              "meta": "MIT · 1.5 GB",
+              "title": "Whisper medium"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3-turbo q8_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "8",
+              "meta": "MIT · 874 MB",
+              "title": "Whisper large-v3-turbo q8_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3-turbo",
+                  "tone": "primary"
+                }
+              ],
+              "id": "9",
+              "meta": "MIT · 1.6 GB",
+              "title": "Whisper large-v3-turbo"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3 q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "10",
+              "meta": "MIT · 1.1 GB",
+              "title": "Whisper large-v3 q5_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3",
+                  "tone": "primary"
+                }
+              ],
+              "id": "11",
+              "meta": "MIT · 3.1 GB",
+              "title": "Whisper large-v3"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Parakeet Ultra Q8_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "12",
+              "meta": "CC-BY-4.0 · 740 MB",
+              "title": "Parakeet Ultra Q8_0"
+            }
+          ]
+        },
+        "trusted": true,
+        "type": "list"
+      },
+      {
+        "id": "other-title",
+        "props": {
+          "size": "sm",
+          "text": "Not for English · 4 models",
+          "tone": "muted"
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "act-available-other",
+        "props": {
+          "empty": "Everything is installed.",
+          "items": [
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3 French distil-dec2 v0.2 q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "13",
+              "meta": "MIT · 538 MB",
+              "title": "Whisper large-v3 French distil-dec2 v0.2 q5_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3 French distil-dec4 q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "14",
+              "meta": "MIT · 574 MB",
+              "title": "Whisper large-v3 French distil-dec4 q5_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3 French distil-dec16 q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "15",
+              "meta": "MIT · 791 MB",
+              "title": "Whisper large-v3 French distil-dec16 q5_0"
+            },
+            {
+              "actions": [
+                {
+                  "icon": "download",
+                  "id": "install",
+                  "label": "Install Whisper large-v3 French q5_0",
+                  "tone": "primary"
+                }
+              ],
+              "id": "16",
+              "meta": "MIT · 1.1 GB",
+              "title": "Whisper large-v3 French q5_0"
+            }
+          ]
+        },
+        "trusted": true,
+        "type": "list"
+      },
+      {
+        "id": "answer",
+        "props": {
+          "layout": "chips",
+          "options": [
+            {
+              "icon": "close",
+              "id": "close",
+              "label": "Close"
+            }
+          ]
+        },
+        "trusted": true,
+        "type": "choice"
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "id": "cancel",
+                "props": {
+                  "icon": "close",
+                  "label": "Cancel",
+                  "tone": "secondary"
+                },
+                "trusted": true,
+                "type": "button"
+              }
+            ],
+            "id": "wf-nav-2nd",
+            "props": {
+              "direction": "row",
+              "gap": "md"
+            },
+            "trusted": true,
+            "type": "stack"
+          }
+        ],
+        "id": "wf-nav",
+        "props": {
+          "align": "between",
+          "direction": "row"
+        },
+        "trusted": true,
+        "type": "stack"
+      }
+    ],
+    "id": "wf",
+    "props": {
+      "title": "Speech recognition models"
+    },
+    "trusted": true,
+    "type": "card"
+  },
+  "title": "t",
+  "type": "scene"
+}

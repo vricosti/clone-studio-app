@@ -1,0 +1,29 @@
+# The brain (language model) as it is said: in use, switching to it.
+
+[texts]
+local_model = "the local model"
+# {{model}} running on this computer.
+locally = "{{model}} locally"
+# {{model}} run by a vendor's command-line program {{provider}}.
+through = "{{model}} through {{provider}}"
+switching_local = "Switching to {{who}}; your next requests stay on this computer."
+switching_hosted = "Switching to {{who}}; your next requests go to it."
+using = "I'm using {{who}}."
+using_effort = "I'm using {{who}}, effort {{effort}}."
+none = "No brain is chosen."
+
+[lexicon]
+# Before a brain's name ("the Claude"): ignored.
+articles = ["the"]
+# Between a model and its program ("opus through Claude Code").
+through = ["via", "through"]
+
+# The names a brain's provider goes by (brands are the same everywhere).
+[lexicon.providers]
+local = ["local", "local model", "this computer"]
+anthropic = ["claude", "anthropic", "api claude", "claude api"]
+openai = ["chatgpt", "chat gpt", "openai", "open ai", "gpt"]
+google = ["gemini", "google", "google gemini", "api gemini"]
+custom = ["custom", "custom endpoint"]
+claude_cli = ["claude code"]
+codex_cli = ["codex", "chatgpt codex", "chatgpt via codex", "chat gpt codex"]

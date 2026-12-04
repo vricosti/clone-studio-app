@@ -1,0 +1,14 @@
+# La question qui demande un paramètre d'un workflow, selon son type.
+
+[texts.ask]
+site = "Par quelle messagerie l’envoyer ?"
+recipient = "À qui l’envoyer ? Dites ou tapez le nom de la discussion."
+voice = "Avec quelle voix ?"
+text = "Que doit dire le message ? Dites-le ou écrivez-le."
+send_form = "L’envoyer comme message vocal ou comme document ?"
+value = "Quelle valeur ? Dites-la ou tapez-la."
+
+[texts.field]
+recipient = "Nom de la personne ou de la discussion"
+text = "Le message"
+value = "La réponse"

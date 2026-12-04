@@ -1,0 +1,1121 @@
+// Offline checks for the stage page (`npm run stage:check`, Node 24, no
+// downloads): bundles stage/scripts/entry.ts with the installed Vite into
+// a temporary folder, installs a small DOM stub, and checks the pure logic
+// and the renderer. Also parses every JSON fixture the backend writes in
+// crates/server/tests/stage_fixtures/, when there are any.
+import assert from 'node:assert/strict';
+import {mkdtempSync, readdirSync, readFileSync, existsSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {build} from 'vite';
+import {installDom} from './dom-stub.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, '../..');
+const out = mkdtempSync(join(tmpdir(), 'stage-check-'));
+
+await build({
+  configFile: false,
+  logLevel: 'warn',
+  root: resolve(here, '..'),
+  build: {
+    outDir: out,
+    emptyOutDir: true,
+    minify: false,
+    lib: {entry: resolve(here, 'entry.ts'), formats: ['es'], fileName: 'checks'},
+  },
+});
+const {Event} = installDom();
+const file = readdirSync(out).find((f) => f.startsWith('checks'));
+const S = await import(pathToFileURL(join(out, file)).href);
+rmSync(out, {recursive: true, force: true});
+
+let passed = 0;
+const failures = [];
+const test = (name, fn) => {
+  try {
+    fn();
+    passed++;
+  } catch (e) {
+    failures.push(`${name}: ${e.message}`);
+  }
+};
+
+const node = (type, id, props, children) => ({id, type, ...(props ? {props} : {}), ...(children ? {children} : {})});
+
+// ------------------------------------------------------------ patches
+
+const base = () =>
+  node('stack', 'root', {}, [
+    node('heading', 'h', {text: 'A', level: 1}),
+    node('stack', 'box', {}, [node('text', 't1', {text: 'one'}), node('text', 't2', {text: 'two'})]),
+    node('progress', 'p', {fraction: 0}),
+  ]);
+
+test('set merges props and copies only the path', () => {
+  const root = base();
+  const r = S.applyOps(root, [{op: 'set', id: 'p', props: {fraction: 0.5, label: 'x'}}]);
+  assert.ok(r.ok);
+  assert.equal(S.findNode(r.root, 'p').props.fraction, 0.5);
+  assert.equal(S.findNode(r.root, 'p').props.label, 'x');
+  assert.equal(S.findNode(r.root, 'box'), S.findNode(root, 'box'), 'untouched subtree keeps identity');
+  assert.notEqual(r.root, root);
+  assert.equal(root.children[2].props.fraction, 0, 'the old tree is not mutated');
+});
+
+test('replace, remove, append (end and before)', () => {
+  let r = S.applyOps(base(), [{op: 'replace', id: 't1', node: node('notice', 'n1', {tone: 'info', text: 'hi'})}]);
+  assert.ok(r.ok);
+  assert.equal(S.findNode(r.root, 't1'), null);
+  assert.equal(S.findNode(r.root, 'n1').type, 'notice');
+  r = S.applyOps(r.root, [{op: 'remove', id: 't2'}]);
+  assert.deepEqual(S.findNode(r.root, 'box').children.map((c) => c.id), ['n1']);
+  r = S.applyOps(r.root, [
+    {op: 'append', parent: 'box', node: node('text', 'z', {text: 'z'})},
+    {op: 'append', parent: 'box', node: node('text', 'a', {text: 'a'}), before: 'n1'},
+  ]);
+  assert.deepEqual(S.findNode(r.root, 'box').children.map((c) => c.id), ['a', 'n1', 'z']);
+  r = S.applyOps(r.root, [{op: 'remove', id: 'root'}]);
+  assert.ok(r.ok);
+  assert.equal(r.root, null);
+});
+
+test('a missing id fails the whole patch', () => {
+  assert.equal(S.applyOps(base(), [{op: 'set', id: 'nope', props: {}}]).ok, false);
+  assert.equal(S.applyOps(base(), [{op: 'append', parent: 'box', node: node('text', 'q'), before: 'nope'}]).ok, false);
+  assert.equal(S.applyOps(null, [{op: 'remove', id: 'x'}]).ok, false);
+});
+
+test('rev: next applies, gap resyncs, old is stale', () => {
+  const st = new S.SceneStore();
+  assert.equal(st.onPatch({type: 'patch', rev: 1, ops: []}).kind, 'resync', 'no scene yet');
+  st.onScene({type: 'scene', rev: 4, root: base()});
+  assert.equal(st.onPatch({type: 'patch', rev: 5, ops: [{op: 'set', id: 'p', props: {fraction: 1}}]}).kind, 'applied');
+  assert.equal(st.rev, 5);
+  assert.equal(st.onPatch({type: 'patch', rev: 7, ops: []}).kind, 'resync');
+  assert.equal(st.rev, 5, 'a gap leaves the rev');
+  assert.equal(st.onPatch({type: 'patch', rev: 5, ops: []}).kind, 'stale');
+  const bad = st.onPatch({type: 'patch', rev: 6, ops: [{op: 'remove', id: 'ghost'}]});
+  assert.equal(bad.kind, 'resync', 'a patch that does not apply asks for the scene');
+  assert.equal(st.rev, 5);
+});
+
+// ------------------------------------------------------------ bands
+
+test('bands decode 24 bytes, refuse others', () => {
+  const bytes = Array.from({length: 24}, (_, i) => i * 10);
+  const b = S.decodeBands(S.encodeBands(bytes));
+  assert.deepEqual(Array.from(b), bytes);
+  assert.equal(S.decodeBands(S.encodeBands(bytes.slice(0, 23))), null);
+  assert.equal(S.decodeBands(S.encodeBands([...bytes, 1])), null);
+  assert.equal(S.decodeBands('***not base64***'), null);
+  assert.equal(S.decodeBands('A'.repeat(10_000)), null);
+  assert.equal(S.levelToDb(255), 0);
+  assert.equal(S.levelToDb(0), -60);
+});
+
+// ------------------------------------------------------------ sandbox
+
+test('frame messages: only our windows, opaque origin, our envelope, limits', () => {
+  const win = {};
+  const frames = new Map([[win, {id: 'anim', tokens: S.LIMITS.burst, at: 0}]]);
+  const ok = {stage: 1, kind: 'emit', name: 'hello', value: {a: 1}};
+  assert.deepEqual(S.acceptFrameMessage(ok, win, 'null', frames, 0), {id: 'anim', name: 'hello', value: {a: 1}});
+  assert.equal(S.acceptFrameMessage(ok, {}, 'null', frames, 0), null, 'unknown source');
+  assert.equal(S.acceptFrameMessage(ok, null, 'null', frames, 0), null, 'no source');
+  assert.equal(S.acceptFrameMessage(ok, win, 'http://127.0.0.1:9', frames, 0), null, 'not opaque');
+  assert.equal(S.acceptFrameMessage({...ok, stage: 2}, win, 'null', frames, 0), null);
+  assert.equal(S.acceptFrameMessage({...ok, kind: 'event'}, win, 'null', frames, 0), null);
+  assert.equal(S.acceptFrameMessage({...ok, name: 'x y'}, win, 'null', frames, 0), null);
+  assert.equal(S.acceptFrameMessage({...ok, name: 'n'.repeat(65)}, win, 'null', frames, 0), null);
+  assert.equal(S.acceptFrameMessage({...ok, value: 'v'.repeat(9000)}, win, 'null', frames, 0), null);
+  assert.equal(S.acceptFrameMessage('string', win, 'null', frames, 0), null);
+  const circular = {};
+  circular.self = circular;
+  assert.equal(S.acceptFrameMessage({...ok, value: circular}, win, 'null', frames, 0), null);
+  // Rate: the burst, then nothing until it refills.
+  const fresh = new Map([[win, {id: 'anim', tokens: S.LIMITS.burst, at: 1000}]]);
+  let n = 0;
+  for (let i = 0; i < 100; i++) if (S.acceptFrameMessage(ok, win, 'null', fresh, 1000)) n++;
+  assert.equal(n, S.LIMITS.burst);
+  assert.ok(S.acceptFrameMessage(ok, win, 'null', fresh, 1200), 'refilled after 200 ms');
+});
+
+test('the frame document puts the CSP and the API before model code', () => {
+  const doc = S.frameDocument('<script>evil()</script>');
+  const csp = doc.indexOf('Content-Security-Policy');
+  const api = doc.indexOf("defineProperty(window, 'stage'");
+  const model = doc.indexOf('evil()');
+  assert.ok(csp > 0 && csp < api && api < model);
+  assert.match(S.FRAME_CSP, /default-src 'none'/);
+  assert.match(S.FRAME_CSP, /connect-src 'none'/);
+  assert.doesNotMatch(S.FRAME_CSP, /https?:/);
+});
+
+// ------------------------------------------------------------ protocol
+
+test('server messages: accepted and refused', () => {
+  assert.ok(S.parseServerMessage('{"type":"welcome","protocol":1,"sessionId":"s","locale":"fr","theme":"auto"}'));
+  assert.ok(S.parseServerMessage('{"type":"scene","rev":1,"root":null}'));
+  assert.ok(S.parseServerMessage('{"type":"patch","rev":2,"ops":[{"op":"set","id":"a","props":{}}]}'));
+  assert.equal(S.parseServerMessage('{"type":"patch","rev":2,"ops":[{"op":"zap","id":"a"}]}'), null);
+  assert.equal(S.parseServerMessage('{"type":"nope"}'), null);
+  // The session's back and forward controls.
+  assert.deepEqual(S.parseServerMessage('{"type":"nav","back":true,"forward":false}'), {type: 'nav', back: true, forward: false});
+  assert.equal(S.parseServerMessage('{"type":"nav","back":1}'), null);
+  assert.equal(S.parseServerMessage('not json'), null);
+  assert.ok(S.parseServerMessage('{"type":"audio","source":"mic","bands":"AAAA","level":3}'));
+  assert.equal(S.parseServerMessage('{"type":"audio","source":"cam","bands":"AAAA","level":3}'), null);
+});
+
+test('backoff grows to 8 s', () => {
+  assert.equal(S.backoffMs(0, 0.5), 500);
+  assert.equal(S.backoffMs(3, 0.5), 4000);
+  assert.equal(S.backoffMs(20, 0.5), 8000);
+});
+
+test('every presence state is drawn differently', () => {
+  const seen = new Set(S.PRESENCE_STATES.map((s) => JSON.stringify(S.visualOf(s)) + s.replace(/^(idle|waiting|hearing|speaking|sleeping|paused|thinking)$/, '')));
+  assert.equal(seen.size, S.PRESENCE_STATES.length);
+});
+
+test('range stays within min/max and the clip', () => {
+  const o = {durationSecs: 60, minSecs: 3, maxSecs: 20};
+  assert.deepEqual(S.clampRange(10, 40, 'end', o), {start: 20, end: 40});
+  assert.deepEqual(S.clampRange(10, 11, 'end', o), {start: 8, end: 11});
+  assert.deepEqual(S.clampRange(59, 70, 'start', o), {start: 57, end: 60});
+  assert.deepEqual(S.clampRange(-5, 4, 'start', o), {start: 0, end: 4});
+});
+
+// ------------------------------------------------------------ renderer
+
+const mount = () => {
+  const scene = document.createElement('main');
+  const trusted = document.createElement('div');
+  document.body.replaceChildren(scene, trusted);
+  const events = [];
+  const ctx = {
+    emit: (id, name, value) => events.push({id, name, value}),
+    audio: {levelOf: () => 0, listen: () => () => {}},
+    sandbox: {create: () => document.createElement('iframe'), reload() {}, forget() {}, count: 0},
+  };
+  return {r: new S.Renderer(scene, trusted, ctx), scene, trusted, events};
+};
+
+test('ignored: the reason in the page language, a count for repeats, never the words heard', () => {
+  S.setLocale('fr');
+  const m = S.checkServerMessage({type: 'ignored', reason: 'not-recognised', count: 1, name: 'Jarvis'});
+  assert.ok(m);
+  const a = S.ignoredText(m);
+  assert.ok(a.startsWith('Voix non reconnue') && a.includes('« Jarvis »'), a);
+  assert.equal(S.ignoredText({type: 'ignored', reason: 'other-voice', count: 3}), 'Ce n’était pas votre voix (×3)');
+  assert.ok(S.ignoredText({type: 'ignored', reason: 'asleep', count: 1, name: 'Jarvis'}).includes('Jarvis'));
+  assert.equal(S.ignoredText({type: 'ignored', reason: 'unknown-x', count: 1}), null);
+  assert.equal(S.checkServerMessage({type: 'ignored', reason: 'busy'}), null, 'count required');
+  S.setLocale('en');
+  assert.equal(S.ignoredText({type: 'ignored', reason: 'busy', count: 1}), 'I was busy: ask again');
+});
+
+test('ignored: the voice filter offer is a labelled action with the host nonce, nothing otherwise', () => {
+  S.setLocale('fr');
+  const m = S.checkServerMessage({type: 'ignored', reason: 'other-voice', count: 2, offer: {action: 'voice-filter-off', nonce: 'ab12'}});
+  assert.ok(m);
+  assert.deepEqual(S.ignoredAction(m), {label: 'Désactiver le filtre de voix', nonce: 'ab12'});
+  assert.equal(S.ignoredAction({type: 'ignored', reason: 'other-voice', count: 1}), null);
+  assert.equal(S.ignoredAction({type: 'ignored', reason: 'other-voice', count: 1, offer: {action: 'other', nonce: 'x'}}), null);
+  assert.equal(S.checkServerMessage({type: 'ignored', reason: 'other-voice', count: 1, offer: {action: 'voice-filter-off'}}), null, 'nonce required');
+  S.setLocale('en');
+});
+
+test('progress: detail line, indeterminate without a fraction, percentage rounded down', () => {
+  const {r, scene} = mount();
+  r.render(node('progress', 'answer', {label: 'Téléchargement des fichiers…', fraction: 0.996, detail: '199,2 Mo / 200 Mo · model.ckpt', install: 'm', cancellable: true}));
+  const el = scene.querySelector('[data-node="answer"]');
+  assert.ok(el.textContent.includes('99 %'), 'never 100 % before the end');
+  assert.ok(el.textContent.includes('199,2 Mo / 200 Mo'));
+  r.render(node('progress', 'answer', {label: 'Installation des dépendances…', detail: 'Installed 39 packages in 258ms'}));
+  const el2 = scene.querySelector('[data-node="answer"]');
+  assert.ok(scene.querySelector('.is-indeterminate'), 'indeterminate');
+  assert.ok(!el2.textContent.includes('%'));
+  assert.ok(el2.textContent.includes('Installed 39 packages'));
+});
+
+test('a new form focus moves the keyboard to its first field, once', () => {
+  const {r, scene} = mount();
+  const st = new S.SceneStore();
+  const fields = [{id: 'text', kind: 'text', label: 'Prénom', value: 'John'}];
+  st.onScene({type: 'scene', rev: 1, root: node('form', 'answer', {submitLabel: 'Oui', fields})});
+  r.render(st.root);
+  const input = scene.querySelector('input');
+  assert.notEqual(document.activeElement, input, 'no focus asked yet');
+  st.onPatch({type: 'patch', rev: 2, ops: [{op: 'set', id: 'answer', props: {focus: 1}}]});
+  r.render(st.root);
+  assert.equal(document.activeElement, input);
+  document.body.focus?.();
+  document.activeElement = document.body;
+  st.onPatch({type: 'patch', rev: 3, ops: [{op: 'set', id: 'answer', props: {submitLabel: 'Oui!'}}]});
+  r.render(st.root);
+  assert.notEqual(document.activeElement, input, 'the same focus is not asked again');
+});
+
+test('a spoken value fills the field shown, over older typing, never mid-keystroke', () => {
+  const {r, scene, events} = mount();
+  const st = new S.SceneStore();
+  const fields = (name, lang) => [
+    {id: 'name', kind: 'text', label: 'Nom', value: name},
+    {id: 'language', kind: 'select', label: 'Langue', value: lang, options: [{id: 'fr', label: 'Français'}, {id: 'en', label: 'Anglais'}]},
+  ];
+  st.onScene({type: 'scene', rev: 1, root: node('form', 'answer', {submitLabel: 'Continuer', fields: fields('Voix 3', 'fr')})});
+  r.render(st.root);
+  const name = scene.querySelector('input');
+  // Spoken while nothing is being typed: written at once.
+  st.onPatch({type: 'patch', rev: 2, ops: [{op: 'set', id: 'answer', props: {fields: fields('John', 'fr')}}]});
+  r.render(st.root);
+  assert.equal(name.value, 'John');
+  // Typed, then the language said: the typed name stays (its prop did not change).
+  name.value = 'Jo';
+  name.focus();
+  name.dispatchEvent(new Event('input'));
+  st.onPatch({type: 'patch', rev: 3, ops: [{op: 'set', id: 'answer', props: {fields: fields('John', 'en')}}]});
+  r.render(st.root);
+  assert.equal(name.value, 'Jo', 'the field not said keeps what was typed');
+  assert.equal(scene.querySelector('select').value, 'en');
+  // A name said in the middle of typing waits; said after a pause, it wins.
+  st.onPatch({type: 'patch', rev: 4, ops: [{op: 'set', id: 'answer', props: {fields: fields('Marie', 'en')}}]});
+  r.render(st.root);
+  assert.equal(name.value, 'Jo', 'not under the fingers');
+  const realNow = performance.now.bind(performance);
+  performance.now = () => realNow() + 5_000;
+  try {
+    st.onPatch({type: 'patch', rev: 5, ops: [{op: 'set', id: 'answer', props: {fields: fields('Paul', 'en')}}]});
+    r.render(st.root);
+    assert.equal(name.value, 'Paul', 'the latest wins');
+  } finally {
+    performance.now = realNow;
+  }
+  scene.querySelector('form').dispatchEvent(new Event('submit'));
+  assert.deepEqual(events.at(-1), {id: 'answer', name: 'submit', value: {name: 'Paul', language: 'en'}});
+});
+
+const filesNode = (props = {}) =>
+  node('files', 'files', {
+    crumbs: [{id: 'c4-0', label: 'Dossier personnel'}, {id: 'c4-1', label: 'Téléchargements'}],
+    places: [{id: 'p-home', label: 'Dossier personnel', kind: 'home'}, {id: 'p-downloads', label: 'Téléchargements', kind: 'downloads'}],
+    entries: [
+      {id: 'e4-0', name: 'Interviews', kind: 'dir', modified: 1763000000},
+      {id: 'e4-1', name: 'annonce.m4a', kind: 'file', size: 310000, modified: 1763000000, duration: 11.4},
+      {id: 'e4-2', name: 'notes.txt', kind: 'file', size: 2100, disabled: true},
+    ],
+    showAll: true,
+    sort: 'name',
+    page: 0,
+    pages: 1,
+    total: 3,
+    canUp: true,
+    ...props,
+  });
+
+test('a compact list: one line per voice, play first, icon actions named, marks', () => {
+  S.setLocale('fr');
+  const {r, scene, events} = mount();
+  r.render(node('list', 'act-voices', {density: 'compact', items: [
+    {id: '0', title: 'Estelle', meta: 'CC0', badge: 'par défaut', actions: [
+      {id: 'listen', label: 'Écouter Estelle', icon: 'play'},
+      {id: 'add', label: 'Ajouter Estelle à mes voix', icon: 'plus'},
+      {id: 'use', label: 'Utiliser Estelle', icon: 'check', tone: 'primary'}]},
+    {id: '1', title: 'Un nom de voix vraiment très long pour la ligne', meta: 'CC BY 4.0 · F', current: 'assistant', actions: [
+      {id: 'listen', label: 'Arrêter Paul', icon: 'stop'}]},
+  ]}));
+  const list = scene.querySelector('.b-list');
+  assert.ok(list.classList.contains('is-compact'));
+  const rows = scene.querySelectorAll('.b-list-item');
+  assert.equal(rows.length, 2);
+  // No subtitle line; the licence and the default mark on the same line.
+  assert.equal(rows[0].querySelector('.b-list-meta').textContent, 'CC0');
+  assert.equal(rows[0].querySelector('.b-badge').textContent, 'par défaut');
+  const buttons = rows[0].querySelector('.b-list-actions').querySelectorAll('button').filter((b) => !b.hidden && b.dataset.action);
+  assert.deepEqual(buttons.map((b) => b.dataset.action), ['listen', 'add', 'use']);
+  // Icon-only, named by their label; play/stop lead the line.
+  assert.ok(buttons.every((b) => b.classList.contains('icon-only') && b.getAttribute('aria-label')));
+  assert.equal(buttons[0].dataset.lead, 'true');
+  assert.equal(buttons[1].dataset.lead, '');
+  const stop = rows[1].querySelector('.b-list-actions').querySelectorAll('button').filter((b) => b.dataset.action)[0];
+  assert.equal(stop.dataset.lead, 'true');
+  assert.ok(rows[1].classList.contains('is-current'));
+  // The long name keeps its full text as a tooltip (ellipsis in CSS).
+  assert.equal(rows[1].querySelector('.b-list-title').getAttribute('title'), 'Un nom de voix vraiment très long pour la ligne');
+  buttons[2].click();
+  assert.deepEqual(events, [{id: 'act-voices', name: 'press', value: {item: '0', action: 'use'}}]);
+});
+
+test('the file browser shows the listing and sends back only its ids', () => {
+  S.setLocale('fr');
+  const {r, scene, events} = mount();
+  r.render(filesNode());
+  const rows = scene.querySelectorAll('.b-files-row').filter((x) => !x.classList.contains('b-files-head'));
+  assert.deepEqual(rows.map((x) => x.querySelector('.b-files-label').textContent), ['Interviews', 'annonce.m4a', 'notes.txt']);
+  assert.equal(rows[1].querySelector('.b-files-len').textContent, '0:11');
+  assert.match(rows[1].querySelector('.b-files-size').textContent, /\d\sko$/);
+  assert.ok(rows[2].classList.contains('is-disabled'));
+  rows[0].click();
+  rows[2].click();
+  rows[1].click();
+  const list = scene.querySelector('.b-files-rows');
+  list.focus();
+  list.dispatchEvent(new Event('keydown', {key: 'Home'}));
+  list.dispatchEvent(new Event('keydown', {key: 'ArrowDown'}));
+  list.dispatchEvent(new Event('keydown', {key: 'Enter'}));
+  list.dispatchEvent(new Event('keydown', {key: 'Backspace'}));
+  scene.querySelectorAll('.b-files-crumb')[0].click();
+  scene.querySelectorAll('.b-files-place')[1].click();
+  scene.querySelectorAll('.b-seg')[1].click();
+  assert.deepEqual(events, [
+    {id: 'files', name: 'press', value: {action: 'open', entry: 'e4-0'}},
+    {id: 'files', name: 'press', value: {action: 'open', entry: 'e4-1'}},
+    {id: 'files', name: 'press', value: {action: 'open', entry: 'e4-1'}},
+    {id: 'files', name: 'press', value: {action: 'up'}},
+    {id: 'files', name: 'press', value: {action: 'crumb', crumb: 'c4-0'}},
+    {id: 'files', name: 'press', value: {action: 'place', place: 'p-downloads'}},
+    {id: 'files', name: 'press', value: {action: 'sort', by: 'date'}},
+  ]);
+  const ids = new Set(['e4-0', 'e4-1', 'c4-0', 'p-downloads']);
+  for (const e of events) for (const v of Object.values(e.value)) assert.ok(!String(v).includes('/'), `no path: ${v}`);
+  assert.ok(events.every((e) => !e.value.entry || ids.has(e.value.entry)));
+  // An unreadable folder says why; one page hides the pager.
+  r.render(filesNode({entries: [], error: 'Clone Studio n’a pas accès à ce dossier.', canUp: false}));
+  assert.equal(scene.querySelector('.b-files-error').textContent, 'Clone Studio n’a pas accès à ce dossier.');
+  assert.equal(scene.querySelector('.b-files-error').hidden, false);
+  assert.equal(scene.querySelector('.b-files-pager').hidden, true);
+  assert.equal(scene.querySelector('.b-files-up').disabled, true);
+});
+
+test('the picker: icon arrows, several items by click, Cmd, Shift and checkbox, the tray confirms', () => {
+  S.setLocale('fr');
+  const {r, scene, events} = mount();
+  r.render(
+    filesNode({
+      multiple: true,
+      pick: 'any',
+      canBack: true,
+      canForward: false,
+      folder: 'd1',
+      focus: 'e4-1',
+      nativeLabel: 'Ouvrir dans le Finder',
+      entries: [
+        {id: 'e4-0', name: 'Interviews', kind: 'dir'},
+        {id: 'e4-1', name: 'annonce.m4a', kind: 'file', size: 310000, selected: true},
+        {id: 'e4-2', name: 'photo.png', kind: 'file', size: 2100},
+      ],
+      selection: [
+        {id: 's2-0', name: 'annonce.m4a', kind: 'file'},
+        {id: 's2-1', name: 'Projets', kind: 'dir'},
+      ],
+    }),
+  );
+  // Icon buttons with names, no text buttons; forward off, the filter hidden.
+  const back = scene.querySelector('.b-files-back');
+  assert.equal(back.getAttribute('aria-label'), 'Précédent');
+  assert.equal(back.textContent, '');
+  assert.equal(scene.querySelector('.b-files-forward').disabled, true);
+  assert.equal(scene.querySelector('.b-files-all').hidden, true);
+  assert.equal(scene.querySelector('.b-files-native').getAttribute('aria-label'), 'Ouvrir dans le Finder');
+  const rows = scene.querySelectorAll('.b-files-row').filter((x) => !x.classList.contains('b-files-head'));
+  // The host's focus row is active; the selected row is marked.
+  assert.ok(rows[1].classList.contains('is-active'));
+  assert.ok(rows[1].classList.contains('is-selected'));
+  back.click();
+  rows[0].click();
+  rows[2].dispatchEvent(new Event('click', {metaKey: true}));
+  rows[2].dispatchEvent(new Event('click', {shiftKey: true}));
+  rows[1].querySelector('.b-files-box').click();
+  rows[0].dispatchEvent(new Event('dblclick'));
+  const list = scene.querySelector('.b-files-rows');
+  list.dispatchEvent(new Event('keydown', {key: 'ArrowLeft', metaKey: true, altKey: true}));
+  // The tray: two chips, a remove, a confirm counting them.
+  assert.equal(scene.querySelector('.b-files-tray-count').textContent, '2 éléments sélectionnés');
+  const confirm = scene.querySelector('.b-files-confirm');
+  assert.equal(confirm.textContent, 'Ouvrir (2)');
+  scene.querySelectorAll('.b-files-chip-x')[1].click();
+  confirm.click();
+  scene.querySelector('.b-files-native').click();
+  assert.deepEqual(
+    events.map((e) => e.value),
+    [
+      {action: 'back'},
+      {action: 'select', entry: 'e4-0', how: 'one'},
+      {action: 'select', entry: 'e4-2', how: 'toggle'},
+      {action: 'select', entry: 'e4-2', how: 'range'},
+      {action: 'select', entry: 'e4-1', how: 'toggle'},
+      {action: 'open', entry: 'e4-0'},
+      {action: 'back'},
+      {action: 'unselect', item: 's2-1'},
+      {action: 'confirm'},
+      {action: 'native'},
+    ],
+  );
+  for (const e of events) for (const v of Object.values(e.value)) assert.ok(!String(v).includes('/'), `no path: ${v}`);
+  // Nothing selected: the confirm is off.
+  r.render(filesNode({multiple: true, pick: 'any', selection: []}));
+  assert.equal(scene.querySelector('.b-files-confirm').disabled, true);
+});
+
+test('patches keep the input, its typed text and its focus', () => {
+  const {r, scene} = mount();
+  const st = new S.SceneStore();
+  st.onScene({
+    type: 'scene',
+    rev: 1,
+    root: node('stack', 'root', {}, [
+      node('input', 'name', {kind: 'text', label: 'Name', value: 'A'}),
+      node('progress', 'p', {fraction: 0}),
+      node('form', 'f', {submitLabel: 'Go', fields: [{id: 'x', kind: 'text', label: 'X'}]}),
+    ]),
+  });
+  r.render(st.root);
+  const input = scene.querySelector('input');
+  input.value = 'typed by the user';
+  input.focus();
+  input.dispatchEvent(new Event('input'));
+  const formInput = scene.querySelectorAll('input')[1];
+  formInput.value = 'form text';
+  for (let rev = 2; rev < 30; rev++) {
+    assert.equal(st.onPatch({type: 'patch', rev, ops: [{op: 'set', id: 'p', props: {fraction: rev / 30}}]}).kind, 'applied');
+    const out = r.render(st.root);
+    assert.equal(out.created, 0, 'nothing recreated');
+  }
+  // The server changes the label and even the value while the user types.
+  st.onPatch({type: 'patch', rev: 30, ops: [{op: 'set', id: 'name', props: {label: 'Your name', value: 'B'}}]});
+  r.render(st.root);
+  assert.equal(scene.querySelector('input'), input, 'same element');
+  assert.equal(input.value, 'typed by the user', 'typed text kept');
+  assert.equal(document.activeElement, input, 'focus kept');
+  assert.equal(scene.querySelector('label').textContent, 'Your name');
+  assert.equal(scene.querySelectorAll('input')[1].value, 'form text');
+  // Once the user leaves the field, a new value from the host shows.
+  input.blur();
+  st.onPatch({type: 'patch', rev: 31, ops: [{op: 'set', id: 'name', props: {value: 'C'}}]});
+  r.render(st.root);
+  assert.equal(input.value, 'C');
+});
+
+test('a node moved or reordered keeps its element; type change recreates', () => {
+  const {r, scene} = mount();
+  const a = node('stack', 'root', {}, [node('text', 'x', {text: 'x'}), node('text', 'y', {text: 'y'})]);
+  r.render(a);
+  const x = scene.querySelector('[data-node="x"]');
+  r.render(node('stack', 'root', {}, [node('text', 'y', {text: 'y'}), node('text', 'x', {text: 'x'})]));
+  assert.equal(scene.querySelector('[data-node="x"]'), x);
+  assert.deepEqual(scene.firstElementChild.children.map((c) => c.dataset.node), ['y', 'x']);
+  r.render(node('stack', 'root', {}, [node('notice', 'x', {text: 'n'})]));
+  assert.notEqual(scene.querySelector('[data-node="x"]'), x);
+  assert.equal(scene.firstElementChild.children.length, 1);
+});
+
+test('unknown and malformed nodes render nothing, never throw', () => {
+  const {r, scene} = mount();
+  const out = r.render(
+    node('stack', 'root', {}, [
+      node('marquee', 'm', {text: 'no'}),
+      {type: 'text'},
+      null,
+      node('text', 'ok', {text: '<img src=x onerror=alert(1)>'}),
+      node('list', 'l', {items: 'not an array'}),
+      node('choice', 'c', {options: [{id: 'a'}, null, {id: 'a', label: 'dup'}]}),
+      node('heading', 'hh'),
+      node('settings', 's', {document: {settings: [{key: 'k', descriptor: {type: 'weird'}}]}}),
+    ]),
+  );
+  assert.equal(scene.querySelector('[data-node="m"]'), null);
+  assert.equal(scene.querySelector('[data-node="ok"]').textContent, '<img src=x onerror=alert(1)>', 'text, not markup');
+  assert.ok(out.created >= 5);
+});
+
+test('provider selection shows a vertical list of four icons and sends the selected CLI', () => {
+  const {r, scene, events} = mount();
+  const options = [
+    {id: 'claude-cli', label: 'Claude', icon: 'claude'},
+    {id: 'codex-cli', label: 'ChatGPT', icon: 'chatgpt'},
+    {id: 'grok-cli', label: 'Grok', icon: 'grok'},
+    {id: 'local', label: 'LLM local', icon: 'model'},
+  ];
+  r.render(node('choice', 'providers', {layout: 'list', options}));
+  const rows = scene.querySelector('.layout-list').querySelectorAll('button');
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every(row => row.querySelector('svg')));
+  assert.deepEqual(rows.map(row => row.querySelector('.b-option-icon').getAttribute('data-icon')), options.map(o => o.icon));
+  rows[2].click();
+  assert.deepEqual(events, [{id: 'providers', name: 'select', value: 'grok-cli'}]);
+});
+
+test('events: button, choice, list action, form submit, confirm with check', () => {
+  const {r, scene, events} = mount();
+  r.render(
+    node('stack', 'root', {}, [
+      node('button', 'b', {label: 'Go', tone: 'primary'}),
+      node('choice', 'c', {options: [{id: 'a', label: 'A'}, {id: 'z', label: 'Z', disabled: true}]}),
+      node('list', 'l', {items: [{id: 'v1', title: 'Marie', actions: [{id: 'del', label: 'Delete'}]}]}),
+      node('form', 'f', {submitLabel: 'OK', fields: [{id: 'name', kind: 'text', label: 'N'}, {id: 'on', kind: 'toggle', label: 'T', value: true}, {id: 'n', kind: 'number', label: 'K', value: 2}]}),
+      node('confirm', 'k', {title: 'Sure?', confirmLabel: 'Yes', cancelLabel: 'No', check: {label: 'I agree'}}),
+    ]),
+  );
+  scene.querySelector('[data-node="b"]').querySelector('button').click();
+  const opts = scene.querySelector('[data-node="c"]').querySelectorAll('button');
+  opts[0].click();
+  opts[1].click();
+  const li = scene.querySelector('[data-node="l"]');
+  li.querySelector('[data-action="del"]').click();
+  const f = scene.querySelector('[data-node="f"]');
+  f.querySelector('input').value = 'Paul';
+  f.dispatchEvent(new Event('submit'));
+  const k = scene.querySelector('[data-node="k"]');
+  const all = k.querySelectorAll('button');
+  const no = all[0], alt = all[1], yes = all[all.length - 1];
+  assert.ok(alt.hidden, 'no second button without altLabel');
+  yes.click();
+  assert.equal(events.filter((e) => e.id === 'k').length, 0, 'unticked consent sends nothing');
+  const box = k.querySelector('input');
+  box.checked = true;
+  box.dispatchEvent(new Event('change', {trusted: true}));
+  const synthetic = new Event('click');
+  yes.dispatchEvent(synthetic);
+  assert.equal(events.filter((e) => e.id === 'k' && e.name === 'press').length, 0, 'a synthetic click answers nothing');
+  yes.click();
+  void no;
+  assert.deepEqual(events, [
+    {id: 'b', name: 'press', value: undefined},
+    {id: 'c', name: 'select', value: 'a'},
+    {id: 'l', name: 'press', value: {item: 'v1', action: 'del'}},
+    {id: 'f', name: 'submit', value: {name: 'Paul', on: true, n: 2}},
+    {id: 'k', name: 'change', value: true},
+    {id: 'k', name: 'press', value: 'confirm'},
+  ]);
+});
+
+test('a confirm with a second form: the same box, its own answer', () => {
+  const {r, scene, events} = mount();
+  r.render(node('stack', 'root', {}, [
+    node('confirm', 'k', {title: 'Send?', confirmLabel: 'As a voice message', cancelLabel: 'No',
+      altLabel: 'As an audio file', check: {label: 'I checked'}}),
+  ]));
+  const k = scene.querySelector('[data-node="k"]');
+  const all = k.querySelectorAll('button');
+  const alt = all[1];
+  assert.equal(alt.textContent, 'As an audio file');
+  alt.click();
+  assert.equal(events.filter((e) => e.name === 'press').length, 0, 'unticked: nothing');
+  const box = k.querySelector('input');
+  box.checked = true;
+  box.dispatchEvent(new Event('change', {trusted: true}));
+  alt.click();
+  all[all.length - 1].click();
+  assert.deepEqual(events.filter((e) => e.name === 'press'), [{id: 'k', name: 'press', value: 'alt'}], 'one answer');
+});
+
+test('the item in use keeps its place and shows its localised mark', () => {
+  const {r, scene} = mount();
+  const items = [
+    {id: 'v0', title: 'Marie', current: 'assistant'},
+    {id: 'v1', title: 'Paul', current: 'default'},
+    {id: 'v2', title: 'Zoé'},
+    {id: 'm0', title: 'ZONOS3-Mini', current: true, actions: [{id: 'use', label: 'Use'}]},
+  ];
+  S.setLocale('fr');
+  r.render(node('list', 'voices', {items, select: 'single'}));
+  const rows = [...scene.querySelectorAll('.b-list-item')];
+  assert.deepEqual(rows.map((li) => li.querySelector('.b-list-title').textContent), ['Marie', 'Paul', 'Zoé', 'ZONOS3-Mini']);
+  const mark = (li) => li.querySelector('.b-list-current');
+  assert.equal(mark(rows[0]).textContent, 'Voix de l’assistant');
+  assert.equal(mark(rows[1]).textContent, 'Par défaut');
+  assert.ok(mark(rows[2]).hidden, 'no mark on the others');
+  assert.equal(mark(rows[3]).textContent, 'En cours d’utilisation');
+  assert.ok(rows[0].classList.contains('is-current') && !rows[2].classList.contains('is-current'));
+  // Part of the item's button, so its accessible name says it.
+  assert.ok(rows[0].querySelector('button.b-list-main').textContent.includes('Voix de l’assistant'));
+  S.setLocale('en');
+  r.render(node('list', 'voices', {items: items.map((it) => ({...it})), select: 'single'}));
+  assert.equal(mark(scene.querySelectorAll('.b-list-item')[3]).textContent, 'In use');
+});
+
+test('a source item gets an Open button that asks the host, on a real click only', () => {
+  const {r, scene, events} = mount();
+  r.render(
+    node('list', 'sources', {items: [
+      {id: 's0', title: 'Marées à Brest', subtitle: 'maree.example', url: 'https://www.maree.example/brest'},
+      {id: 's1', title: 'No page'},
+    ]}),
+  );
+  const items = scene.querySelectorAll('.b-list-item');
+  const open = items[0].querySelector('.b-list-actions').querySelector('button');
+  assert.ok(open && !open.hidden, 'shown for an item with a url');
+  assert.equal(open.getAttribute('title'), 'maree.example');
+  const other = items[1].querySelector('.b-list-actions').querySelector('button');
+  assert.ok(!other || other.hidden, 'none without a url');
+  open.dispatchEvent(new Event('click'));
+  assert.equal(events.length, 0, 'a synthetic click opens nothing');
+  open.click();
+  assert.deepEqual(events, [{id: 'sources', name: 'press', value: {item: 's0', action: 'open'}}]);
+  // The page never opens anything itself: no anchor, no window.open.
+  assert.equal(scene.querySelectorAll('a').length, 0);
+});
+
+test('only a trusted confirm is framed in a scene; model look-alikes are not', () => {
+  const {r, scene} = mount();
+  const trust = (x) => ({...x, trusted: true, ...(x.children ? {children: x.children.map(trust)} : {})});
+  r.render(
+    node('stack', 'root', {}, [
+      node('text', 't', {text: 'behind'}),
+      trust(node('card', 'step', {}, [node('text', 'q', {text: 'Q'}), node('confirm', 'consent', {title: 'Clone?', confirmLabel: 'Clone', cancelLabel: 'Cancel', check: {label: 'Mine'}})])),
+      node('confirm', 'fake', {title: 'Clone?', confirmLabel: 'Clone', cancelLabel: 'Cancel', check: {label: 'Mine'}}),
+    ]),
+  );
+  const frames = scene.querySelectorAll('.trusted-frame');
+  assert.equal(frames.length, 1, 'one frame: around the trusted confirm only, not the whole step');
+  assert.ok(frames[0].querySelector('[data-node="consent"]'));
+  assert.equal(frames[0].querySelector('[data-node="q"]'), null, 'the step itself is plain content');
+  assert.equal(frames[0].querySelector('[data-node="fake"]'), null);
+  assert.equal(scene.hasAttribute('inert'), false, 'an in-scene step does not block the page');
+  // The same confirm, no longer trusted, loses the frame but keeps its element.
+  const el = scene.querySelector('[data-node="consent"]');
+  r.render(node('stack', 'root', {}, [node('card', 'step', {}, [node('confirm', 'consent', {title: 'Clone?', confirmLabel: 'Clone', cancelLabel: 'Cancel'})])]));
+  assert.equal(scene.querySelectorAll('.trusted-frame').length, 0);
+  assert.equal(scene.querySelector('[data-node="consent"]'), el);
+});
+
+test('approval cards go to the system layer above an inert scene', () => {
+  const {r, scene, trusted, events} = mount();
+  r.render(node('stack', 'root', {}, [node('input', 'i', {kind: 'text', label: 'L'})]));
+  const input = scene.querySelector('input');
+  input.focus();
+  const trust = (x) => ({...x, trusted: true, ...(x.children ? {children: x.children.map(trust)} : {})});
+  const card = trust(
+    node('card', 'host-card-1', {tone: 'warning'}, [
+      node('button', 'host-card-1-listen', {label: 'Listen'}),
+      node('confirm', 'host-card-1-confirm', {title: 'Clone?', confirmLabel: 'Approve', cancelLabel: 'Refuse', check: {label: 'Mine'}}),
+    ]),
+  );
+  r.renderCards([card, node('card', 'not-trusted', {})]);
+  assert.ok(trusted.querySelector('[data-node="host-card-1"]'));
+  assert.equal(trusted.querySelector('[data-node="not-trusted"]'), null, 'an untrusted card is never drawn there');
+  assert.equal(trusted.querySelectorAll('[role="dialog"]').length, 1);
+  assert.ok(scene.hasAttribute('inert'));
+  assert.equal(trusted.hidden, false);
+  const box = trusted.querySelector('input');
+  assert.equal(document.activeElement, box, 'focus on the consent box');
+  assert.equal(r.escape(), true);
+  assert.equal(events.length, 0, 'Escape does not answer a card');
+  // An update keeps the card's elements (a ticked box survives).
+  box.checked = true;
+  r.renderCards([card]);
+  assert.equal(trusted.querySelector('input'), box);
+  r.renderCards([]);
+  assert.equal(scene.hasAttribute('inert'), false);
+  assert.equal(trusted.hidden, true);
+  assert.equal(document.activeElement, input, 'focus given back');
+});
+
+test('set with null removes a prop; progress cancel is dismiss', () => {
+  const r0 = S.applyOps(node('progress', 'p', {fraction: 0.2, label: 'x'}), [{op: 'set', id: 'p', props: {fraction: null}}]);
+  assert.ok(r0.ok);
+  assert.deepEqual(r0.root.props, {label: 'x'});
+  const {r, scene, events} = mount();
+  r.render(node('progress', 'p', {cancellable: true}));
+  scene.querySelector('button').click();
+  assert.deepEqual(events, [{id: 'p', name: 'dismiss', value: undefined}]);
+});
+
+test('select inputs take {id, label} options', () => {
+  const {r, scene, events} = mount();
+  r.render(node('input', 's', {kind: 'select', label: 'Lang', value: 'en', options: [{id: 'fr', label: 'Français'}, {id: 'en', label: 'English'}]}));
+  const sel = scene.querySelector('select');
+  assert.deepEqual(sel.querySelectorAll('option').map((o) => o.getAttribute('value')), ['fr', 'en']);
+  assert.equal(sel.value, 'en');
+  sel.value = 'fr';
+  sel.dispatchEvent(new Event('change'));
+  assert.deepEqual(events, [{id: 's', name: 'change', value: 'fr'}]);
+});
+
+// ------------------------------------------------------------ the presence as a control
+
+const control = () => {
+  const el = document.createElement('div');
+  document.body.append(el);
+  const sent = [];
+  const shown = [];
+  let clock = 0;
+  const c = new S.PresenceControl(el, {send: (a) => sent.push(a), show: (s) => shown.push(s)}, () => clock);
+  return {el, c, sent, shown, later: (ms) => (clock += ms)};
+};
+
+test('a press sends the action shown, once, and shows it at once', () => {
+  S.setLocale('fr');
+  const {el, c, sent, shown, later} = control();
+  c.fromServer('speaking', 'stop');
+  assert.equal(el.getAttribute('role'), 'button');
+  assert.equal(el.getAttribute('tabindex'), '0');
+  assert.equal(el.title, 'Arrêter la réponse');
+  assert.equal(el.querySelector('.visually-hidden').textContent, 'Arrêter la réponse');
+  el.click();
+  el.click();
+  assert.deepEqual(sent, ['stop'], 'a double click is one press');
+  assert.equal(shown[shown.length - 1], 'idle', 'the animation reacts before the host answers');
+  assert.ok(el.classList.contains('is-pressed'));
+  later(S.REARM_MS + 1);
+  c.fromServer('waiting', 'pause');
+  assert.equal(el.title, 'Mettre l’écoute en pause');
+  el.dispatchEvent(new Event('keydown', {bubbles: true, trusted: true, key: 'Enter'}));
+  assert.deepEqual(sent, ['stop', 'pause']);
+  assert.equal(shown[shown.length - 1], 'paused');
+  later(S.REARM_MS + 1);
+  c.fromServer('paused', 'resume');
+  el.dispatchEvent(new Event('keydown', {bubbles: true, trusted: true, key: ' '}));
+  assert.deepEqual(sent, ['stop', 'pause', 'resume']);
+  S.setLocale('en');
+  c.fromServer('blocked', 'retry');
+  assert.equal(el.title, 'Try again');
+  c.fromServer('sleeping', 'wake');
+  assert.equal(el.title, 'Wake up');
+});
+
+test('a press while the user speaks sends it now and shows it transcribed', () => {
+  S.setLocale('fr');
+  const {el, c, sent, shown, later} = control();
+  c.fromServer('hearing', 'finish');
+  assert.equal(el.title, 'Envoyer maintenant');
+  assert.equal(el.dataset.press, 'finish');
+  el.click();
+  assert.deepEqual(sent, ['finish']);
+  assert.equal(shown[shown.length - 1], 'transcribing', 'the animation moves to transcribing at once');
+  // Nothing usable heard: the host paused instead, and says so.
+  later(S.REARM_MS + 1);
+  c.fromServer('paused', 'resume');
+  assert.equal(shown[shown.length - 1], 'paused');
+  // A request held for more speech (its turn transcribing): finish too.
+  c.fromServer('transcribing', 'finish');
+  assert.equal(c.action, 'finish');
+  el.click();
+  assert.deepEqual(sent, ['finish', 'finish']);
+  S.setLocale('en');
+  c.fromServer('hearing', 'finish');
+  assert.equal(el.title, 'Send now');
+  // Escape stops answers only: it never sends what is being said.
+  assert.equal(c.escape({isTrusted: true}), false);
+  assert.equal(S.pressOfState('hearing'), 'finish');
+  assert.equal(S.pressedState('finish'), 'transcribing');
+  assert.ok(S.PRESS_ACTIONS.includes('finish'));
+});
+
+test('untrusted clicks and keys send nothing', () => {
+  const {el, c, sent} = control();
+  c.fromServer('speaking', 'stop');
+  el.dispatchEvent(new Event('click', {bubbles: true}));
+  el.dispatchEvent(new Event('keydown', {bubbles: true, key: 'Enter'}));
+  assert.equal(c.escape({isTrusted: false}), false);
+  el.dispatchEvent(new Event('keydown', {bubbles: true, trusted: true, key: 'a'}));
+  assert.deepEqual(sent, []);
+});
+
+test('Escape stops a running answer and never pauses listening', () => {
+  const {c, sent, later} = control();
+  for (const [state, press] of [['waiting', 'pause'], ['idle', 'resume'], ['sleeping', 'wake'], ['blocked', 'retry'], ['paused', 'resume']]) {
+    c.fromServer(state, press);
+    assert.equal(c.escape({isTrusted: true}), false, state);
+  }
+  assert.deepEqual(sent, []);
+  c.fromServer('thinking', 'stop');
+  assert.equal(c.escape({isTrusted: true}), true);
+  assert.deepEqual(sent, ['stop']);
+  later(S.REARM_MS + 1);
+});
+
+test('without press from the host, the action is guessed from the state', () => {
+  assert.equal(S.pressOfState('speaking'), 'stop');
+  assert.equal(S.pressOfState('tool'), 'stop');
+  assert.equal(S.pressOfState('blocked'), 'retry');
+  assert.equal(S.pressOfState('sleeping'), 'wake');
+  assert.equal(S.pressOfState('paused'), 'resume');
+  assert.equal(S.pressOfState('idle'), 'pause');
+  const {c} = control();
+  c.fromServer('speaking', 'approve');
+  assert.equal(c.action, 'stop', 'an unknown press is not trusted');
+  assert.equal(S.PRESENCE_ID, 'host-presence');
+  assert.equal(S.pressedState('pause'), 'paused');
+});
+
+test('the compact look is asked for by the framing window only', () => {
+  const msg = {type: 'clone-studio:stage-size', mini: true};
+  assert.equal(S.sizeMessage(msg, true, true), true);
+  assert.equal(S.sizeMessage({...msg, mini: false}, true, true), false);
+  // Not from the parent, or not in a frame: ignored.
+  assert.equal(S.sizeMessage(msg, false, true), null);
+  assert.equal(S.sizeMessage(msg, true, false), null);
+  for (const bad of [null, 'mini', {type: 'clone-studio:stage-size', mini: 'yes'}, {type: 'other', mini: true}]) {
+    assert.equal(S.sizeMessage(bad, true, true), null);
+  }
+});
+
+test('a presence message with press is accepted', () => {
+  assert.ok(S.checkServerMessage({type: 'presence', state: 'speaking', style: 'ring', press: 'stop'}));
+  assert.equal(S.checkServerMessage({type: 'presence', state: 'speaking', style: 'ring', press: 3}), null);
+});
+
+// ------------------------------------------------------------ paste
+
+const transfer = ({files = [], items = [], data = {}} = {}) => ({files, items, getData: (t) => data[t] ?? ''});
+
+test('a paste: image files first, then items, then text, then HTML as text', () => {
+  const png = {type: 'image/png', size: 10};
+  assert.deepEqual(S.readTransfer(transfer({files: [png], data: {'text/plain': 'x'}})), {kind: 'image', blob: png, type: 'image/png'});
+  const item = {kind: 'file', type: 'image/jpeg', getAsFile: () => ({type: 'image/jpeg'})};
+  assert.equal(S.readTransfer(transfer({items: [item]})).type, 'image/jpeg', 'WebKit: the image as an item');
+  assert.deepEqual(S.readTransfer(transfer({files: [{type: 'image/tiff'}], data: {'text/plain': 'bonjour'}})), {kind: 'text', text: 'bonjour'});
+  assert.deepEqual(
+    S.readTransfer(transfer({data: {'text/html': '<p>Un &amp; <b>deux</b></p><script>x()</script><p>trois&#33;</p>'}})),
+    {kind: 'text', text: 'Un & deux\ntrois!'},
+  );
+  assert.equal(S.readTransfer(transfer({data: {'text/plain': '   '}})), null);
+  assert.equal(S.readTransfer(null), null);
+});
+
+test('a paste in a text field is the field\'s', () => {
+  const input = document.createElement('input');
+  assert.ok(S.isEditable(input));
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  assert.ok(!S.isEditable(box));
+  assert.ok(S.isEditable(document.createElement('textarea')));
+  assert.ok(!S.isEditable(document.createElement('button')));
+  assert.ok(!S.isEditable(null));
+});
+
+test('a forwarded paste comes from the parent frame only', () => {
+  const m = {type: 'clone-studio:paste', text: 'https://lemonde.fr'};
+  assert.deepEqual(S.forwardedPaste(m, true, true), {kind: 'text', text: 'https://lemonde.fr'});
+  assert.equal(S.forwardedPaste(m, false, true), null);
+  assert.equal(S.forwardedPaste(m, true, false), null);
+  assert.equal(S.forwardedPaste({type: 'clone-studio:paste', text: ' '}, true, true), null);
+  assert.equal(S.forwardedPaste({type: 'other', text: 'x'}, true, true), null);
+});
+
+test('a clamped text has a Show all button; an image block asks the host for its picture', async () => {
+  const {r, scene} = mount();
+  const long = Array.from({length: 50}, (_, i) => `ligne ${i}`).join('\n');
+  r.render(node('stack', 'root', {}, [node('text', 'body', {text: long, clamp: 40, mono: true}), node('text', 'short', {text: 'a', clamp: 40})]));
+  const body = scene.querySelector('[data-node="body"]');
+  assert.equal(body.textContent, long, 'the block\'s text is the scene\'s');
+  const p = body.firstElementChild;
+  assert.ok(p.className.includes('is-mono') && p.className.includes('is-clamped'));
+  const more = body.children[1];
+  assert.equal(more.hidden, false);
+  more.dispatchEvent(new Event('click'));
+  assert.ok(!body.firstElementChild.className.includes('is-clamped'), 'opened');
+  assert.equal(scene.querySelector('[data-node="short"]').children[1].hidden, true, 'short: no button');
+  // The image: fetched through the context, by the paste id only.
+  const asked = [];
+  const scene2 = document.createElement('main');
+  const r2 = new S.Renderer(scene2, document.createElement('div'), {
+    emit() {},
+    audio: {levelOf: () => 0, listen: () => () => {}},
+    sandbox: {create: () => document.createElement('iframe'), reload() {}, forget() {}, count: 0},
+    pasteImage: (id) => {
+      asked.push(id);
+      return Promise.resolve(null);
+    },
+  });
+  r2.render(node('image', 'img', {paste: 'p0123abcd', alt: 'L’image collée', width: 800, height: 600}));
+  assert.deepEqual(asked, ['p0123abcd']);
+  const el = scene2.querySelector('[data-node="img"]');
+  assert.equal(el.firstElementChild.getAttribute('alt'), 'L’image collée');
+  el.dispatchEvent(new Event('click'));
+  assert.ok(el.className.includes('is-zoomed'));
+});
+
+// A player follows the host: the press shows at once, then only the host's
+// `state` decides; time alone never turns it back to Play (change 31).
+{
+  const name = 'a player follows the host\'s state and never flips back by itself';
+  try {
+    const {r, scene, events} = mount();
+    const player = (props) => node('stack', 'root', {}, [node('player', 'p', {clip: 'isolation-voice-1', label: 'Écouter', durationSecs: 6, ...props})]);
+    r.render(player({state: 'idle'}));
+    const el = () => scene.querySelector('.b-player');
+    scene.querySelector('[data-node="p"]').querySelector('button').click();
+    assert.deepEqual(events, [{id: 'p', name: 'play', value: 'start'}]);
+    assert.equal(el().dataset.state, 'playing', 'the press shows at once');
+    r.render(player({state: 'playing', elapsed: 1.5}));
+    assert.equal(el().dataset.state, 'playing');
+    // Ten seconds pass on the page's clock (past the pending wait and the
+    // nominal duration): still playing until the host says it ended.
+    const real = performance.now.bind(performance);
+    performance.now = () => real() + 10_000;
+    await new Promise((res) => setTimeout(res, 60));
+    assert.equal(el().dataset.state, 'playing', 'no flip back before the host\'s end');
+    // The primary control pauses while playing; the host's `paused` keeps
+    // the bar where it is; pressed again, it resumes.
+    const stopBtn = () => scene.querySelector('.b-player-stop');
+    assert.equal(stopBtn().hidden, false, 'the stop shows while playing');
+    scene.querySelector('[data-node="p"]').querySelector('.b-play-btn').click();
+    assert.deepEqual(events.at(-1), {id: 'p', name: 'play', value: 'pause'});
+    assert.equal(el().dataset.state, 'paused', 'the press shows at once');
+    r.render(player({state: 'paused', elapsed: 2.4}));
+    assert.equal(el().dataset.state, 'paused');
+    assert.equal(el().querySelector('.b-player-elapsed').textContent, '0:02');
+    assert.equal(el().querySelector('.b-player-remaining').textContent, '-0:04');
+    assert.equal(stopBtn().hidden, false, 'the stop shows while paused');
+    scene.querySelector('[data-node="p"]').querySelector('.b-play-btn').click();
+    assert.deepEqual(events.at(-1), {id: 'p', name: 'play', value: 'resume'});
+    r.render(player({state: 'playing', elapsed: 2.5}));
+    // The small stop asks the host to stop; the state stays until it answers.
+    stopBtn().click();
+    assert.deepEqual(events.at(-1), {id: 'p', name: 'play', value: 'stop'});
+    r.render(player({state: 'idle'}));
+    assert.equal(el().dataset.state, 'idle', 'the host\'s end');
+    assert.equal(stopBtn().hidden, true, 'no stop while idle');
+    performance.now = real;
+    passed++;
+  } catch (e) {
+    failures.push(`${name}: ${e.message}`);
+  }
+}
+
+// A player's slider (change 46): the time played on the left, the time
+// left as a negative on the right, and a seek sent once a gesture ends.
+test('player times: m:ss, h:mm:ss, and both add up to the length', () => {
+  assert.equal(S.playerClock(0), '0:00');
+  assert.equal(S.playerClock(7.9), '0:07');
+  assert.equal(S.playerClock(65), '1:05');
+  assert.equal(S.playerClock(3600 + 62), '1:01:02');
+  assert.deepEqual(S.playerTimes(0, 30), {elapsed: '0:00', remaining: '-0:30'});
+  assert.deepEqual(S.playerTimes(7.4, 30), {elapsed: '0:07', remaining: '-0:23'});
+  assert.deepEqual(S.playerTimes(30, 30), {elapsed: '0:30', remaining: '-0:00'});
+  assert.deepEqual(S.playerTimes(99, 30), {elapsed: '0:30', remaining: '-0:00'});
+  assert.deepEqual(S.playerTimes(-3, 6.4), {elapsed: '0:00', remaining: '-0:06'});
+  assert.deepEqual(S.playerTimes(1.2, 4000), {elapsed: '0:01', remaining: '-1:06:39'});
+  assert.deepEqual(S.playerTimes(NaN, NaN), {elapsed: '0:00', remaining: '-0:00'});
+});
+
+test('player slider maths: pointer and keys, within the clip', () => {
+  assert.equal(S.seekFromPointer(50, 0, 100, 30), 15);
+  assert.equal(S.seekFromPointer(-20, 0, 100, 30), 0);
+  assert.equal(S.seekFromPointer(500, 0, 100, 30), 30);
+  assert.equal(S.seekFromPointer(60, 10, 200, 40), 10);
+  assert.equal(S.seekFromPointer(50, 0, 100, 0), 0);
+  assert.equal(S.seekByKey('ArrowRight', false, 10, 30), 11);
+  assert.equal(S.seekByKey('ArrowLeft', true, 10, 30), 5);
+  assert.equal(S.seekByKey('ArrowUp', true, 28, 30), 30);
+  assert.equal(S.seekByKey('ArrowDown', false, 0.5, 30), 0);
+  assert.equal(S.seekByKey('PageUp', false, 10, 30), 20);
+  assert.equal(S.seekByKey('Home', false, 10, 30), 0);
+  assert.equal(S.seekByKey('End', false, 10, 30), 30);
+  assert.equal(S.seekByKey('a', false, 10, 30), null);
+});
+
+{
+  const name = 'a player seeks on release, shows the place at once, and an idle one starts there';
+  try {
+    S.setLocale('fr');
+    const {r, scene, events} = mount();
+    const player = (props) => node('stack', 'root', {}, [node('player', 'p', {clip: 'isolation-voice-1', label: 'Voix 1', durationSecs: 30, ...props})]);
+    r.render(player({state: 'idle'}));
+    const q = (sel) => scene.querySelector('[data-node="p"]').querySelector(sel);
+    const slider = q('.b-player-slider');
+    assert.equal(q('.b-player-elapsed').textContent, '0:00');
+    assert.equal(q('.b-player-remaining').textContent, '-0:30');
+    assert.equal(slider.getAttribute('role'), 'slider');
+    assert.equal(slider.getAttribute('aria-valuemax'), '30');
+    assert.equal(slider.getAttribute('aria-label'), 'Position de lecture, Voix 1');
+    assert.equal(slider.getAttribute('dir'), 'ltr');
+    const pointer = (type, x) => {
+      const e = new Event(type, {bubbles: true});
+      Object.assign(e, {clientX: x, pointerId: 1, pointerType: 'mouse', button: 0});
+      slider.dispatchEvent(e);
+    };
+    // A drag: the labels follow; nothing is asked until the release.
+    pointer('pointerdown', 10);
+    pointer('pointermove', 25);
+    assert.equal(q('.b-player-elapsed').textContent, '0:07');
+    assert.equal(q('.b-player-remaining').textContent, '-0:23');
+    assert.equal(events.length, 0, 'no seek while dragging');
+    pointer('pointerup', 25);
+    assert.deepEqual(events, [{id: 'p', name: 'seek', value: 7.5}]);
+    assert.equal(q('.b-player-elapsed').textContent, '0:07', 'the place shows until the host answers');
+    assert.equal(scene.querySelector('.b-player').dataset.state, 'playing', 'an idle player starts from there');
+    // The host plays from there; a key moves it, one seek per key gesture.
+    r.render(player({state: 'playing', elapsed: 7.5}));
+    const key = (type, k, shiftKey = false) => slider.dispatchEvent(new Event(type, {bubbles: true, key: k, shiftKey}));
+    key('keydown', 'ArrowRight', true);
+    key('keydown', 'ArrowRight', true);
+    assert.equal(events.length, 1);
+    key('keyup', 'ArrowRight');
+    assert.equal(events.length, 2);
+    assert.equal(events[1].name, 'seek');
+    assert.ok(events[1].value >= 17.5 && events[1].value < 18, String(events[1].value));
+    // Paused: a seek keeps it paused, frozen at the new place.
+    r.render(player({state: 'paused', elapsed: 17.5}));
+    key('keydown', 'Home');
+    key('keyup', 'Home');
+    assert.deepEqual(events.at(-1), {id: 'p', name: 'seek', value: 0});
+    assert.equal(scene.querySelector('.b-player').dataset.state, 'paused');
+    assert.equal(q('.b-player-elapsed').textContent, '0:00');
+    // A cancelled pointer moves nothing.
+    const n = events.length;
+    pointer('pointerdown', 90);
+    pointer('pointercancel', 90);
+    assert.equal(events.length, n);
+    // No length: nothing to seek in.
+    r.render(node('stack', 'root', {}, [node('player', 'p', {clip: 'reference', state: 'idle'})]));
+    assert.equal(q('.b-player-slider').getAttribute('aria-disabled'), 'true');
+    pointer('pointerdown', 50);
+    assert.equal(events.length, n);
+    passed++;
+  } catch (e) {
+    failures.push(`${name}: ${e.message}`);
+  }
+}
+
+// ------------------------------------------------------------ activeVoice
+
+test('activeVoice protocol message parses string and null, refuses others', () => {
+  assert.deepEqual(S.checkServerMessage({type: 'activeVoice', name: 'John'}), {type: 'activeVoice', name: 'John'});
+  assert.deepEqual(S.checkServerMessage({type: 'activeVoice', name: null}), {type: 'activeVoice', name: null});
+  assert.equal(S.checkServerMessage({type: 'activeVoice', name: 42}), null);
+  assert.equal(S.checkServerMessage({type: 'activeVoice'}), null);
+});
+
+// ------------------------------------------------------------ backend fixtures
+
+const fixtures = join(repo, 'crates/server/tests/stage_fixtures');
+let fixtureCount = 0;
+if (existsSync(fixtures)) {
+  const walkDir = (d) =>
+    readdirSync(d, {withFileTypes: true}).flatMap((e) => (e.isDirectory() ? walkDir(join(d, e.name)) : e.name.endsWith('.json') ? [join(d, e.name)] : []));
+  const CLIENT = new Set(['hello', 'event', 'custom', 'resync', 'paste']);
+  for (const path of walkDir(fixtures)) {
+    const name = path.slice(fixtures.length + 1);
+    test(`fixture ${name}`, () => {
+      const v = JSON.parse(readFileSync(path, 'utf8'));
+      const items = Array.isArray(v) ? v : [v];
+      for (const item of items) {
+        fixtureCount++;
+        // Fixtures of refused input are expected to fail validation on the server, not here.
+        if (/invalid|reject|refus|bad/i.test(name)) continue;
+        if (item && typeof item.type === 'string' && CLIENT.has(item.type)) continue;
+        if (item && typeof item.type === 'string' && S.NODE_TYPES.includes(item.type) && 'id' in item) {
+          const {r} = mount();
+          r.render(item);
+          continue;
+        }
+        const m = S.checkServerMessage(item);
+        assert.ok(m, `not a message the page accepts: ${JSON.stringify(item).slice(0, 120)}`);
+        if (m.type === 'scene' && m.root) {
+          const {r} = mount();
+          r.render(m.root);
+        }
+      }
+    });
+  }
+}
+
+console.log(`stage checks: ${passed} passed, ${failures.length} failed${existsSync(fixtures) ? `, ${fixtureCount} fixture items` : ', no backend fixtures yet'}`);
+for (const f of failures) console.log(`  FAIL ${f}`);
+process.exit(failures.length ? 1 : 0);

@@ -1,0 +1,11 @@
+# Los textos propios de cada entrada del catálogo, por el identificador de la entrada.
+
+[texts.clone_summary]
+omnivoice = "Clona a partir de 3 a 10 segundos de audio y su texto, en muchos idiomas; también diseña voces."
+zonos3_mini = "Clona solo con la grabación, sin texto; ligero (unos 1,2 GB)."
+kokoro = "Solo voces predefinidas: no clona."
+voxtral_tts = "Solo voces predefinidas: no clona."
+chatterbox_mtl = "Clona a partir de 6 a 10 segundos sin texto, en 18 idiomas."
+pocket_tts = "Pequeño, funciona en el procesador; clona a partir de una grabación corta una vez instalados sus archivos protegidos."
+qwen3_tts_base_0_6b = "Clona a partir de una grabación y su texto."
+breeze_tts_2 = "Clona a partir de una grabación y su texto."

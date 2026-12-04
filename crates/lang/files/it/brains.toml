@@ -1,0 +1,24 @@
+# Machine-written (Italian); awaits a native speaker.
+
+[texts]
+local_model = "il modello locale"
+locally = "{{model}} in locale"
+through = "{{model}} tramite {{provider}}"
+switching_local = "Passo a {{who}}; le sue prossime richieste restano su questo computer."
+switching_hosted = "Passo a {{who}}; le sue prossime richieste andranno lì."
+using = "Uso {{who}}."
+using_effort = "Uso {{who}}, impegno {{effort}}."
+none = "Nessun cervello scelto."
+
+[lexicon]
+articles = ["il", "lo", "la", "l"]
+through = ["via", "tramite", "con", "attraverso"]
+
+[lexicon.providers]
+local = ["locale", "modello locale", "questo computer", "il modello locale"]
+anthropic = []
+openai = []
+google = []
+custom = ["personalizzato", "endpoint personalizzato"]
+claude_cli = []
+codex_cli = []

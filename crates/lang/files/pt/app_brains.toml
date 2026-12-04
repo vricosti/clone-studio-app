@@ -1,0 +1,19 @@
+# Escrito por um programa (tradução automática): aguarda a revisão de um falante nativo.
+
+[texts.remedy]
+api_key = "Adicione a chave de API nas Definições."
+model = "Escolha um modelo nas Definições."
+base_url = "Indique a URL do endpoint nas Definições."
+cli_not_logged_in = "Inicie sessão no programa e verifique a ligação nas Definições."
+cli_too_old = "Atualize o programa de linha de comando."
+cli_not_found = "Instale o programa ou escolha o caminho dele nas Definições."
+cli_unchecked = "Verifique a ligação do programa nas Definições."
+runtime_unsupported = "O runtime local não está disponível neste computador."
+runtime_missing = "Instale o runtime local nas Definições."
+local_model = "Instale o modelo local nas Definições."
+
+[texts]
+insufficient_memory = "Memória insuficiente. São necessários {{needed}}, {{free}} disponíveis."
+program_not_at_path = "Executável configurado não encontrado: {{path}}"
+not_installed = "{{name}} não está instalado."
+cli_installed = "CLI {{name}} instalado ({{version}}). Conversar com {{name}} no Clone Studio ainda requer um conector."

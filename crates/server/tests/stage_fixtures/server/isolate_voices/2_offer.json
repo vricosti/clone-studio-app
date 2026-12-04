@@ -1,0 +1,91 @@
+{
+  "rev": 1,
+  "root": {
+    "children": [
+      {
+        "id": "iso-offer-what",
+        "props": {
+          "text": "for tests"
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "iso-offer-facts",
+        "props": {
+          "text": "melband-roformer-vocals · 913 Mo · licence MIT. Il fonctionne sur cet ordinateur ; rien n’est envoyé."
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "answer",
+        "props": {
+          "layout": "chips",
+          "options": [
+            {
+              "icon": "download",
+              "id": "install",
+              "label": "Télécharger"
+            },
+            {
+              "id": "cancel-install",
+              "label": "Pas maintenant"
+            }
+          ]
+        },
+        "trusted": true,
+        "type": "choice"
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "id": "back",
+                "props": {
+                  "label": "Retour",
+                  "tone": "secondary"
+                },
+                "trusted": true,
+                "type": "button"
+              },
+              {
+                "id": "cancel",
+                "props": {
+                  "icon": "close",
+                  "label": "Annuler",
+                  "tone": "secondary"
+                },
+                "trusted": true,
+                "type": "button"
+              }
+            ],
+            "id": "wf-nav-2nd",
+            "props": {
+              "direction": "row",
+              "gap": "md"
+            },
+            "trusted": true,
+            "type": "stack"
+          }
+        ],
+        "id": "wf-nav",
+        "props": {
+          "align": "between",
+          "direction": "row"
+        },
+        "trusted": true,
+        "type": "stack"
+      }
+    ],
+    "id": "wf",
+    "props": {
+      "title": "Un modèle à télécharger"
+    },
+    "trusted": true,
+    "type": "card"
+  },
+  "title": "t",
+  "type": "scene"
+}

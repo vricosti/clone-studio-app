@@ -1,0 +1,118 @@
+{
+  "rev": 2,
+  "root": {
+    "children": [
+      {
+        "id": "wf-known",
+        "props": {
+          "text": "Compris : Lire le texte proposé",
+          "tone": "muted"
+        },
+        "trusted": true,
+        "type": "text"
+      },
+      {
+        "id": "answer",
+        "props": {
+          "fields": [
+            {
+              "help": "Le nom ne sert qu’à vous, pour retrouver la voix plus tard.",
+              "id": "name",
+              "kind": "text",
+              "label": "Nom",
+              "value": "Voix 1"
+            },
+            {
+              "id": "language",
+              "kind": "select",
+              "label": "Dans quelle langue parle cette voix ?",
+              "options": [
+                {
+                  "id": "fr",
+                  "label": "Français"
+                },
+                {
+                  "id": "en",
+                  "label": "Anglais"
+                },
+                {
+                  "id": "de",
+                  "label": "Allemand"
+                },
+                {
+                  "id": "es",
+                  "label": "Espagnol"
+                },
+                {
+                  "id": "it",
+                  "label": "Italien"
+                },
+                {
+                  "id": "pt",
+                  "label": "Portugais"
+                },
+                {
+                  "id": "nl",
+                  "label": "Néerlandais"
+                }
+              ],
+              "value": "fr"
+            }
+          ],
+          "submitLabel": "Continuer"
+        },
+        "trusted": true,
+        "type": "form"
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "id": "back",
+                "props": {
+                  "label": "Retour",
+                  "tone": "secondary"
+                },
+                "trusted": true,
+                "type": "button"
+              },
+              {
+                "id": "cancel",
+                "props": {
+                  "icon": "close",
+                  "label": "Annuler",
+                  "tone": "secondary"
+                },
+                "trusted": true,
+                "type": "button"
+              }
+            ],
+            "id": "wf-nav-2nd",
+            "props": {
+              "direction": "row",
+              "gap": "md"
+            },
+            "trusted": true,
+            "type": "stack"
+          }
+        ],
+        "id": "wf-nav",
+        "props": {
+          "align": "between",
+          "direction": "row"
+        },
+        "trusted": true,
+        "type": "stack"
+      }
+    ],
+    "id": "wf",
+    "props": {
+      "title": "Nommez la voix et choisissez sa langue"
+    },
+    "trusted": true,
+    "type": "card"
+  },
+  "title": "Nommez la voix et choisissez sa langue",
+  "type": "scene"
+}

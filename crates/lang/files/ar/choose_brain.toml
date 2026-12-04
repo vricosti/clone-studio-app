@@ -1,0 +1,97 @@
+# Machine-written (Arabic): awaits review by a native speaker.
+
+[texts]
+installed_on_this_computer = "مثبّت على هذا الحاسوب"
+installed_sign_in_needed = "مثبّت؛ يلزم تسجيل الدخول"
+clone_studio_can_install_the = "يستطيع Clone Studio تثبيت الإصدار الحالي."
+not_installed_clone_studio_can = "غير مثبّت: يستطيع Clone Studio تثبيته"
+command_line_tool = "أداة سطر أوامر"
+ready = "جاهز"
+api_key_billed_per_use = "مفتاح API، يُحتسب حسب الاستخدام"
+on_this_computer = "على هذا الحاسوب"
+fits_in_memory_here = "يتسع في الذاكرة هنا"
+tight_in_memory_here = "بالكاد يتسع في الذاكرة هنا"
+does_not_fit_in_memory = "لا يتسع في الذاكرة هنا"
+local_llm = "نموذج لغوي محلي"
+other_options = "خيارات أخرى"
+a_provider_s_api_key = "مفتاح API لخدمة، أو نموذج محلي على هذا الحاسوب"
+install = "تثبيت"
+i_have_read_the_command = "قرأت الأمر أعلاه: يجوز لـ Clone Studio تنزيل هذا المثبّت الرسمي وتشغيله."
+yes_install = "نعم، ثبّت"
+yes_install_standard = "نعم، تثبيت قياسي"
+yes_install_homebrew = "التثبيت عبر Homebrew"
+or_with_method = "أو عبر {{method}}:"
+no_i_will_do_it = "لا، سأفعل ذلك بنفسي"
+method = "الطريقة:"
+downloaded_first_from_the_official = "يُنزَّل أولًا من الموقع الرسمي (HTTPS):"
+then_run = "ثم شغّل:"
+not_used = "غير مستخدم:"
+no_sudo_for_your_account = "بدون sudo، لحسابك فقط. التوثيق:"
+done_check = "تم، تحقّق"
+open_a_terminal = "فتح طرفية"
+open_the_install_page = "فتح صفحة التثبيت"
+let_clone_studio_install_it = "دع Clone Studio يثبّته"
+run_one_of_these_commands = "شغّل أحد هذه الأوامر في طرفية (الأول هو الطريقة الموصى بها):"
+this_computer = "هذا الحاسوب"
+then_sign_in_to_your = "ثم سجّل الدخول إلى حسابك:"
+to_remove_the_old_version = "لحذف الإصدار القديم (قد تظل الطرفية تشغّله):"
+install_page = "صفحة التثبيت:"
+sign_in_to = "تسجيل الدخول إلى"
+sign_in_happens_in_the = "يتم تسجيل الدخول في برنامج المورّد وفي متصفحك: لا يرى Clone Studio بيانات اعتمادك أبدًا."
+an_api_key_is_entered = "يُدخل مفتاح API في الإعدادات؛ ويُثبَّت النموذج المحلي على هذا الحاسوب."
+recommended_for_conversation = "موصى به للمحادثة"
+model = "النموذج"
+the_recommended_model_answers_quickly = "يجيب النموذج الموصى به بسرعة، بجهد منخفض. النماذج الأبطأ تجيب متأخرة."
+continue = "متابعة"
+installation_cancelled = "أُلغي التثبيت."
+not_signed_in_yet_finish = "لم يُسجَّل الدخول بعد. أكمل تسجيل الدخول في الطرفية، ثم تحقق من جديد."
+tick_the_box_to_confirm = "ضع علامة في المربع للتأكيد."
+checking = "جارٍ التحقق…"
+terminal_opened_paste_a_command = "فُتحت الطرفية: الصق فيها أمرًا، ثم اضغط «تم، تحقّق»."
+install_page_opened_in_your = "فُتحت صفحة التثبيت في متصفحك."
+choose_an_action_shown = "اختر أحد الإجراءات المعروضة."
+terminal_opened_sign_in_then = "فُتحت الطرفية: سجّل الدخول، ثم اضغط «تم، تحقّق»."
+answer_the_step_shown = "أجب عن الخطوة المعروضة."
+which_provider_would_you_like = "أي خدمة تريد أن تستخدم؟"
+in_use = "قيد الاستخدام"
+recommended_for_conversation_2 = " · موصى به للمحادثة"
+assistant_brains = "مزوّد الذكاء"
+previous = "السابق"
+next = "التالي"
+official_script = "سكربت التثبيت الرسمي"
+gigabytes = "{{size}} غيغابايت"
+of_memory = "{{size}} من الذاكرة"
+would_you_like_clone_studio = "هل تريد أن ينزّل Clone Studio {{name}} ويثبّته؟"
+is_not_installed_on_this = "{{name}} غير مثبّت على هذا الحاسوب. هل تريد أن ينزّله Clone Studio ويثبّته؟"
+install_yourself = "ثبّت {{name}} بنفسك"
+setting_up = "جارٍ إعداد {{name}}…"
+install_current = "هل تريد أن ينزّل Clone Studio الإصدار الحالي ويثبّته؟"
+manual_say_sign_in = "هذه هي الأوامر لتثبيت {{name}} بنفسك. شغّل أحدها في طرفية، وسجّل الدخول بـ «{{cmd}}»، ثم اضغط «تم، تحقّق»."
+manual_say = "هذه هي الأوامر لتثبيت {{name}} بنفسك. شغّل أحدها في طرفية، ثم اضغط «تم، تحقّق»."
+still_missing = "ما زال {{name}} غير موجود على هذا الحاسوب. تحقق من أن الأمر انتهى دون خطأ، ثم تحقق من جديد."
+sign_in_say = "{{name}} مثبّت. سجّل الدخول إلى حسابك: أستطيع فتح طرفية على «{{command}}»، ثم قل «تحقّق»."
+cannot_install_here = "لا يستطيع Clone Studio تثبيته تلقائيًا هنا: {{why}}"
+model_title = "نموذج {{name}}"
+model_say = "{{name}} جاهز. أبقِ النموذج الموصى به أو اختر غيره، ثم تابع."
+installing = "جارٍ تثبيت {{name}}…"
+still_sign_in = "{{name}} مثبّت. ما زال عليك تسجيل الدخول."
+
+[texts.stale]
+version_in = "{{version}}، في {{dir}}"
+in = "في {{dir}}"
+old_broken = "عُثر على إصدار قديم من {{tool}} ({{at}}): لا يعمل ولا يمكن استخدامه."
+old = "عُثر على إصدار قديم من {{tool}} ({{at}}): لا يمكن استخدامه (يلزم {{min}} أو أحدث)."
+broken = "عُثر على نسخة من {{tool}} ({{at}}): لا تعمل ولا يمكن استخدامها."
+
+[lexicon]
+check = ["تحقق", "تم"]
+terminal = ["طرفية", "افتح الطرفية"]
+actually = ["في الواقع", "بل"]
+
+[lexicon.provider]
+agy = []
+claude = ["كلود", "كلود كود"]
+codex = ["شات جي بي تي", "تشات جي بي تي", "كودكس"]
+opencode = []
+grok = ["غروك", "جروك"]
+local = ["محلي", "نموذج محلي"]

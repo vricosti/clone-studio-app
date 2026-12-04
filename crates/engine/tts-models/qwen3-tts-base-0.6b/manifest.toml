@@ -1,0 +1,141 @@
+# Qwen3-TTS 12Hz 0.6B Base (Alibaba Qwen). Facts checked on 2026-11-21
+# against the Hugging Face API (revision, sizes, LFS hashes; the small files
+# are not LFS: their SHA-256 was computed from the files fetched at the same
+# revision), the GitHub README and PyPI.
+id = "qwen3-tts-base-0.6b"
+name = "Qwen3-TTS 0.6B Base"
+description = "Alibaba Qwen's speech model (0.6B parameters, 10 languages including French), the smallest variant that clones: it clones a voice from a few seconds of audio and its transcript."
+upstream = [
+    "https://github.com/QwenLM/Qwen3-TTS",
+    "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+]
+engine_tag = "qwen-tts-0.1.1-0.6b-base-5d83992"
+profile_file = "voice.pt"
+sample_rate = 24000
+residency = "like-omnivoice"
+devices = ["mps", "cpu"]
+python = { range = ">=3.10, <3.14", managed = "3.12" }
+env = [["PYTORCH_ENABLE_MPS_FALLBACK", "1"]]
+notes = [
+    "No official Apple Silicon support: users report MPS works with bfloat16 (upstream issue #69); float16 on the CPU did not finish. The adapter uses bfloat16 on MPS, float32 on the CPU.",
+    "The speech tokenizer is inside the model repository (speech_tokenizer/), identical to Qwen/Qwen3-TTS-Tokenizer-12Hz: no separate download.",
+    "non_streaming_mode=True: with the default the speaking rate drifts faster over long texts (upstream PR #362).",
+    "Without a transcript qwen-tts can clone from the speaker embedding alone (x_vector_only_mode), at lower quality; the app always passes the checked transcript.",
+    "Smoke run of 2026-11-21 on the M2 Pro (MPS, bfloat16, machine busy with other builds): load 23 s, cloning 10 s, 3.2 s of French in 42 s (13 times slower than real time); Whisper read the sentence back exactly.",
+    "The upstream repository has had no push since 2026-03; MLX ports exist (mlx-audio) but need their own environment.",
+]
+
+[license]
+code = "Apache-2.0"
+code_url = "https://github.com/QwenLM/Qwen3-TTS/blob/main/LICENSE"
+weights = "Apache-2.0"
+weights_url = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+commercial_use = true
+
+[capabilities]
+clones = true
+needs_transcript = true
+reference_secs = [3.0, 10.0]
+languages = ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"]
+streaming = false
+speed = false
+style_controls = []
+watermark = false
+
+[[family]]
+name = "Qwen3-TTS 0.6B CustomVoice"
+offers = "9 built-in speakers (Vivian, Serena, Uncle_Fu, Dylan, Eric: Chinese; Ryan, Aiden: English; Ono_Anna: Japanese; Sohee: Korean), none French but each speaks every language; no cloning; not shipped"
+download_bytes = 2493919668
+url = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+[[family]]
+name = "Qwen3-TTS 1.7B Base"
+offers = "voice cloning, larger; not shipped"
+download_bytes = 4539706836
+url = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+[[family]]
+name = "Qwen3-TTS 1.7B CustomVoice"
+offers = "the 9 built-in speakers with instruction control (tone, emotion); not shipped"
+download_bytes = 4515695644
+url = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+[[family]]
+name = "Qwen3-TTS 1.7B VoiceDesign"
+offers = "a voice designed from a written description, no reference; only in 1.7B; not shipped"
+download_bytes = 4515695644
+url = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+
+[[files]]
+path = "model.safetensors"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 1829344272
+sha256 = "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6"
+[[files]]
+path = "speech_tokenizer/model.safetensors"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 682293092
+sha256 = "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+[[files]]
+path = "config.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 4494
+sha256 = "2e714c787c8edb98b05432685cddb634add2de4d4e645f653d68251ef72ba011"
+[[files]]
+path = "generation_config.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 245
+sha256 = "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa"
+[[files]]
+path = "merges.txt"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 1671839
+sha256 = "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+[[files]]
+path = "vocab.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 2776833
+sha256 = "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+[[files]]
+path = "tokenizer_config.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 7344
+sha256 = "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+[[files]]
+path = "preprocessor_config.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 127
+sha256 = "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119"
+[[files]]
+path = "speech_tokenizer/config.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 2336
+sha256 = "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+[[files]]
+path = "speech_tokenizer/configuration.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 76
+sha256 = "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd"
+[[files]]
+path = "speech_tokenizer/preprocessor_config.json"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+revision = "5d83992436eae1d760afd27aff78a71d676296fc"
+size = 234
+sha256 = "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb"
+
+[memory]
+source = "measured"
+min_bytes = 3610000000
+max_bytes = 4700000000
+note = "one smoke run on 2026-11-21 on the M2 Pro (MPS, bfloat16; other builds running): physical footprint of the adapter process 3.6 GB after loading, 4.45 GB at the peak of cloning and a 3.2 s French sentence; max rounded up"
+
+[environment]
+estimate_bytes = 1060000000
+note = "measured in the same smoke run on macOS arm64 (torch 2.8.0, transformers 4.57.3, accelerate, librosa, onnxruntime; no gradio): 1.06 GB"

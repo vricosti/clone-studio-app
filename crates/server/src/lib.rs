@@ -1,0 +1,94 @@
+//! Clone Studio's local API: an MCP server (Model Context Protocol, over the
+//! Streamable HTTP transport) on 127.0.0.1, through which local agents
+//! speak with the user's cloned voices, transcribe speech, and *ask* the
+//! user to clone a voice.
+//!
+//! - [`studio`]: what the server needs from its host, as traits
+//!   ([`Studio`] for the engine, [`HostAudio`] for the speakers and the
+//!   microphone). No Tauri, no cs-audio: the desktop app implements them,
+//!   a future web server can too.
+//! - [`tools`]: the MCP tools (schemas, descriptions, dispatch).
+//! - [`clone_queue`]: clone requests, which only the user can approve.
+//! - [`http`]: the HTTP routes and their security checks.
+//! - [`hooked`]: the same tools with a hook around each call, for the
+//!   private instance the in-app assistant gives to a vendor CLI.
+//! - [`audio_file`]: the validated, read-only access to audio files.
+//! - [`settings`]: the self-describing settings document, its checks and
+//!   permissions, and the host trait the settings tools go through.
+//! - [`brains`]: the brains the in-app assistant can think with, and the
+//!   switch between those the user has set up.
+//! - [`model_install`]: model installs the in-app assistant asks for, which
+//!   only the user can confirm.
+//! - [`voice_deletion`]: deletion requests from the in-app assistant, which
+//!   only the user can confirm (outside agents do not get the tool).
+//! - [`stage`]: the assistant's interface in a browser page (scenes,
+//!   WebSocket, approval cards on the page).
+//! - [`page`]: a web page the in-app assistant shows in place of its view
+//!   (the request and its limits; the host isolates the page).
+//! - [`reference`]: the reference of a new voice being prepared (take,
+//!   video or file range, cleaning, transcript), behind a host trait.
+
+pub mod audio_devices;
+pub mod audio_file;
+pub mod brains;
+pub mod clone_queue;
+pub mod current;
+pub mod editing;
+pub mod hooked;
+pub mod http;
+pub mod isolation;
+pub mod messaging_sites;
+pub mod model_entry;
+pub mod model_install;
+pub mod models_tool;
+pub mod os_words;
+pub mod owner;
+pub mod page;
+pub mod page_notes;
+pub mod page_sense;
+pub mod page_steps;
+pub mod range_text;
+pub mod reference;
+pub mod resume;
+pub mod settings;
+pub mod setup_stt;
+pub mod speech_latency;
+pub mod stage;
+pub mod studio;
+pub mod timing_stats;
+pub mod token;
+pub mod tools;
+pub mod voice_deletion;
+pub mod voice_model;
+pub mod voice_names;
+pub mod web_source;
+pub mod workflows;
+
+pub use brains::{
+    BrainChoice, BrainEntry, BrainModel, BrainsHost, BrainsReport, CliCheck, CliInstall,
+    CliInstallPlan, CliManual, CliManualOs, CliPresence, CliSignIn, CliStale, OnLine, SwitchOrigin,
+    SwitchOutcome,
+};
+pub use clone_queue::{
+    AgentCloneQueue, ApprovedClone, CloneEvent, CloneQueue, CloneRequest, CloneState, Notify,
+    QueueError,
+};
+pub use hooked::{HookedTools, ToolHook, ToolRun};
+pub use http::{LocalServer, StartError, TokenCell, mcp_url, start, start_with};
+pub use model_entry::{ModelEntryHost, ProposalLimits};
+pub use model_install::{
+    ModelInstallHost, ModelKind, ModelRemovalHost, ModelToInstall, ModelToRemove,
+};
+pub use models_tool::{BrainInfo, ModelFacts};
+pub use page::{OpenPage, PageHost, PageOpened, PageRequest};
+pub use settings::{Actor, SettingsHost, View, ViewHost};
+pub use studio::{
+    ApiError, ApiResult, ErrorCode, Generated, HostAudio, LoadOutcome, Recorded, Studio,
+};
+pub use token::generate_token;
+pub use tools::{
+    LONG_TOOLS, PASTE_TOOL, TOOL_NAMES, ToolOutput, ToolSpec, Tools, UI_TOOLS, UnknownTool,
+    WINDOW_TOOL, WORKFLOW_TOOLS, tool_specs,
+};
+pub use voice_deletion::{VoiceDeletionHost, VoiceToDelete};
+pub use web_source::WebSource;

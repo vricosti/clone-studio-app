@@ -1,0 +1,21 @@
+# 기계 번역: 원어민의 검토를 기다리고 있습니다. (Machine-written: awaits a native speaker.)
+
+[texts]
+preparing = "준비 중"
+downloading = "파일 다운로드 중"
+installing = "의존성 설치 중"
+finishing = "마무리 중"
+installed = "설치됨"
+cancelled = "설치 취소됨"
+failed = "설치 실패"
+megabytes = "{{n}}MB"
+gigabytes = "{{n}}GB"
+hf_token_missing = "보호된 파일에는 Hugging Face 토큰이 필요합니다. 모델 페이지에서 약관에 동의한 뒤 설정(Hugging Face)에 토큰을 추가하세요."
+hf_token_invalid = "Hugging Face가 토큰을 거부했습니다. 설정(Hugging Face)에서 확인하세요."
+hf_terms = "이 Hugging Face 계정은 모델 약관에 동의하지 않았습니다. 모델 페이지에서 동의한 뒤 다시 시도하세요."
+title = "{{name}} 설치 중"
+done_title = "{{name}} 설치 완료"
+failed_title = "{{name}} 설치 실패"
+cancel = "취소"
+retry = "다시 시도"
+installed_say = "{{name}} 설치가 끝났습니다."

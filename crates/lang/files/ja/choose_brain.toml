@@ -1,0 +1,97 @@
+# Machine-written (ja): awaits review by a native speaker.
+
+[texts]
+installed_on_this_computer = "このコンピュータにインストール済み"
+installed_sign_in_needed = "インストール済み。サインインが必要"
+clone_studio_can_install_the = "Clone Studio が最新版をインストールできます。"
+not_installed_clone_studio_can = "未インストール：Clone Studio がインストールできます"
+command_line_tool = "コマンドラインツール"
+ready = "準備完了"
+api_key_billed_per_use = "API キー、使用量に応じた課金"
+on_this_computer = "このコンピュータで"
+fits_in_memory_here = "ここのメモリに収まります"
+tight_in_memory_here = "ここのメモリではぎりぎりです"
+does_not_fit_in_memory = "ここのメモリには収まりません"
+local_llm = "ローカル LLM"
+other_options = "その他の選択肢"
+a_provider_s_api_key = "サービスの API キー、またはこのコンピュータのローカルモデル"
+install = "インストール"
+i_have_read_the_command = "上のコマンドを読みました：Clone Studio がこの公式インストーラーをダウンロードして実行して構いません。"
+yes_install = "はい、インストール"
+yes_install_standard = "はい、標準インストール"
+yes_install_homebrew = "Homebrew でインストール"
+or_with_method = "または {{method}} で："
+no_i_will_do_it = "いいえ、自分でやります"
+method = "方法："
+downloaded_first_from_the_official = "まず公式サイトから（HTTPS で）ダウンロード："
+then_run = "次に実行："
+not_used = "使用しない："
+no_sudo_for_your_account = "sudo は不要で、あなたのアカウントのみ。ドキュメント："
+done_check = "完了、確認"
+open_a_terminal = "ターミナルを開く"
+open_the_install_page = "インストールページを開く"
+let_clone_studio_install_it = "Clone Studio にインストールさせる"
+run_one_of_these_commands = "ターミナルで次のコマンドのいずれかを実行してください（最初のものが推奨の方法です）："
+this_computer = "このコンピュータ"
+then_sign_in_to_your = "その後、アカウントにサインイン："
+to_remove_the_old_version = "古いバージョンを削除するには（ターミナルでまだ実行される可能性があります）："
+install_page = "インストールページ："
+sign_in_to = "サインイン："
+sign_in_happens_in_the = "サインインはベンダーのプログラムとブラウザで行われます：Clone Studio があなたの認証情報を見ることはありません。"
+an_api_key_is_entered = "API キーは設定で入力します。ローカルモデルはこのコンピュータにインストールされます。"
+recommended_for_conversation = "会話におすすめ"
+model = "モデル"
+the_recommended_model_answers_quickly = "おすすめのモデルは低い推論の強さですばやく答えます。遅いモデルは答えるのに時間がかかります。"
+continue = "続ける"
+installation_cancelled = "インストールをキャンセルしました。"
+not_signed_in_yet_finish = "まだサインインしていません。ターミナルでサインインを終えてから、もう一度確認してください。"
+tick_the_box_to_confirm = "確認するにはチェックを入れてください。"
+checking = "確認中…"
+terminal_opened_paste_a_command = "ターミナルを開きました：そこにコマンドを貼り付けてから「完了、確認」を押してください。"
+install_page_opened_in_your = "インストールページをブラウザで開きました。"
+choose_an_action_shown = "表示されている操作を選んでください。"
+terminal_opened_sign_in_then = "ターミナルを開きました：サインインしてから「完了、確認」を押してください。"
+answer_the_step_shown = "表示されているステップに答えてください。"
+which_provider_would_you_like = "どのサービスを使いますか？"
+in_use = "使用中"
+recommended_for_conversation_2 = " · 会話におすすめ"
+assistant_brains = "インテリジェンスの提供元"
+previous = "前へ"
+next = "次へ"
+official_script = "公式インストールスクリプト"
+gigabytes = "{{size}} GB"
+of_memory = "メモリ {{size}}"
+would_you_like_clone_studio = "Clone Studio に {{name}} をダウンロードしてインストールさせますか？"
+is_not_installed_on_this = "{{name}} はこのコンピュータにインストールされていません。Clone Studio にダウンロードしてインストールさせますか？"
+install_yourself = "{{name}} を自分でインストール"
+setting_up = "{{name}} を設定中…"
+install_current = "Clone Studio に最新版をダウンロードしてインストールさせますか？"
+manual_say_sign_in = "{{name}} を自分でインストールするコマンドです。ターミナルでどれか1つを実行し、「{{cmd}}」でサインインしてから「完了、確認」を押してください。"
+manual_say = "{{name}} を自分でインストールするコマンドです。ターミナルでどれか1つを実行してから「完了、確認」を押してください。"
+still_missing = "このコンピュータではまだ {{name}} が見つかりません。コマンドがエラーなく終わったことを確かめてから、もう一度確認してください。"
+sign_in_say = "{{name}} はインストール済みです。アカウントにサインインしてください：「{{command}}」でターミナルを開けます。そのあと「確認」と言ってください。"
+cannot_install_here = "ここでは Clone Studio が自動でインストールできません：{{why}}"
+model_title = "{{name}} のモデル"
+model_say = "{{name}} の準備ができました。おすすめのモデルのままにするか別のものを選んで、続けてください。"
+installing = "{{name}} をインストール中…"
+still_sign_in = "{{name}} はインストール済みです。まだサインインが必要です。"
+
+[texts.stale]
+version_in = "{{version}}、{{dir}} 内"
+in = "{{dir}} 内"
+old_broken = "{{tool}} の古いバージョンが見つかりました（{{at}}）：実行できないため使えません。"
+old = "{{tool}} の古いバージョンが見つかりました（{{at}}）：使えません（{{min}} 以降が必要です）。"
+broken = "{{tool}} のコピーが見つかりました（{{at}}）：実行できないため使えません。"
+
+[lexicon]
+check = ["確認", "完了", "できた"]
+terminal = ["ターミナル", "ターミナルを開いて"]
+actually = ["やっぱり", "実は"]
+
+[lexicon.provider]
+agy = []
+claude = ["クロード", "クロードコード"]
+codex = ["チャットgpt", "コーデックス"]
+opencode = []
+grok = ["グロック"]
+local = ["ローカル", "ローカルモデル"]
