@@ -118,6 +118,12 @@ pub enum Ty {
     /// The words for a named AI after its name ("ask ChatGPT *to summarise
     /// this book*"; `ask_brain`).
     Question,
+    /// What a new project should do, said after the request to start one
+    /// (`crate::projects::goal_said`).
+    Goal,
+    /// A project the user wants to work on, by its name
+    /// (`crate::projects::name_said`).
+    Project,
 }
 
 impl Ty {
@@ -144,11 +150,13 @@ impl Ty {
             Self::Index => "index",
             Self::Brain => "brain",
             Self::Question => "question",
+            Self::Goal => "goal",
+            Self::Project => "project",
         }
     }
 
     /// Every type, for the readers that take one by its name.
-    pub const ALL: [Ty; 21] = [
+    pub const ALL: [Ty; 23] = [
         Self::Text,
         Self::VoiceName,
         Self::Person,
@@ -170,6 +178,8 @@ impl Ty {
         Self::Index,
         Self::Brain,
         Self::Question,
+        Self::Goal,
+        Self::Project,
     ];
 
     /// The type of that name ([`Self::as_str`]).
@@ -376,6 +386,8 @@ pub fn parse(lang: Lang, ty: Ty, said: &str, known: Known<'_>) -> Option<Value> 
         Ty::Question => super::ask_brain::read(lang, said)
             .and_then(|a| a.question)
             .map(Value::from),
+        Ty::Goal => crate::projects::goal_said(lang, said).map(Value::from),
+        Ty::Project => crate::projects::name_said(lang, said).map(Value::from),
         // Read with their step's own words (`edit_words`).
         Ty::Text | Ty::Choice | Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
@@ -423,6 +435,10 @@ pub fn ask_step(
             tr!(lang, params::field::VALUE),
         ),
         Ty::Text => (tr!(lang, params::ask::TEXT), tr!(lang, params::field::TEXT)),
+        Ty::Goal => (
+            tr!(lang, projects::ASK_GOAL),
+            tr!(lang, projects::GOAL_FIELD),
+        ),
         Ty::SendForm => (
             tr!(lang, params::ask::SEND_FORM),
             tr!(lang, params::field::VALUE),
@@ -448,7 +464,7 @@ pub fn ask_step(
     let mut s = super::Step::new(p.ask, title, say, expects);
     s.can_back = false;
     match p.ty {
-        Ty::Text | Ty::Question => {
+        Ty::Text | Ty::Question | Ty::Goal => {
             s.focus = 1;
             s.dictation = true;
         }
@@ -482,9 +498,13 @@ pub fn read_answer(
                 return None;
             }
             match p.ty {
-                Ty::Text | Ty::Question | Ty::Recipient | Ty::Person | Ty::VoiceName => {
-                    Some(t.into())
-                }
+                Ty::Text
+                | Ty::Question
+                | Ty::Goal
+                | Ty::Project
+                | Ty::Recipient
+                | Ty::Person
+                | Ty::VoiceName => Some(t.into()),
                 ty if closed(ty) => super::voice::named_option(lang, options, t)
                     .map(Value::from)
                     .or_else(|| parse(lang, ty, t, known))

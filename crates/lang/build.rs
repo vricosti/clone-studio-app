@@ -10,7 +10,11 @@ use std::path::Path;
 const CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("files");
+    // Read when the script runs, not when it is compiled: one compiled
+    // script may serve several checkouts sharing a target folder (git
+    // worktrees), and each must read its own files.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let root = Path::new(&manifest).join("files");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut out = String::new();
 

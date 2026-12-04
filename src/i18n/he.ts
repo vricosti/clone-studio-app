@@ -96,6 +96,7 @@ export const he: Strings = {
     generate: 'הפקה',
     models: 'מודלים',
     assistant: 'עוזר',
+    projects: 'פרויקטים',
     artifacts: 'תוצרים',
     /** The categories of Models, entries under it. */
     modelsTts: 'סינתזת דיבור',
@@ -1352,6 +1353,24 @@ export const he: Strings = {
     pickedCurrent: (name) => `נשמר "${name}", הקול שהעוזר כבר השתמש בו.`,
     pickedRecent: (name) => `הוחלף ל"${name}", הקול של המודל הזה שבו הופק לאחרונה.`,
     pickedNewest: (name) => `הוחלף ל"${name}", הקול החדש ביותר של המודל הזה.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'פרויקטים',
+    lead: 'מה שעבדת עליו עם העוזר, האחרון שבשימוש ראשון. חדש פרויקט כדי לעבוד עליו שוב עם המוח שלו.',
+    errorTitle: 'פרויקטים',
+    emptyTitle: 'אין עדיין פרויקטים',
+    empty: 'התחל פרויקט בקול: אמור „התחל פרויקט חדש” ואז מה תרצה שייעשה, או „אני רוצה לעבוד על Clone Studio”. העוזר ישאל עם איזה LLM לעבוד.',
+    current: 'נוכחי',
+    brain: (brain: string) => 'עם ' + brain + '',
+    lastUsed: (when: string) => 'בשימוש ' + when + '',
+    noCode: 'לא הקוד של Clone Studio עצמו: העוזר יכול לדון בו אך לא לערוך קבצים.',
+    resume: 'חידוש',
+    remove: 'הסר',
+    removeTitle: (name: string) => 'להסיר את „' + name + '”?',
+    removeBody: 'הפרויקט יוצא מהרשימה. הקבצים וההיסטוריה של תוכנת הספק נשארים.',
+    removeConfirm: 'הסר',
   },
 
   artifacts: {

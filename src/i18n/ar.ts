@@ -79,6 +79,7 @@ export const ar: Strings = {
     generate: 'التوليد',
     models: 'النماذج',
     assistant: 'المساعد',
+    projects: 'المشاريع',
     artifacts: 'الملفات المحفوظة',
     /** The categories of Models, entries under it. */
     modelsTts: 'تركيب الكلام',
@@ -1426,6 +1427,24 @@ export const ar: Strings = {
     pickedRecent: (name) =>
       `جرى التبديل إلى «${name}»، صوت هذا النموذج الذي ولّدت به آخر مرة.`,
     pickedNewest: (name) => `جرى التبديل إلى «${name}»، أحدث صوت لهذا النموذج.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'المشاريع',
+    lead: 'ما عملت عليه مع المساعد، الأحدث استخدامًا أولًا. استأنف مشروعًا لتعمل عليه من جديد مع عقله.',
+    errorTitle: 'المشاريع',
+    emptyTitle: 'لا مشاريع بعد',
+    empty: 'ابدأ مشروعًا بصوتك: قل «ابدأ مشروعا جديدا» ثم ما تريد إنجازه، أو «أريد العمل على Clone Studio». يسأل المساعد مع أي نموذج LLM تعمل.',
+    current: 'الحالي',
+    brain: (brain: string) => 'مع ' + brain + '',
+    lastUsed: (when: string) => 'استُخدم ' + when + '',
+    noCode: 'ليس شيفرة Clone Studio نفسها: يمكن للمساعد مناقشته لكن لا يمكنه تعديل الملفات.',
+    resume: 'استئناف',
+    remove: 'إزالة',
+    removeTitle: (name: string) => 'إزالة «' + name + '»؟',
+    removeBody: 'يخرج المشروع من هذه القائمة. تبقى الملفات وسجل برنامج المزوّد.',
+    removeConfirm: 'إزالة',
   },
 
   artifacts: {

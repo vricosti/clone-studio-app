@@ -38,6 +38,7 @@ pub mod intent;
 pub mod isolate_voices;
 pub mod known;
 pub mod models_list;
+pub mod new_project;
 pub mod open_discussion;
 pub mod open_files;
 pub mod owner_voice;

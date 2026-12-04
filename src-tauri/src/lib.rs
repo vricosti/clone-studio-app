@@ -56,6 +56,7 @@ mod paste;
 mod presence;
 mod press;
 mod process;
+mod projects;
 #[cfg(debug_assertions)]
 mod selftest;
 #[cfg(all(debug_assertions, windows))]
@@ -252,6 +253,9 @@ pub fn run() {
             app.manage(audio_devices::DeviceMemory::default());
             app.manage(brains::GuidedSetup::default());
             app.manage(owner::Owner::default());
+            // Before the stage: the project workflow reaches the store.
+            let project_store = cs_server::projects::ProjectStore::new(&data_dir);
+            app.manage(projects::Projects(project_store.clone()));
             app.manage(stage::StageHost::new(
                 app.handle(),
                 &data_dir,
@@ -266,6 +270,7 @@ pub fn run() {
                 local_api::app_tools(app.handle(), &api.queue, true),
                 &data_dir,
                 registry,
+                project_store,
             ));
             app.manage(api);
             app.manage(assistant);
@@ -300,6 +305,9 @@ pub fn run() {
             volume::get_output_volume,
             volume::set_output_volume,
             developer::developer_workspace,
+            projects::list_projects,
+            projects::resume_project,
+            projects::remove_project,
             developer::choose_developer_repository,
             developer::close_developer_workspace,
             developer::launch_developer_preview,

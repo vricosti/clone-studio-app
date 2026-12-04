@@ -4172,6 +4172,46 @@ export const chooseDeveloperRepository = () => invoke<string | null>('choose_dev
 export const closeDeveloperWorkspace = () => invoke<void>('close_developer_workspace');
 export const launchDeveloperPreview = () => invoke<void>('launch_developer_preview');
 
+// ---------------------------------------------------------------- projects
+
+/**
+ * A project: work the assistant does with one brain, started by voice
+ * ("start a new project, …", "I want to work on …"; the stage's
+ * `new_project` workflow). `cs_server::projects::Project`.
+ */
+export interface Project {
+  id: string;
+  title: string;
+  /** What the user said they want done, when they said it. */
+  goal: string | null;
+  /** The brain's provider (`codex-cli`, `claude-cli`…). */
+  provider: string;
+  /** That provider's model; null: its own default. */
+  model: string | null;
+  /** Developer mode's repository for a project on the app's own code. */
+  folder: string | null;
+  /** Unix milliseconds. */
+  createdAt: number;
+  lastUsedAt: number;
+  /** The vendor program's session, once a coding turn gave one. */
+  session: string | null;
+}
+
+export interface ProjectList {
+  /** Most recently used first. */
+  projects: Project[];
+  /** The id of the current project. */
+  current: string | null;
+}
+
+export const listProjects = () => invoke<ProjectList>('list_projects');
+/** Makes it current and switches the assistant to its brain (refused when that brain is not ready). */
+export const resumeProject = (id: string) => invoke<void>('resume_project', {id});
+/** After the user confirmed. */
+export const removeProject = (id: string) => invoke<void>('remove_project', {id});
+/** A project was created, resumed or removed. */
+export const onProjectsChanged = (cb: () => void) => listen<null>('projects://changed', () => cb());
+
 /** Master volume of the operating system's default output, in percent. */
 export const getOutputVolume = () => invoke<number>('get_output_volume');
 export const setOutputVolume = (percent: number) => invoke<number>('set_output_volume', {percent});

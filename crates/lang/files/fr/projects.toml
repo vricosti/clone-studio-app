@@ -1,0 +1,40 @@
+# Les projets (`cs_server::projects`, le workflow `new_project`) : un travail
+# que l'assistant mène avec un cerveau, démarré et repris à la voix.
+
+[texts]
+title = "Projet"
+ask_goal = "Que doit faire ce projet ? Dites-le ou écrivez-le."
+goal_field = "L'objectif"
+ask_brain = "Avec quel LLM voulez-vous travailler ?"
+in_use = "utilisé"
+ready = "prêt"
+codex_only = "Seul Codex peut modifier le code en mode développeur pour l'instant."
+created = "Projet « {{title}} » créé avec {{brain}}."
+resumed = "Retour au projet « {{title}} » avec {{brain}}."
+dictate = "Dictez ce que vous voulez faire."
+developer_on = "Le mode développeur est actif dans le dépôt : dictez ce que vous voulez faire."
+choose_repository = "Pour qu'il puisse modifier le code, choisissez le dépôt dans les réglages de l'assistant, sous le mode développeur, puis dictez ce que vous voulez faire."
+not_app = "Seul le dépôt de Clone Studio peut être modifié pour l'instant ; ce cerveau peut quand même discuter du projet avec vous."
+open_settings = "Ouvrir les réglages"
+close = "Fermer"
+no_brain = "Aucun cerveau n'est prêt. Configurez-en un d'abord dans les réglages de l'assistant."
+
+[lexicon]
+new_project = [
+    "démarre un nouveau projet", "commence un nouveau projet", "crée un nouveau projet",
+    "lance un nouveau projet", "ouvre un nouveau projet", "démarrer un nouveau projet",
+    "créer un nouveau projet", "on démarre un nouveau projet", "un nouveau projet",
+    "nouveau projet",
+]
+goal_lead = [
+    "je veux que tu", "je voudrais que tu", "j'aimerais que tu", "je souhaite que tu",
+    "il faut que tu", "le but est de", "l'objectif est de", "pour que tu", "pour",
+]
+work_on = [
+    "je veux travailler sur le projet", "je souhaite travailler sur le projet",
+    "travailler sur le projet", "je veux travailler sur","je souhaite travailler sur", "je voudrais travailler sur",
+    "j'aimerais travailler sur", "travaillons sur", "travailler sur", "reprends le projet",
+    "reprendre le projet", "reviens au projet", "retourne au projet", "reprenons le projet",
+]
+name_end = ["s'il te plaît", "s'il vous plaît", "maintenant"]
+app = ["clone studio", "clonestudio", "ton code", "ton propre code", "ton code source"]

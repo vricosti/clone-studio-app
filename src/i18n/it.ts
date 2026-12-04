@@ -57,6 +57,7 @@ export const it: Strings = {
     generate: 'Genera',
     models: 'Modelli',
     assistant: 'Assistente',
+    projects: 'Progetti',
     pendingRequests: (n) =>
       n === 1 ? '1 richiesta di clonazione in attesa' : `${n} richieste di clonazione in attesa`,
     artifacts: 'Artefatti',
@@ -1471,6 +1472,24 @@ export const it: Strings = {
     pickedRecent: (name) =>
       `Passato a «${name}», la voce di questo modello con cui hai generato per ultima.`,
     pickedNewest: (name) => `Passato a «${name}», la voce più recente di questo modello.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'Progetti',
+    lead: 'Ciò su cui hai lavorato con l’assistente, l’ultimo usato per primo. Riprendine uno per lavorarci di nuovo con il suo cervello.',
+    errorTitle: 'Progetti',
+    emptyTitle: 'Ancora nessun progetto',
+    empty: 'Avviane uno a voce: di’ «avvia un nuovo progetto» e poi cosa vuoi fare, oppure «voglio lavorare su Clone Studio». L’assistente chiede con quale LLM lavorare.',
+    current: 'Attuale',
+    brain: (brain: string) => 'Con ' + brain + '',
+    lastUsed: (when: string) => 'usato ' + when + '',
+    noCode: 'Non è il codice di Clone Studio: l’assistente può parlarne ma non modificare file.',
+    resume: 'Riprendi',
+    remove: 'Rimuovi',
+    removeTitle: (name: string) => 'Rimuovere «' + name + '»?',
+    removeBody: 'Il progetto esce da questo elenco. I file e la cronologia del programma del fornitore restano.',
+    removeConfirm: 'Rimuovi',
   },
 
   artifacts: {

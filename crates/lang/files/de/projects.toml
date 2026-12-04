@@ -1,0 +1,33 @@
+# Projekte (`cs_server::projects`, der Workflow `new_project`).
+
+[texts]
+title = "Projekt"
+ask_goal = "Was soll dieses Projekt erreichen? Sag es oder tippe es."
+goal_field = "Das Ziel"
+ask_brain = "Mit welchem LLM möchtest du arbeiten?"
+in_use = "in Gebrauch"
+ready = "bereit"
+codex_only = "Im Entwicklermodus kann vorerst nur Codex den Code bearbeiten."
+created = "Projekt „{{title}}“ mit {{brain}} erstellt."
+resumed = "Zurück zum Projekt „{{title}}“ mit {{brain}}."
+dictate = "Diktiere, was getan werden soll."
+developer_on = "Der Entwicklermodus ist im Repository aktiv: diktiere, was getan werden soll."
+choose_repository = "Damit er den Code bearbeiten kann, wähle das Repository in den Assistent-Einstellungen unter Entwicklermodus und diktiere dann, was getan werden soll."
+not_app = "Vorerst kann nur das Repository von Clone Studio bearbeitet werden; dieses Gehirn kann das Projekt trotzdem mit dir besprechen."
+open_settings = "Einstellungen öffnen"
+close = "Schließen"
+no_brain = "Kein Gehirn ist bereit. Richte zuerst eines in den Assistent-Einstellungen ein."
+
+[lexicon]
+new_project = [
+    "starte ein neues projekt", "beginne ein neues projekt", "erstelle ein neues projekt",
+    "ein neues projekt", "neues projekt",
+]
+goal_lead = ["ich möchte dass du", "ich will dass du", "das ziel ist", "damit du", "um"]
+work_on = [
+    "ich möchte an", "ich will an", "lass uns an", "arbeiten an", "zurück zum projekt",
+    "setze das projekt fort", "nimm das projekt",
+]
+# After the name, ignored ("ich möchte an Clone Studio arbeiten").
+name_end = ["arbeiten", "weiterarbeiten", "wieder auf"]
+app = ["clone studio", "clonestudio", "deinem code", "deinen code", "deinem eigenen code"]

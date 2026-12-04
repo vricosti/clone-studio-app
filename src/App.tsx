@@ -32,6 +32,7 @@ import {Notice} from './components/Notice';
 import {Rail, type Destination, type ModelsSection} from './components/Rail';
 import {StepIndicator} from './components/StepIndicator';
 import {ArtifactsScreen} from './screens/ArtifactsScreen';
+import {ProjectsScreen} from './screens/ProjectsScreen';
 import {AssistantScreen, type ViewRequest} from './screens/assistant/AssistantScreen';
 import {CloneRequestBanner} from './screens/assistant/CloneRequestBanner';
 import {CloneRequestDialog} from './screens/assistant/CloneRequestDialog';
@@ -83,6 +84,8 @@ const NOT_BUSY: Record<Destination, BusyReason | null> = {
   // Never busy: hands-free turns come and go by themselves, and the stage
   // keeps its own state; an approval runs in the dialog.
   assistant: null,
+  // Never busy: a resume is one quick call.
+  projects: null,
   // Never busy: it only reads.
   artifacts: null,
 };
@@ -520,6 +523,9 @@ export default function App() {
             declined={state.settings.assistantDeclined}
             onUndecline={undecline}
           />
+        </div>
+        <div className="destination" hidden={destination !== 'projects'}>
+          <ProjectsScreen active={destination === 'projects'} onResumed={() => navigate('assistant')} />
         </div>
         <div className="destination" hidden={destination !== 'artifacts'}>
           <ArtifactsScreen active={destination === 'artifacts'} />

@@ -123,6 +123,21 @@ pub struct DelegatedSession {
     pub total: Option<Usage>,
 }
 
+impl DelegatedSession {
+    /// A session saved earlier (a project's), to continue: Codex resumes it
+    /// only under `system_prompt`, the app prompt its thread was made with
+    /// (another prompt starts a new thread with the recap, as for any
+    /// conversation whose prompt changed).
+    pub fn resumed(kind: ProviderKind, session: String, system_prompt: &str) -> Self {
+        Self {
+            kind,
+            session,
+            codex_prompt: (kind == ProviderKind::CodexCli).then(|| system_prompt.to_string()),
+            total: None,
+        }
+    }
+}
+
 /// Tools during which the assistant must be silent (as in `agent.rs`).
 const QUIET_TOOLS: [&str; 3] = ["speak", "stop_speaking", "listen"];
 

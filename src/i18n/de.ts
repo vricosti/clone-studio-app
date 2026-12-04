@@ -57,6 +57,7 @@ export const de: Strings = {
     generate: 'Erzeugen',
     models: 'Modelle',
     assistant: 'Assistent',
+    projects: 'Projekte',
     pendingRequests: (n) =>
       n === 1 ? '1 Klon-Anfrage wartet' : `${n} Klon-Anfragen warten`,
     artifacts: 'Artefakte',
@@ -1495,6 +1496,24 @@ export const de: Strings = {
     pickedRecent: (name) =>
       `Gewechselt zu „${name}“, der Stimme dieses Modells, mit der du zuletzt erzeugt hast.`,
     pickedNewest: (name) => `Gewechselt zu „${name}“, der neuesten Stimme dieses Modells.`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'Projekte',
+    lead: 'Woran du mit dem Assistenten gearbeitet hast, das zuletzt verwendete zuerst. Nimm eines wieder auf, um mit seinem Gehirn weiterzuarbeiten.',
+    errorTitle: 'Projekte',
+    emptyTitle: 'Noch kein Projekt',
+    empty: 'Starte eines per Stimme: sag „starte ein neues Projekt“ und dann, was getan werden soll, oder „ich möchte an Clone Studio arbeiten“. Der Assistent fragt, mit welchem LLM gearbeitet werden soll.',
+    current: 'Aktuell',
+    brain: (brain: string) => 'Mit ' + brain + '',
+    lastUsed: (when: string) => 'verwendet ' + when + '',
+    noCode: 'Nicht der Code von Clone Studio: der Assistent kann darüber sprechen, aber keine Dateien bearbeiten.',
+    resume: 'Fortsetzen',
+    remove: 'Entfernen',
+    removeTitle: (name: string) => '„' + name + '“ entfernen?',
+    removeBody: 'Das Projekt verschwindet aus dieser Liste. Dateien und der Verlauf des Herstellerprogramms bleiben.',
+    removeConfirm: 'Entfernen',
   },
 
   artifacts: {

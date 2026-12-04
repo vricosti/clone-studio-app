@@ -463,6 +463,11 @@ What changed since the first version of this document, for the page:
     extend the icon set; `sparkle` and `bolt` are reused. Existing vendor
     artwork is deliberately not reused for this badge.
 
+49. **Projects** (2026-12-04, the user's request: "start a new project, I
+    want you to optimise your code", then the LLM to work with; and "I want
+    to work on Clone Studio"). New workflow `new_project` (see
+    "`new_project`"); no new node, message or event for the page.
+
 50. **Asking another AI, answer as a chat page** (2026-12-04, the user's
     request: "ask ChatGPT to make me a summary of this book", the result
     shown as on the vendor's site). `transcript` gains optional props:
@@ -1266,6 +1271,33 @@ only while the page is open (6 exchanges, 64 KiB, the oldest leaving first with 
 cut at 30 000 bytes); another brain starts a new thread. The app says only "Here is ChatGPT's answer";
 the answer is not read aloud and never reaches the assistant's model (the slots and the result carry
 the provider and the number of exchanges only).
+
+### `new_project`
+
+Started by "start a new project, I want you to optimise your code" ("démarre un nouveau projet, je
+veux que tu …") or "I want to work on Clone Studio" ("je souhaite travailler sur Clone Studio"),
+through the interpreter's catalogue (its declaration, `crates/lang/files/model/workflows.toml`), or
+by a model. Parameters: `name` (`project`: the words after `lex::projects::WORK_ON`, or before it in
+the languages whose verb comes last; `said`), `goal` (`goal`: the words after
+`lex::projects::NEW_PROJECT`, `GOAL_LEAD` off), both read from the request's utterances first;
+`brain` (asked on its step, never a start argument). A `name` that is a project's title (case,
+accents and one letter per long word aside) resumes that project: the assistant switches to its
+brain (`BrainsHost::switch`, `Direct`), it becomes the current project, done. Otherwise:
+
+| step | expects | then |
+|---|---|---|
+| `project-goal` | text (dictation): only when neither a goal nor a name was said | `project-brain` |
+| `project-brain` | choice: every brain's models, the one in use first (`crate::current` through `BrainsReport::current_first`), "in use" or "ready"; a brain that is not ready disabled with what the user must do; on a project in the app's own code, a brain developer mode does not code with disabled ("only Codex…") | progress |
+| `project-repository` | choice: `settings` (opens the Assistant settings), `close`: only when the project is on the app's code and no repository is chosen in developer mode | done |
+
+Spoken on `project-brain`: a brain or model name (`brains::match_target`, the brain chooser's own
+matching: "Codex", "GPT 6 Luna"), "le deuxième", a label. The progress switches to the brain (a
+refusal comes back on the same step as a notice), creates the project (title from the name, else the
+goal's first words), makes it current, and ends saying "Project … created with …" and what to do next:
+dictate (developer mode on), choose the repository (the last step), or that only Clone Studio's own
+repository can be edited for now. What the user says afterwards is an ordinary request of that brain.
+The workflow never selects the repository (a folder dialog, the user's click) and changes no
+developer-mode rule.
 
 ### `models_list`
 

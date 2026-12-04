@@ -1,0 +1,45 @@
+# Projects (`cs_server::projects`, the `new_project` workflow): work the
+# assistant does with one brain, started and resumed by voice.
+
+[texts]
+title = "Project"
+ask_goal = "What should this project do? Say it or type it."
+goal_field = "The goal"
+ask_brain = "With which LLM do you want to work?"
+in_use = "in use"
+ready = "ready"
+# A brain that cannot run coding turns, on a project in the app's own code.
+codex_only = "Only Codex can edit the code in developer mode for now."
+# {{title}}: the project's title; {{brain}}: the brain as it is said.
+created = "Project “{{title}}” created with {{brain}}."
+resumed = "Back to the project “{{title}}” with {{brain}}."
+dictate = "Dictate what you want done."
+developer_on = "Developer mode is on in the repository: dictate what you want done."
+choose_repository = "To let it edit the code, choose the repository in the Assistant settings, under developer mode, then dictate what you want done."
+not_app = "Only Clone Studio's own repository can be edited for now; this brain can still talk the project through with you."
+open_settings = "Open the settings"
+close = "Close"
+no_brain = "No brain is ready. Set one up in the Assistant settings first."
+
+[lexicon]
+# Starts a project; what follows is its goal.
+new_project = [
+    "start a new project", "begin a new project", "create a new project",
+    "open a new project", "make a new project", "start a project", "new project",
+]
+# Before the goal, ignored ("new project, I want you to optimise your code").
+goal_lead = [
+    "i want you to", "i would like you to", "i'd like you to", "i need you to",
+    "the goal is to", "the goal is", "so that you", "to",
+]
+# Names the project to work on, or to come back to; what follows is its name.
+work_on = [
+    "i want to work on the project", "work on the project", "i want to work on","i would like to work on", "i'd like to work on",
+    "i wish to work on", "let's work on", "work on", "resume the project",
+    "resume project", "continue the project", "go back to the project",
+    "back to the project",
+]
+# After the name, ignored ("I want to work on Clone Studio please").
+name_end = ["please", "now", "again"]
+# The app's own source code, as a project's name.
+app = ["clone studio", "clonestudio", "your code", "your own code", "your source code"]

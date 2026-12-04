@@ -1,0 +1,32 @@
+# Proyectos (`cs_server::projects`, el flujo `new_project`).
+
+[texts]
+title = "Proyecto"
+ask_goal = "¿Qué debe hacer este proyecto? Dilo o escríbelo."
+goal_field = "El objetivo"
+ask_brain = "¿Con qué LLM quieres trabajar?"
+in_use = "en uso"
+ready = "listo"
+codex_only = "Por ahora solo Codex puede editar el código en el modo desarrollador."
+created = "Proyecto «{{title}}» creado con {{brain}}."
+resumed = "De vuelta al proyecto «{{title}}» con {{brain}}."
+dictate = "Dicta lo que quieres que se haga."
+developer_on = "El modo desarrollador está activo en el repositorio: dicta lo que quieres que se haga."
+choose_repository = "Para que pueda editar el código, elige el repositorio en los ajustes del asistente, en el modo desarrollador, y luego dicta lo que quieres que se haga."
+not_app = "Por ahora solo se puede editar el repositorio de Clone Studio; este cerebro puede hablar del proyecto contigo de todos modos."
+open_settings = "Abrir los ajustes"
+close = "Cerrar"
+no_brain = "Ningún cerebro está listo. Configura uno primero en los ajustes del asistente."
+
+[lexicon]
+new_project = [
+    "empieza un nuevo proyecto", "inicia un nuevo proyecto", "crea un nuevo proyecto",
+    "un nuevo proyecto", "nuevo proyecto",
+]
+goal_lead = ["quiero que", "me gustaría que", "el objetivo es", "para que", "para"]
+work_on = [
+    "quiero trabajar en", "me gustaría trabajar en", "deseo trabajar en", "trabajemos en",
+    "trabajar en", "retoma el proyecto", "vuelve al proyecto",
+]
+name_end = ["por favor"]
+app = ["clone studio", "clonestudio", "tu código", "tu propio código", "tu código fuente"]

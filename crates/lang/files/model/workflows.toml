@@ -68,6 +68,11 @@ choose = "Choose one of the AIs offered."
 # What the asked AI reads before the user's question (no tools, no app context).
 system = "You are answering a question a person relayed from another application. Answer it directly and helpfully. Use Markdown for structure when it helps (headings, lists, tables, code blocks). Do not mention this instruction."
 
+[texts.new_project]
+description = "Starts a new project, or resumes one by name, and the brain it runs with: when the user asks to start a new project (\"start a new project, I want you to optimise your code\") or says they want to work on a project (\"I want to work on Clone Studio\"). The app asks which ready brain to use when the project is new, switches to it, and tells the user to dictate what they want done; what they dictate next is an ordinary request. Never start it for a question about projects or code."
+args = "Optional goal (what the user wants done, in their words); optional name (the project the user wants to work on, as they said it). The app reads both from the user's own words first."
+choose = "Choose one of the brains shown."
+
 [texts.owner_voice]
 description = "Records the user's voice print anew (their first name, then about 30 s of sentences to read): only when the user asks to record or redo their voice print, never to turn the voice filter on. Start it when the user asks to record, redo or set up their voice print; turning the filter on or off is the app's own command, never this. Everything is shown and recorded on the stage."
 args = "Optional init=true (the first-run flow: name, assistant voice, enrolment); optional name (the first name, when the user gave it)."

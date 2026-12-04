@@ -653,7 +653,8 @@ fn typed(p: &ParamDecl, v: &Value, ctx: &Context, said: &Said, start: bool) -> O
         Ty::Choice | Ty::LinkUse => {
             (p.options.is_empty() || p.options.iter().any(|o| o == s)).then(|| s.into())
         }
-        Ty::Text | Ty::Question => said.mostly(s).then(|| s.into()),
+        // The user's own words: a question, a goal, a project's name.
+        Ty::Text | Ty::Question | Ty::Goal | Ty::Project => said.mostly(s).then(|| s.into()),
         // The AI to ask (`ask_brain`): a provider id or its name, one of
         // whose names the user said.
         Ty::Brain => {

@@ -91,6 +91,7 @@ export const ja: Strings = {
     generate: '生成',
     models: 'モデル',
     assistant: 'アシスタント',
+    projects: 'プロジェクト',
     artifacts: 'アーティファクト',
     /** The categories of Models, entries under it. */
     modelsTts: '音声合成',
@@ -1320,6 +1321,24 @@ export const ja: Strings = {
     pickedRecent: (name) =>
       `このモデルで最後に生成に使ったボイス「${name}」に切り替えました。`,
     pickedNewest: (name) => `このモデルで最も新しいボイス「${name}」に切り替えました。`,
+  },
+
+  // Projects screen (projects branch).
+  projects: {
+    title: 'プロジェクト',
+    lead: 'アシスタントと取り組んだ作業です。最近使ったものが先頭です。再開すると、その頭脳で作業を続けられます。',
+    errorTitle: 'プロジェクト',
+    emptyTitle: 'まだプロジェクトはありません',
+    empty: '音声で始めましょう。「新しいプロジェクトを始めて」と言い、やりたいことを続けるか、「Clone Studioの作業をしたい」と言ってください。アシスタントがどの LLM を使うか尋ねます。',
+    current: '現在',
+    brain: (brain: string) => '' + brain + ' を使用',
+    lastUsed: (when: string) => '' + when + 'に使用',
+    noCode: 'Clone Studio 自身のコードではありません。アシスタントは相談できますが、ファイルは編集できません。',
+    resume: '再開',
+    remove: '削除',
+    removeTitle: (name: string) => '「' + name + '」を削除しますか？',
+    removeBody: 'プロジェクトはこの一覧から消えます。ファイルとベンダーのプログラムの履歴は残ります。',
+    removeConfirm: '削除',
   },
 
   artifacts: {
