@@ -13,7 +13,9 @@
 //!   launch** (it is the app's own scratch directory; see [`wipe`] for the
 //!   guards).
 //! - `--first-run=keep` (or `CLONE_STUDIO_FIRST_RUN=keep`): the same
-//!   directory, kept: the previous simulated installation goes on.
+//!   directory, kept: what the previous simulated installation downloaded
+//!   and made stays (models, environments, voices, setting values), and
+//!   the first run is shown again from its wizard (`Root::replay`).
 //! - `--first-run=<absolute dir>` (or `CLONE_STUDIO_DATA_DIR=<dir>`): that
 //!   directory, created if needed, never emptied; refused when it is the
 //!   real data directory, inside it, or one of its parents.
@@ -98,6 +100,10 @@ pub struct Root {
     /// unless the user asks to re-download (`Mode::FreshDownload` or the
     /// Setup screen's checkbox). `None` in normal mode or `FreshDownload`.
     pub seed_models_dir: Option<PathBuf>,
+    /// The kept installation shows its first run again: the first-run flags
+    /// are cleared at launch, as the app's own replay does, so the wizard
+    /// comes first with "already installed" for what is there.
+    pub replay: bool,
 }
 
 /// `<real>.first-run`, next to the real data directory.
@@ -124,6 +130,7 @@ pub fn resolve(real: &Path, mode: &Mode) -> io::Result<Root> {
                 first_run: false,
                 wiped: false,
                 seed_models_dir: None,
+                replay: false,
             });
         }
         Mode::Fresh => {
@@ -167,6 +174,7 @@ pub fn resolve(real: &Path, mode: &Mode) -> io::Result<Root> {
         first_run: true,
         wiped,
         seed_models_dir: reuse_models.then(|| real.join("models")),
+        replay: *mode == Mode::Keep,
     })
 }
 
@@ -420,7 +428,10 @@ mod tests {
         let engine = cs_engine::Engine::new(&r.dir, cs_engine::EngineOptions::default());
         engine.start_download_memory(cs_engine::downloads::DEFAULT_MAX_BYTES);
         std::fs::write(r.dir.join("voices-marker"), b"x").unwrap();
-        // Kept with `keep`, emptied by the next fresh launch.
+        // Kept with `keep` (which alone replays the first run), emptied by
+        // the next fresh launch.
+        assert!(resolve(&real, &Mode::Keep).unwrap().replay);
+        assert!(!resolve(&real, &Mode::Off).unwrap().replay);
         assert!(
             resolve(&real, &Mode::Keep)
                 .unwrap()

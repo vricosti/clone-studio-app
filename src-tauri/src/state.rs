@@ -62,7 +62,15 @@ impl AppState {
                 ..EngineOptions::default()
             },
         );
-        let settings = settings::load(&settings_path);
+        let mut settings = settings::load(&settings_path);
+        // `--first-run=keep`: the kept installation shows its first run again.
+        if crate::first_run::root().is_some_and(|r| r.replay) {
+            crate::owner::replay_flags(&mut settings);
+            if let Err(e) = settings::save(&settings_path, &settings) {
+                log::warn!("first run: the replay flags were not saved: {e}");
+            }
+            log::info!("first run: replayed on the kept test data (the setup wizard comes first)");
+        }
         // The download memory: checked against the disk, bounded by its cap.
         engine.start_download_memory(settings::download_cap_bytes(&settings));
         let stt = engine.restore_stt_model(settings.stt_model_id.as_deref());
