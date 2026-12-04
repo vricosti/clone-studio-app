@@ -43,7 +43,7 @@ launch_preview = ["avvia la versione di prova", "compila e avvia la versione di 
 speech_latency = ["qual è la tua latenza vocale", "qual era la latenza vocale"]
 configure = ["configura il mio assistente"]
 list_brains = [
-    "quali modelli puoi usare", "mostra i modelli", "fammi vedere i modelli", "elenca i cervelli",
+    "quali modelli puoi usare", "mostra i modelli", "fammi vedere i modelli", "elenca i cervelli", "elenca i modelli di intelligenza", "mostra i modelli di intelligenza",
     "mostra i modelli disponibili",
 ]
 current_brain = ["quale modello usi", "che modello stai usando", "quale modello stai usando"]

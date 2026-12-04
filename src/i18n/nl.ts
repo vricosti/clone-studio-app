@@ -92,7 +92,7 @@ export const nl: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: 'Spraaksynthese',
     modelsStt: 'Spraakherkenning',
-    modelsBrain: 'Brein',
+    modelsBrain: 'Intelligentie',
     audioSettings: 'Audio-instellingen',
     handsFreeOn: 'Handsfree: de microfoon is open',
     handsFreePaused: 'Handsfree gepauzeerd',
@@ -923,7 +923,7 @@ export const nl: Strings = {
 
     llmTitle: 'Taalmodellen (assistent)',
     llmLead:
-      'Het brein van de assistent als die op deze computer draait. Ze worden ' +
+      'De intelligentie van de assistent als die op deze computer draait. Ze worden ' +
       'geïnstalleerd en gekozen in de instellingen van de assistent.',
     llmInstalled: (list) => `Geïnstalleerd: ${list}.`,
     llmInUse: (name) => `${name} (in gebruik)`,
@@ -932,7 +932,7 @@ export const nl: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: 'Als de assistent is ingesteld, kunt u hem vragen de modellen te tonen.',
-    brainsTitle: 'Breinen van de assistent',
+    brainsTitle: 'Intelligentiemodellen van de assistent',
     brainsLead:
       'De taalmodellen waarmee de assistent kan denken: programma’s die op deze computer zijn gevonden, ingestelde aanbieders en het lokale model.',
     brainsNone: 'Er is er nog geen ingesteld.',
@@ -1168,7 +1168,7 @@ export const nl: Strings = {
     },
     onThisComputer: 'op deze computer',
     use: (name) => `${name} gebruiken`,
-    isActive: (name) => `${name} is het brein van de assistent.`,
+    isActive: (name) => `${name} is de intelligentie van de assistent.`,
     activeButMissing: (reason) => `In gebruik, maar niet klaar: ${reason}`,
     missing: {
       cli: "het programma moet geïnstalleerd en aangemeld zijn (zie hierboven).",
@@ -1506,7 +1506,7 @@ export const nl: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: 'Projecten',
-    lead: 'Waar je met de assistent aan hebt gewerkt, het laatst gebruikte eerst. Hervat er een om er weer aan te werken met zijn brein.',
+    lead: 'Waar je met de assistent aan hebt gewerkt, het laatst gebruikte eerst. Hervat er een om er weer aan te werken met zijn intelligentie.',
     errorTitle: 'Projecten',
     emptyTitle: 'Nog geen project',
     empty: 'Start er een met je stem: zeg ‘start een nieuw project’ en dan wat er moet gebeuren, of ‘ik wil werken aan Clone Studio’. De assistent vraagt met welk LLM je wilt werken.',
@@ -1804,7 +1804,7 @@ export const nl: Strings = {
     recordHelp: "Ongeveer 30 seconden korte zinnen om voor te lezen, op het podium van de assistent.",
     deleteVoicePrint: "Mijn stemafdruk verwijderen",
     replay: "Eerste installatie opnieuw doorlopen",
-    replayHelp: "Toont de stappen van de eerste start opnieuw: de taal van de interface, de modellen (al geïnstalleerde worden niet opnieuw gedownload), de geluidstest, de keuze van het brein, uw naam, de stem van de assistent en de stemopname. Modellen, stemmen en instellingen blijven. Om een echte installatie vanaf nul te proberen zonder uw gegevens aan te raken, start u de app met --first-run.",
+    replayHelp: "Toont de stappen van de eerste start opnieuw: de taal van de interface, de modellen (al geïnstalleerde worden niet opnieuw gedownload), de geluidstest, de keuze van de intelligentie, uw naam, de stem van de assistent en de stemopname. Modellen, stemmen en instellingen blijven. Om een echte installatie vanaf nul te proberen zonder uw gegevens aan te raken, start u de app met --first-run.",
     replayConfirm: "De stappen van de eerste start worden opnieuw getoond, te beginnen met het installatiescherm. Er wordt niets verwijderd: modellen, stemmen en instellingen blijven. Opnieuw doorlopen?",
   },
   webAccess: {

@@ -8,7 +8,7 @@ switching_local = "أنتقل إلى {{who}}؛ تبقى طلباتك القاد�
 switching_hosted = "أنتقل إلى {{who}}؛ تُرسل طلباتك القادمة إليه."
 using = "أستخدم {{who}}."
 using_effort = "أستخدم {{who}}، بمستوى جهد {{effort}}."
-none = "لم يُختر أي عقل."
+none = "لم يُختر أي ذكاء."
 
 [lexicon]
 articles = []

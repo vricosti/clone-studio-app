@@ -1847,7 +1847,14 @@ mod tests {
         // The brain words filter an open list only: said with no list,
         // they are not a request for the models list (the brains' own
         // commands read them).
-        for said in ["montre les cerveaux", "show only the brains", "le cerveau"] {
+        for said in [
+            "montre les cerveaux",
+            "show only the brains",
+            "le cerveau",
+            "montre les modèles d'intelligence",
+            "show the intelligence models",
+            "l'intelligence",
+        ] {
             assert!(
                 !matches!(window_command(said, &n), Some(WindowCommand::ShowModels(_))),
                 "{said}"

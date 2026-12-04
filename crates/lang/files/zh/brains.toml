@@ -8,7 +8,7 @@ switching_local = "正在切换到{{who}}；你接下来的请求会留在这台
 switching_hosted = "正在切换到{{who}}；你接下来的请求会发送给它。"
 using = "我正在使用{{who}}。"
 using_effort = "我正在使用{{who}}，推理强度 {{effort}}。"
-none = "还没有选择大脑。"
+none = "还没有选择智能。"
 
 [lexicon]
 articles = []

@@ -85,8 +85,8 @@ malformed = "Ik kon de hulpmiddelen voor dit verzoek niet goed gebruiken."
 refused = "Met dit verzoek kan ik niet helpen."
 
 [phrases.quota]
-until = "Limiet bereikt tot {{date}} om {{time}}. U kunt van brein wisselen of het opnieuw proberen."
-reached = "Limiet bereikt. U kunt van brein wisselen of het opnieuw proberen."
+until = "Limiet bereikt tot {{date}} om {{time}}. U kunt van intelligentie wisselen of het opnieuw proberen."
+reached = "Limiet bereikt. U kunt van intelligentie wisselen of het opnieuw proberen."
 
 [phrases.device]
 no_previous = "Geen vorig apparaat: sinds het starten is er niets gewisseld."

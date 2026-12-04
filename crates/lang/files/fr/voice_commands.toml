@@ -84,8 +84,10 @@ configure = [
 list_brains = [
     "quels modèles peux-tu utiliser", "montre les modèles", "affiche les modèles",
     "liste les cerveaux", "montre les cerveaux", "affiche les cerveaux disponibles",
+    "liste les intelligences", "montre les intelligences", "liste les modèles d'intelligence",
+    "montre les modèles d'intelligence", "affiche les modèles d'intelligence",
 ]
-current_brain = ["quel modèle utilises-tu", "quel cerveau utilises-tu"]
+current_brain = ["quel modèle utilises-tu", "quel cerveau utilises-tu", "quelle intelligence utilises-tu", "quel modèle d'intelligence utilises-tu"]
 switch = ["passe sur", "bascule sur", "utilise"]
 
 [lexicon.use_model]

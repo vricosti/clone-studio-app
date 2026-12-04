@@ -5,7 +5,7 @@
 [texts]
 section_voice = "تركيب الكلام"
 section_speech_to_text = "التعرّف على الكلام"
-section_language = "الدماغ"
+section_language = "الذكاء"
 section_cleaner = "تنظيف الصوت"
 section_voice_detector = "اكتشاف الصوت"
 filter_all = "كل النماذج"
@@ -21,17 +21,17 @@ count_available.two = "اثنان للتثبيت"
 count_available.few = "{{n}} للتثبيت"
 count_available.many = "{{n}} للتثبيت"
 count_available.other = "{{n}} للتثبيت"
-count_ready.zero = "{{n}} دماغ"
-count_ready.one = "دماغ واحد"
-count_ready.two = "دماغان"
-count_ready.few = "{{n}} أدمغة"
-count_ready.many = "{{n}} دماغًا"
-count_ready.other = "{{n}} دماغ"
-brains_title = "أدمغة المساعد"
+count_ready.zero = "{{n}} نموذج ذكاء"
+count_ready.one = "نموذج ذكاء واحد"
+count_ready.two = "نموذجا ذكاء"
+count_ready.few = "{{n}} نماذج ذكاء"
+count_ready.many = "{{n}} نموذج ذكاء"
+count_ready.other = "{{n}} نموذج ذكاء"
+brains_title = "نماذج ذكاء المساعد"
 local_installed = "النماذج المحلية المثبّتة"
 nothing_installed_local = "لا يوجد نموذج محلي مثبّت."
 
 [lexicon]
 show = ["اعرض", "أرني", "اعرض فقط", "أرني فقط", "اعرض لي فقط"]
 language = ["llm", "llms", "النماذج اللغوية", "نماذج اللغة"]
-brain = ["دماغ", "الدماغ", "الأدمغة"]
+brain = ["دماغ", "الدماغ", "الأدمغة", "ذكاء", "الذكاء", "نماذج الذكاء", "نموذج الذكاء"]

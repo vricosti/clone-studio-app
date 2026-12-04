@@ -91,8 +91,8 @@ malformed = "I could not use the tools correctly for this request."
 refused = "I can't help with this request."
 
 [phrases.quota]
-until = "Limit reached until {{date}} at {{time}}. You can switch brains or try again."
-reached = "Limit reached. You can switch brains or try again."
+until = "Limit reached until {{date}} at {{time}}. You can switch to another intelligence or try again."
+reached = "Limit reached. You can switch to another intelligence or try again."
 
 [phrases.device]
 no_previous = "No previous device: nothing was switched since launch."

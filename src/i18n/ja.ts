@@ -40,7 +40,7 @@
  *   text to speech                  音声合成
  *   model                           モデル
  *   assistant                       アシスタント
- *   brain                           頭脳
+ *   brain (intelligence)            インテリジェンス
  *   service / provider              サービス
  *   hosted                          ホスト型
  *   endpoint                        エンドポイント
@@ -124,7 +124,7 @@ export const ja: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: '音声合成',
     modelsStt: '音声認識',
-    modelsBrain: '頭脳',
+    modelsBrain: 'インテリジェンス',
     pendingRequests: (n) => `クローンリクエストが${n}件待機中`,
     audioSettings: 'オーディオ設定',
     handsFreeOn: 'ハンズフリー：マイクがオンです',
@@ -846,7 +846,7 @@ export const ja: Strings = {
 
     llmTitle: '言語モデル（アシスタント）',
     llmLead:
-      'このコンピュータ上で動くときのアシスタントの頭脳です。インストールと選択はアシスタントの設定で行います。',
+      'このコンピュータ上で動くときのアシスタントのインテリジェンスです。インストールと選択はアシスタントの設定で行います。',
     llmInstalled: (list) => `インストール済み：${list}。`,
     llmInUse: (name) => `${name}（使用中）`,
     llmNone: 'インストールされていません。',
@@ -854,7 +854,7 @@ export const ja: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: 'アシスタントが設定済みなら、モデルを表示するよう頼めます。',
-    brainsTitle: 'アシスタントの頭脳',
+    brainsTitle: 'アシスタントのインテリジェンスモデル',
     brainsLead:
       'アシスタントが考えるために使える言語モデル：このコンピューターで見つかったプログラム、設定済みのプロバイダー、ローカルモデル。',
     brainsNone: 'まだ設定されていません。',
@@ -1064,7 +1064,7 @@ export const ja: Strings = {
     },
     onThisComputer: 'このコンピュータ上',
     use: (name) => `${name} を使用`,
-    isActive: (name) => `${name} がアシスタントの頭脳です。`,
+    isActive: (name) => `${name} がアシスタントのインテリジェンスです。`,
     activeButMissing: (reason) => `使用中ですが準備ができていません：${reason}`,
     missing: {
       cli: 'プログラムをインストールしてサインインする必要があります（上記参照）。',
@@ -1358,7 +1358,7 @@ export const ja: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: 'プロジェクト',
-    lead: 'アシスタントと取り組んだ作業です。最近使ったものが先頭です。再開すると、その頭脳で作業を続けられます。',
+    lead: 'アシスタントと取り組んだ作業です。最近使ったものが先頭です。再開すると、そのインテリジェンスで作業を続けられます。',
     errorTitle: 'プロジェクト',
     emptyTitle: 'まだプロジェクトはありません',
     empty: '音声で始めましょう。「新しいプロジェクトを始めて」と言い、やりたいことを続けるか、「Clone Studioの作業をしたい」と言ってください。アシスタントがどの LLM を使うか尋ねます。',
@@ -1662,7 +1662,7 @@ export const ja: Strings = {
     recordHelp: 'アシスタントのステージで、短い文を約 30 秒読み上げます。',
     deleteVoicePrint: '声紋を削除',
     replay: '初回セットアップをやり直す',
-    replayHelp: "初回起動の手順をもう一度表示します：表示言語、モデル（インストール済みのものは再ダウンロードしません）、オーディオテスト、頭脳の選択、名前、アシスタントの声、声の録音。モデル、声、設定はそのまま残ります。データに触れずに本当のインストールを最初から試すには、--first-run を付けてアプリを起動してください。",
+    replayHelp: "初回起動の手順をもう一度表示します：表示言語、モデル（インストール済みのものは再ダウンロードしません）、オーディオテスト、インテリジェンスの選択、名前、アシスタントの声、声の録音。モデル、声、設定はそのまま残ります。データに触れずに本当のインストールを最初から試すには、--first-run を付けてアプリを起動してください。",
     replayConfirm: "初回起動の手順を、インストール画面から順にもう一度表示します。何も削除されません。モデル、声、設定は残ります。やり直しますか？",
   },
   webAccess: {

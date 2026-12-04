@@ -8,7 +8,7 @@ switching_local = "Passando para {{who}}; os seus próximos pedidos ficam neste 
 switching_hosted = "Passando para {{who}}; os seus próximos pedidos vão para ele."
 using = "Estou usando {{who}}."
 using_effort = "Estou usando {{who}}, esforço {{effort}}."
-none = "Nenhum cérebro está escolhido."
+none = "Nenhuma inteligência está escolhida."
 
 [lexicon]
 articles = ["o", "a"]

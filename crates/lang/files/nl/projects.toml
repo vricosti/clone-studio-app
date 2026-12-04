@@ -13,10 +13,10 @@ resumed = "Terug naar project ‘{{title}}’ met {{brain}}."
 dictate = "Dicteer wat er moet gebeuren."
 developer_on = "Ontwikkelaarsmodus staat aan in de repository: dicteer wat er moet gebeuren."
 choose_repository = "Kies de repository in de assistentinstellingen, onder ontwikkelaarsmodus, zodat hij de code kan bewerken, en dicteer dan wat er moet gebeuren."
-not_app = "Voorlopig kan alleen de repository van Clone Studio worden bewerkt; dit brein kan het project wel met je bespreken."
+not_app = "Voorlopig kan alleen de repository van Clone Studio worden bewerkt; deze intelligentie kan het project wel met je bespreken."
 open_settings = "Instellingen openen"
 close = "Sluiten"
-no_brain = "Er is geen brein klaar. Stel er eerst een in bij de assistentinstellingen."
+no_brain = "Er is geen intelligentie klaar. Stel er eerst een in bij de assistentinstellingen."
 
 [lexicon]
 new_project = [

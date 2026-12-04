@@ -8,7 +8,7 @@ switching_local = "Ik schakel over naar {{who}}; je volgende vragen blijven op d
 switching_hosted = "Ik schakel over naar {{who}}; je volgende vragen gaan daarheen."
 using = "Ik gebruik {{who}}."
 using_effort = "Ik gebruik {{who}}, denkniveau {{effort}}."
-none = "Er is geen brein gekozen."
+none = "Er is geen intelligentie gekozen."
 
 [lexicon]
 articles = ["de", "het"]

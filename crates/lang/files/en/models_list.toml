@@ -70,7 +70,7 @@ other_languages.other = "Not for {{language}} · {{n}} models"
 section_voice = "Speech synthesis"
 section_speech_to_text = "Speech recognition"
 # The assistant's brains and the local language models.
-section_language = "Brain"
+section_language = "Intelligence"
 section_cleaner = "Audio cleaning"
 section_voice_detector = "Voice detection"
 filter_all = "All models"
@@ -80,10 +80,10 @@ count_installed.other = "{{n}} installed"
 count_available.one = "1 to install"
 count_available.other = "{{n}} to install"
 # Brains set up (key or sign-in) or programs found.
-count_ready.one = "1 brain"
-count_ready.other = "{{n}} brains"
+count_ready.one = "1 intelligence"
+count_ready.other = "{{n}} intelligences"
 # Over the assistant's brains in the brain section.
-brains_title = "The assistant's brains"
+brains_title = "The assistant's intelligence models"
 # Over the local language models in the brain section.
 local_installed = "Local models installed"
 nothing_installed_local = "No local model installed."
@@ -99,7 +99,7 @@ cleaner = ["the audio cleaning models", "audio cleaning models", "the available 
 voice_detector = ["the voice detection models", "voice detection models", "the available voice detection models", "available voice detection models", "the voice detection models available", "all the voice detection models", "the list of voice detection models", "the installable voice detection models", "the voice detection models i can install", "the voice activity models", "voice activity models", "the available voice activity models", "available voice activity models", "the voice activity models available", "all the voice activity models", "the list of voice activity models", "the installable voice activity models", "the voice activity models i can install", "the vad models", "vad models", "the available vad models", "available vad models", "the vad models available", "all the vad models", "the list of vad models", "the installable vad models", "the vad models i can install"]
 # While the list is open only: the brain section ("show only the brains").
 # Not a request to open the list, nor to change the brain.
-brain = ["brain", "brains", "the brain", "the brains", "the assistant's brains"]
+brain = ["brain", "brains", "the brain", "the brains", "the assistant's brains", "intelligence", "the intelligence", "intelligences", "the intelligences", "intelligence model", "intelligence models", "the intelligence model", "the intelligence models", "the assistant's intelligence models"]
 install = ["install", "please install", "download", "get"]
 # The verbs of `install` that can only mean installing: said with a name no
 # model has, the list answers it itself ("no model has that name").

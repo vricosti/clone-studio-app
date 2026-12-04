@@ -92,7 +92,7 @@ export const de: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: 'Sprachsynthese',
     modelsStt: 'Spracherkennung',
-    modelsBrain: 'Gehirn',
+    modelsBrain: 'KI',
     audioSettings: 'Audioeinstellungen',
     handsFreeOn: 'Freihändig: das Mikrofon ist offen',
     handsFreePaused: 'Freihändig pausiert',
@@ -942,7 +942,7 @@ export const de: Strings = {
 
     llmTitle: 'Sprachmodelle (Assistent)',
     llmLead:
-      'Das Gehirn des Assistenten, wenn er auf diesem Computer läuft. Sie ' +
+      'Die KI des Assistenten, wenn er auf diesem Computer läuft. Sie ' +
       'werden in den Einstellungen des Assistenten installiert und ausgewählt.',
     llmInstalled: (list) => `Installiert: ${list}.`,
     llmInUse: (name) => `${name} (aktiv)`,
@@ -951,7 +951,7 @@ export const de: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: 'Wenn der Assistent eingerichtet ist, können Sie ihn bitten, die Modelle anzuzeigen.',
-    brainsTitle: 'Gehirne des Assistenten',
+    brainsTitle: 'KI-Modelle des Assistenten',
     brainsLead:
       'Die Sprachmodelle, mit denen der Assistent denken kann: auf diesem Computer gefundene Programme, eingerichtete Anbieter und das lokale Modell.',
     brainsNone: 'Noch keines eingerichtet.',
@@ -1188,7 +1188,7 @@ export const de: Strings = {
     },
     onThisComputer: 'auf diesem Computer',
     use: (name) => `${name} verwenden`,
-    isActive: (name) => `${name} ist das Gehirn des Assistenten.`,
+    isActive: (name) => `${name} ist die KI des Assistenten.`,
     activeButMissing: (reason) => `Aktiv, aber nicht bereit: ${reason}`,
     missing: {
       cli: "das Programm muss installiert und angemeldet sein (siehe oben).",
@@ -1533,7 +1533,7 @@ export const de: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: 'Projekte',
-    lead: 'Woran du mit dem Assistenten gearbeitet hast, das zuletzt verwendete zuerst. Nimm eines wieder auf, um mit seinem Gehirn weiterzuarbeiten.',
+    lead: 'Woran du mit dem Assistenten gearbeitet hast, das zuletzt verwendete zuerst. Nimm eines wieder auf, um mit seiner KI weiterzuarbeiten.',
     errorTitle: 'Projekte',
     emptyTitle: 'Noch kein Projekt',
     empty: 'Starte eines per Stimme: sag „starte ein neues Projekt“ und dann, was getan werden soll, oder „ich möchte an Clone Studio arbeiten“. Der Assistent fragt, mit welchem LLM gearbeitet werden soll.',
@@ -1831,7 +1831,7 @@ export const de: Strings = {
     recordHelp: "Etwa 30 Sekunden kurze Sätze zum Vorlesen, auf der Bühne des Assistenten.",
     deleteVoicePrint: "Meinen Stimmabdruck löschen",
     replay: "Ersteinrichtung wiederholen",
-    replayHelp: "Zeigt die Schritte des ersten Starts erneut: Sprache der Oberfläche, die Modelle (bereits installierte werden nicht erneut geladen), den Audiotest, die Wahl des Gehirns, Ihren Namen, die Stimme des Assistenten und die Stimmaufnahme. Modelle, Stimmen und Einstellungen bleiben. Um eine echte Installation von Grund auf zu testen, ohne Ihre Daten anzufassen, starten Sie die App mit --first-run.",
+    replayHelp: "Zeigt die Schritte des ersten Starts erneut: Sprache der Oberfläche, die Modelle (bereits installierte werden nicht erneut geladen), den Audiotest, die Wahl der KI, Ihren Namen, die Stimme des Assistenten und die Stimmaufnahme. Modelle, Stimmen und Einstellungen bleiben. Um eine echte Installation von Grund auf zu testen, ohne Ihre Daten anzufassen, starten Sie die App mit --first-run.",
     replayConfirm: "Die Schritte des ersten Starts werden erneut gezeigt, beginnend mit dem Installationsbildschirm. Nichts wird gelöscht: Modelle, Stimmen und Einstellungen bleiben. Wiederholen?",
   },
   webAccess: {

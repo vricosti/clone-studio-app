@@ -8,7 +8,7 @@ switching_local = "{{who}}(으)로 전환합니다. 다음 요청은 이 컴퓨�
 switching_hosted = "{{who}}(으)로 전환합니다. 다음 요청은 그쪽으로 전송됩니다."
 using = "{{who}}을(를) 사용하고 있습니다."
 using_effort = "{{who}}을(를) 사용하고 있습니다. 노력 수준은 {{effort}}입니다."
-none = "선택된 두뇌가 없습니다."
+none = "선택된 인텔리전스가 없습니다."
 
 [lexicon]
 articles = []

@@ -38,7 +38,7 @@
  *   model 모델 · language model 언어 모델 · assistant 어시스턴트 ·
  *   stage 스테이지 · hands-free 핸즈프리 · install 설치 · download 다운로드 ·
  *   remove 제거 · generate 생성 · consent 동의 · voice print 성문 ·
- *   brain 두뇌 · provider 제공업체 · settings 설정 · local API 로컬 API ·
+ *   brain (intelligence) 인텔리전스 · provider 제공업체 · settings 설정 · local API 로컬 API ·
  *   agent 에이전트 · token 토큰 · ready-made voice 기본 제공 음성 ·
  *   clean the audio 오디오 정리 · artifacts 아티팩트 · request 요청 ·
  *   approve 승인 · wake / sleep 깨우기 / 절전 · effort 추론 강도
@@ -107,7 +107,7 @@ export const ko: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: '음성 합성',
     modelsStt: '음성 인식',
-    modelsBrain: '두뇌',
+    modelsBrain: '인텔리전스',
     pendingRequests: (n) => `대기 중인 복제 요청 ${n}건`,
     audioSettings: '오디오 설정',
     handsFreeOn: '핸즈프리: 마이크가 켜져 있습니다',
@@ -827,7 +827,7 @@ export const ko: Strings = {
 
     llmTitle: '언어 모델(어시스턴트)',
     llmLead:
-      '어시스턴트가 이 컴퓨터에서 실행될 때의 두뇌입니다. 어시스턴트 설정에서 설치하고 선택합니다.',
+      '어시스턴트가 이 컴퓨터에서 실행될 때의 인텔리전스입니다. 어시스턴트 설정에서 설치하고 선택합니다.',
     llmInstalled: (list) => `설치됨: ${list}.`,
     llmInUse: (name) => `${name}(사용 중)`,
     llmNone: '설치된 모델이 없습니다.',
@@ -835,7 +835,7 @@ export const ko: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: '어시스턴트가 설정되어 있으면 모델을 보여 달라고 요청할 수 있습니다.',
-    brainsTitle: '어시스턴트의 두뇌',
+    brainsTitle: '어시스턴트의 인텔리전스 모델',
     brainsLead:
       '어시스턴트가 생각하는 데 쓸 수 있는 언어 모델: 이 컴퓨터에서 찾은 프로그램, 설정된 제공업체, 로컬 모델.',
     brainsNone: '아직 설정된 것이 없습니다.',
@@ -1044,7 +1044,7 @@ export const ko: Strings = {
     },
     onThisComputer: '이 컴퓨터에서',
     use: (name) => `${name} 사용`,
-    isActive: (name) => `${name}이(가) 어시스턴트의 두뇌입니다.`,
+    isActive: (name) => `${name}이(가) 어시스턴트의 인텔리전스입니다.`,
     activeButMissing: (reason) => `사용 중이지만 준비되지 않음: ${reason}`,
     missing: {
       cli: '프로그램이 설치되어 있고 로그인되어 있어야 합니다(위 참조).',
@@ -1338,7 +1338,7 @@ export const ko: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: '프로젝트',
-    lead: '어시스턴트와 함께 작업한 것들입니다. 최근에 사용한 것이 먼저입니다. 다시 열면 그 두뇌로 계속 작업합니다.',
+    lead: '어시스턴트와 함께 작업한 것들입니다. 최근에 사용한 것이 먼저입니다. 다시 열면 그 인텔리전스로 계속 작업합니다.',
     errorTitle: '프로젝트',
     emptyTitle: '아직 프로젝트가 없습니다',
     empty: '음성으로 시작하세요. “새 프로젝트를 시작해”라고 말한 뒤 원하는 작업을 말하거나, “Clone Studio 작업하고 싶어”라고 말하세요. 어시스턴트가 어떤 LLM으로 작업할지 묻습니다.',
@@ -1631,7 +1631,7 @@ export const ko: Strings = {
     recordHelp: '어시스턴트 스테이지에서 짧은 문장을 약 30초 동안 읽습니다.',
     deleteVoicePrint: '내 성문 삭제',
     replay: '처음 실행 설정 다시 보기',
-    replayHelp: "첫 실행 단계를 다시 표시합니다: 인터페이스 언어, 모델(이미 설치된 모델은 다시 내려받지 않음), 오디오 확인, 두뇌 선택, 이름, 어시스턴트 음성, 음성 녹음. 모델, 음성, 설정은 유지됩니다. 데이터를 건드리지 않고 처음부터 실제 설치를 시험하려면 --first-run 으로 앱을 실행하세요.",
+    replayHelp: "첫 실행 단계를 다시 표시합니다: 인터페이스 언어, 모델(이미 설치된 모델은 다시 내려받지 않음), 오디오 확인, 인텔리전스 선택, 이름, 어시스턴트 음성, 음성 녹음. 모델, 음성, 설정은 유지됩니다. 데이터를 건드리지 않고 처음부터 실제 설치를 시험하려면 --first-run 으로 앱을 실행하세요.",
     replayConfirm: "설치 화면부터 첫 실행 단계를 다시 표시합니다. 아무것도 삭제되지 않습니다. 모델, 음성, 설정은 유지됩니다. 다시 진행할까요?",
   },
   webAccess: {

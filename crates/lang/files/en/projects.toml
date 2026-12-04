@@ -16,10 +16,10 @@ resumed = "Back to the project “{{title}}” with {{brain}}."
 dictate = "Dictate what you want done."
 developer_on = "Developer mode is on in the repository: dictate what you want done."
 choose_repository = "To let it edit the code, choose the repository in the Assistant settings, under developer mode, then dictate what you want done."
-not_app = "Only Clone Studio's own repository can be edited for now; this brain can still talk the project through with you."
+not_app = "Only Clone Studio's own repository can be edited for now; this intelligence can still talk the project through with you."
 open_settings = "Open the settings"
 close = "Close"
-no_brain = "No brain is ready. Set one up in the Assistant settings first."
+no_brain = "No intelligence is ready. Set one up in the Assistant settings first."
 
 [lexicon]
 # Starts a project; what follows is its goal.

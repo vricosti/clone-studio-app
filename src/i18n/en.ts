@@ -102,7 +102,7 @@ export const en = {
     /** The categories of Models, entries under it. */
     modelsTts: 'Speech synthesis',
     modelsStt: 'Speech recognition',
-    modelsBrain: 'Brain',
+    modelsBrain: 'Intelligence',
     /** Badge on the Assistant entry: clone requests waiting for the user. */
     pendingRequests: (n: number) =>
       n === 1 ? '1 clone request waiting' : `${n} clone requests waiting`,
@@ -929,7 +929,7 @@ export const en = {
 
     llmTitle: 'Language models (assistant)',
     llmLead:
-      'The assistant’s brain when it runs on this computer. They are ' +
+      'The assistant’s intelligence when it runs on this computer. They are ' +
       'installed and chosen in the assistant’s settings.',
     llmInstalled: (list: string) => `Installed: ${list}.`,
     llmInUse: (name: string) => `${name} (in use)`,
@@ -938,7 +938,7 @@ export const en = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: 'If the assistant is set up, you can ask it to show the models.',
-    brainsTitle: 'The assistant’s brains',
+    brainsTitle: 'The assistant’s intelligence models',
     brainsLead:
       'The language models the assistant can think with: programs found on this computer, providers that are set up, and the local model.',
     brainsNone: 'None is set up yet.',
@@ -1175,7 +1175,7 @@ export const en = {
     },
     onThisComputer: 'on this computer',
     use: (name: string) => `Use ${name}`,
-    isActive: (name: string) => `${name} is the assistant’s brain.`,
+    isActive: (name: string) => `${name} is the assistant’s intelligence.`,
     activeButMissing: (reason: string) => `In use, but not ready: ${reason}`,
     missing: {
       cli: "the program must be installed and signed in (see above).",
@@ -1513,7 +1513,7 @@ export const en = {
   // Projects screen (projects branch).
   projects: {
     title: 'Projects',
-    lead: 'What you worked on with the assistant, the last one used first. Resume one to work on it again with its brain.',
+    lead: 'What you worked on with the assistant, the last one used first. Resume one to work on it again with its intelligence.',
     errorTitle: 'Projects',
     emptyTitle: 'No project yet',
     empty: 'Start one by voice: say “start a new project”, then what you want done (“… I want you to optimise your code”), or “I want to work on Clone Studio”. The assistant asks with which LLM to work.',
@@ -1824,7 +1824,7 @@ export const en = {
     recordHelp: "About 30 seconds of short sentences to read, on the assistant's stage.",
     deleteVoicePrint: "Delete my voice print",
     replay: "Replay the first-run setup",
-    replayHelp: "Shows the first-run steps again: the interface language, the models (those already installed are not downloaded again), the audio check, the brain choice, your name, the assistant voice and the voice recording. Models, voices and settings are kept. To try a real installation from scratch without touching your data, launch the app with --first-run.",
+    replayHelp: "Shows the first-run steps again: the interface language, the models (those already installed are not downloaded again), the audio check, the intelligence choice, your name, the assistant voice and the voice recording. Models, voices and settings are kept. To try a real installation from scratch without touching your data, launch the app with --first-run.",
     replayConfirm: "The first-run steps will be shown again, starting with the setup screen. Nothing is deleted: models, voices and settings stay. Replay them?",
   },
   webAccess: {

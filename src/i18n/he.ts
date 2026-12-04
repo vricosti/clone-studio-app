@@ -54,7 +54,7 @@
  *   consent               הסכמה
  *   ready-made voice      קול מוכן; synthetic: סינתטי
  *   audio cleaning        ניקוי השמע (cleaner: מנקה)
- *   brain                 מוח; provider: ספק
+ *   brain (intelligence)  בינה; provider: ספק
  *   effort                מאמץ; thinking: חשיבה
  *   settings              הגדרות
  *   local API / agents    ה-API המקומי / סוכנים
@@ -129,7 +129,7 @@ export const he: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: 'סינתזת דיבור',
     modelsStt: 'זיהוי דיבור',
-    modelsBrain: 'מוח',
+    modelsBrain: 'בינה',
     pendingRequests: (n) =>
       plural('he', n, {
         one: 'בקשת שיבוט אחת ממתינה',
@@ -854,7 +854,7 @@ export const he: Strings = {
 
     llmTitle: 'מודלי שפה (עוזר)',
     llmLead:
-      'המוח של העוזר כשהוא פועל במחשב הזה. ההתקנה והבחירה נעשות בהגדרות העוזר.',
+      'הבינה של העוזר כשהוא פועל במחשב הזה. ההתקנה והבחירה נעשות בהגדרות העוזר.',
     llmInstalled: (list) => `מותקנים: ${list}.`,
     llmInUse: (name) => `${name} (בשימוש)`,
     llmNone: 'אין מודל מותקן.',
@@ -862,7 +862,7 @@ export const he: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: 'אם העוזר מוגדר, אפשר לבקש ממנו להציג את המודלים.',
-    brainsTitle: 'המוחות של העוזר',
+    brainsTitle: 'מודלי הבינה של העוזר',
     brainsLead:
       'מודלי השפה שבעזרתם העוזר יכול לחשוב: תוכנות שנמצאו במחשב הזה, ספקים מוגדרים והמודל המקומי.',
     brainsNone: 'אף אחד עדיין לא מוגדר.',
@@ -1080,7 +1080,7 @@ export const he: Strings = {
     },
     onThisComputer: 'במחשב הזה',
     use: (name) => `להשתמש ב-${name}`,
-    isActive: (name) => `${name} הוא המוח של העוזר.`,
+    isActive: (name) => `${name} הוא הבינה של העוזר.`,
     activeButMissing: (reason) => `בשימוש, אבל לא מוכן: ${reason}`,
     missing: {
       cli: 'התוכנה צריכה להיות מותקנת ומחוברת (ראו למעלה).',
@@ -1390,7 +1390,7 @@ export const he: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: 'פרויקטים',
-    lead: 'מה שעבדת עליו עם העוזר, האחרון שבשימוש ראשון. חדש פרויקט כדי לעבוד עליו שוב עם המוח שלו.',
+    lead: 'מה שעבדת עליו עם העוזר, האחרון שבשימוש ראשון. חדש פרויקט כדי לעבוד עליו שוב עם הבינה שלו.',
     errorTitle: 'פרויקטים',
     emptyTitle: 'אין עדיין פרויקטים',
     empty: 'התחל פרויקט בקול: אמור „התחל פרויקט חדש” ואז מה תרצה שייעשה, או „אני רוצה לעבוד על Clone Studio”. העוזר ישאל עם איזה LLM לעבוד.',
@@ -1683,7 +1683,7 @@ export const he: Strings = {
     recordHelp: 'כ-30 שניות של משפטים קצרים להקראה, על הבמה של העוזר.',
     deleteVoicePrint: 'למחוק את טביעת הקול שלי',
     replay: 'להפעיל שוב את ההגדרה הראשונית',
-    replayHelp: "מציג שוב את שלבי ההפעלה הראשונה: שפת הממשק, המודלים (מודלים שכבר מותקנים לא יורדו שוב), בדיקת השמע, בחירת המוח, השם שלך, הקול של העוזר והקלטת הקול. המודלים, הקולות וההגדרות נשמרים. כדי לנסות התקנה אמיתית מאפס בלי לגעת בנתונים שלך, הפעל את היישום עם --first-run.",
+    replayHelp: "מציג שוב את שלבי ההפעלה הראשונה: שפת הממשק, המודלים (מודלים שכבר מותקנים לא יורדו שוב), בדיקת השמע, בחירת הבינה, השם שלך, הקול של העוזר והקלטת הקול. המודלים, הקולות וההגדרות נשמרים. כדי לנסות התקנה אמיתית מאפס בלי לגעת בנתונים שלך, הפעל את היישום עם --first-run.",
     replayConfirm: "שלבי ההפעלה הראשונה יוצגו שוב, החל ממסך ההתקנה. שום דבר לא נמחק: המודלים, הקולות וההגדרות נשארים. להפעיל אותם שוב?",
   },
   webAccess: {

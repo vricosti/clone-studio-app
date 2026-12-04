@@ -82,8 +82,8 @@ malformed = "Je n'ai pas réussi à utiliser les outils correctement pour cette 
 refused = "Je ne peux pas répondre à cette demande."
 
 [phrases.quota]
-until = "Limite atteinte jusqu’au {{date}} à {{time}}. Vous pouvez changer de cerveau ou réessayer."
-reached = "Limite atteinte. Vous pouvez changer de cerveau ou réessayer."
+until = "Limite atteinte jusqu’au {{date}} à {{time}}. Vous pouvez changer d’intelligence ou réessayer."
+reached = "Limite atteinte. Vous pouvez changer d’intelligence ou réessayer."
 
 [phrases.device]
 no_previous = "Aucun appareil précédent : rien n’a été changé depuis le lancement."

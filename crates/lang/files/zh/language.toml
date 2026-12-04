@@ -87,8 +87,8 @@ malformed = "我没能正确使用工具来完成这个请求。"
 refused = "这个请求我无法帮忙。"
 
 [phrases.quota]
-until = "已达上限，{{date}} {{time}} 恢复。您可以换一个大脑，或者再试一次。"
-reached = "已达上限。您可以换一个大脑，或者再试一次。"
+until = "已达上限，{{date}} {{time}} 恢复。您可以换一个智能，或者再试一次。"
+reached = "已达上限。您可以换一个智能，或者再试一次。"
 
 [phrases.device]
 no_previous = "没有之前的设备：启动以来没有切换过。"

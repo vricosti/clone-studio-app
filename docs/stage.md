@@ -1862,9 +1862,9 @@ list; it never switches the model itself.
 
 *Sections* (change 47). The step's body is one `card` per family, `look: 'hud'`, id
 `section-<family>` (`voice`, `speech_to_text`, `language`, `cleaner`, `voice_detector`), its title
-"Synthèse vocale", "Reconnaissance vocale", "Cerveau", "Nettoyage audio", "Détection de la voix",
+"Synthèse vocale", "Reconnaissance vocale", "Intelligence", "Nettoyage audio", "Détection de la voix",
 its `icon` `mouth`, `ear`, `brain`, `sparkle`, `wave`, its `meta` a short count ("1 installé · 12 à
-installer"; the brain section starts with "3 cerveaux"). Each holds what the step used to hold for
+installer"; the brain section starts with "3 intelligences"). Each holds what the step used to hold for
 its family: "Installés" and its list, then "À installer" and its list or language groups, then the
 "installed elsewhere" line for the families the list cannot install. One family asked (or chosen):
 only its section, and the nodes inside keep the ids above (`act-installed`, `act-available`…). Every
@@ -1872,7 +1872,7 @@ family: the sections that have a row, in the order above, and every id inside ta
 (`act-installed-voice`, `act-available-speech_to_text-general`, `installed-title-language`…). Item
 ids stay the row's index (`use-<n>`, `install-<n>` unchanged); the rows are ordered by section first,
 so spoken ordinals count in the order shown. The brain section, before the local models ("Modèles
-locaux installés", empty: "Aucun modèle local n’est installé."), lists "Les cerveaux de
+locaux installés", empty: "Aucun modèle local n’est installé."), lists "Les modèles d’intelligence de
 l’assistant" (`list#brains`, `brains-language` when every family is shown): each provider ready
 (key or sign-in present) and each vendor program found on this computer, once
 (`cs_server::brains::lines`), the one in use first with its `current` mark, each with its
@@ -1881,7 +1881,7 @@ and a state word ("En cours", "Prêt", "Installé sur cet ordinateur", "Install�
 faire"); no action (switching is `choose_brain`'s), and its labels are not given to the model.
 Options: one chip per filter not shown, "Tous les modèles" (`family-all`, icon `model`), "Synthèse
 vocale" (`family-voice`, `mouth`), "Reconnaissance vocale" (`family-speech_to_text`, `ear`),
-"Cerveau" (`family-language`, `brain`), then "Tout afficher" and "Fermer". Said while the list is
+"Intelligence" (`family-language`, `brain`), then "Tout afficher" and "Fermer". Said while the list is
 open, after Use and Install: a family's words anywhere in the utterance show only its section
 ("n'affiche que les modèles de reconnaissance vocale", "seulement les LLM", "juste les cerveaux",
 "show only the brains"; lexicon `models_list.voice` … `voice_detector`, `language` now with "les

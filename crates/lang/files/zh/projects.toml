@@ -13,10 +13,10 @@ resumed = "已用 {{brain}} 回到项目“{{title}}”。"
 dictate = "请口述你想做的事。"
 developer_on = "开发者模式已在代码库中开启：请口述你想做的事。"
 choose_repository = "要让它修改代码，请在助手设置的开发者模式中选择代码库，然后口述你想做的事。"
-not_app = "目前只能修改 Clone Studio 自己的代码库；这个大脑仍可以和你讨论这个项目。"
+not_app = "目前只能修改 Clone Studio 自己的代码库；这个智能仍可以和你讨论这个项目。"
 open_settings = "打开设置"
 close = "关闭"
-no_brain = "没有就绪的大脑。请先在助手设置中设置一个。"
+no_brain = "没有就绪的智能。请先在助手设置中设置一个。"
 
 [lexicon]
 new_project = ["开始一个新项目", "创建一个新项目", "新建一个项目", "开始新项目", "新建项目", "新项目"]

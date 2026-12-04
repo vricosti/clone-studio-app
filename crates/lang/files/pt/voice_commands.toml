@@ -44,9 +44,9 @@ speech_latency = ["qual é a tua latência de voz", "qual é a latência de voz"
 configure = ["configura o meu assistente", "configurar o meu assistente", "configura o assistente", "quero configurar o meu assistente"]
 list_brains = [
     "que modelos podes usar", "que modelos você pode usar", "mostra os modelos", "mostre os modelos",
-    "lista os cérebros", "mostra os cérebros",
+    "lista os cérebros", "mostra os cérebros", "lista os modelos de inteligência", "mostra os modelos de inteligência",
 ]
-current_brain = ["que modelo estás a usar", "que modelo você está usando", "qual modelo você está usando", "que cérebro você usa"]
+current_brain = ["que modelo estás a usar", "que modelo você está usando", "qual modelo você está usando", "que cérebro você usa", "que inteligência você usa"]
 switch = ["muda para", "mude para", "passa para", "passe para", "usa", "use"]
 
 [lexicon.use_model]

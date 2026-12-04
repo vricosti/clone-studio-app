@@ -36,7 +36,7 @@
  *   excerpt مقطع · selection التحديد · transcript النص · transcribe تفريغ نصي / يفرّغ ·
  *   speech recognition التعرف على الكلام · speech-to-text تحويل الكلام إلى نص ·
  *   model نموذج (نماذج) · voice model نموذج صوتي · language model نموذج لغوي ·
- *   assistant المساعد · brain عقل المساعد · provider/service خدمة · hosted مستضاف ·
+ *   assistant المساعد · brain (intelligence) ذكاء المساعد · provider/service خدمة · hosted مستضاف ·
  *   endpoint نقطة نهاية · stage المنصة · hands-free بدون استخدام اليدين ·
  *   install تثبيت · download تنزيل · generate توليد · consent/permission إذن ·
  *   voice print بصمة الصوت · settings الإعدادات · local API الوصول المحلي ·
@@ -112,7 +112,7 @@ export const ar: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: 'تركيب الكلام',
     modelsStt: 'التعرّف على الكلام',
-    modelsBrain: 'الدماغ',
+    modelsBrain: 'الذكاء',
     pendingRequests: (n) =>
       plural('ar', n, {
         zero: 'لا توجد طلبات استنساخ في الانتظار',
@@ -888,7 +888,7 @@ export const ar: Strings = {
 
     llmTitle: 'النماذج اللغوية (المساعد)',
     llmLead:
-      'عقل المساعد حين يعمل على هذا الحاسوب. تُثبَّت وتُختار في إعدادات المساعد.',
+      'ذكاء المساعد حين يعمل على هذا الحاسوب. تُثبَّت وتُختار في إعدادات المساعد.',
     llmInstalled: (list) => `المثبّتة: ${list}.`,
     llmInUse: (name) => `${name} (قيد الاستخدام)`,
     llmNone: 'لا يوجد أي نموذج مثبّت.',
@@ -896,7 +896,7 @@ export const ar: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: 'إذا كان المساعد مُعدًّا، يمكنك أن تطلب منه عرض النماذج.',
-    brainsTitle: 'أدمغة المساعد',
+    brainsTitle: 'نماذج ذكاء المساعد',
     brainsLead:
       'نماذج اللغة التي يستطيع المساعد التفكير بها: البرامج الموجودة على هذا الحاسوب، والمزوّدون المُعدّون، والنموذج المحلي.',
     brainsNone: 'لم يُعدَّ أيٌّ منها بعد.',
@@ -1145,7 +1145,7 @@ export const ar: Strings = {
     },
     onThisComputer: 'على هذا الحاسوب',
     use: (name) => `استخدام ${name}`,
-    isActive: (name) => `${name} هو عقل المساعد.`,
+    isActive: (name) => `${name} هو ذكاء المساعد.`,
     activeButMissing: (reason) => `قيد الاستخدام، لكنه غير جاهز: ${reason}`,
     missing: {
       cli: 'يجب تثبيت البرنامج وتسجيل الدخول إليه (انظر أعلاه).',
@@ -1464,7 +1464,7 @@ export const ar: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: 'المشاريع',
-    lead: 'ما عملت عليه مع المساعد، الأحدث استخدامًا أولًا. استأنف مشروعًا لتعمل عليه من جديد مع عقله.',
+    lead: 'ما عملت عليه مع المساعد، الأحدث استخدامًا أولًا. استأنف مشروعًا لتعمل عليه من جديد مع ذكائه.',
     errorTitle: 'المشاريع',
     emptyTitle: 'لا مشاريع بعد',
     empty: 'ابدأ مشروعًا بصوتك: قل «ابدأ مشروعا جديدا» ثم ما تريد إنجازه، أو «أريد العمل على Clone Studio». يسأل المساعد مع أي نموذج LLM تعمل.',
@@ -1758,7 +1758,7 @@ export const ar: Strings = {
     recordHelp: 'نحو 30 ثانية من الجمل القصيرة للقراءة، على منصة المساعد.',
     deleteVoicePrint: 'حذف بصمة صوتي',
     replay: 'إعادة إعداد التشغيل الأول',
-    replayHelp: "يعرض من جديد خطوات التشغيل الأول: لغة الواجهة، والنماذج (لا يُعاد تنزيل المثبّت منها)، واختبار الصوت، واختيار عقل المساعد، واسمك، وصوت المساعد، وتسجيل صوتك. يُحتفظ بالنماذج والأصوات والإعدادات. لتجربة تثبيت حقيقي من البداية دون المساس ببياناتك، شغّل التطبيق مع --first-run.",
+    replayHelp: "يعرض من جديد خطوات التشغيل الأول: لغة الواجهة، والنماذج (لا يُعاد تنزيل المثبّت منها)، واختبار الصوت، واختيار ذكاء المساعد، واسمك، وصوت المساعد، وتسجيل صوتك. يُحتفظ بالنماذج والأصوات والإعدادات. لتجربة تثبيت حقيقي من البداية دون المساس ببياناتك، شغّل التطبيق مع --first-run.",
     replayConfirm: "ستُعرض خطوات التشغيل الأول من جديد، بدءًا من شاشة التثبيت. لن يُحذف شيء: تبقى النماذج والأصوات والإعدادات. هل تريد إعادتها؟",
   },
   webAccess: {

@@ -8,7 +8,7 @@ say = "Plusieurs sortes correspondent. Lesquelles voulez-vous ?"
 close = "Fermer"
 
 [texts.capability]
-choose_brain = "Les cerveaux de l’assistant (modèles de langage)"
+choose_brain = "Les modèles d’intelligence de l’assistant (modèles de langage)"
 models_list = "Tous les modèles"
 models_list_voice = "Les modèles de voix"
 models_list_speech_to_text = "Les modèles de reconnaissance vocale"

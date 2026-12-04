@@ -1035,14 +1035,18 @@ async fn every_family_is_shown_by_section_with_the_brains() {
     assert_eq!(&keys[..3], ["voice", "speech_to_text", "language"]);
     assert_eq!(sections[0].1, "Synthèse vocale");
     assert_eq!(sections[1].1, "Reconnaissance vocale");
-    assert_eq!(sections[2].1, "Cerveau");
+    assert_eq!(sections[2].1, "Intelligence");
     assert!(
         sections[1].2.starts_with("1 installé · "),
         "{:?}",
         sections[1]
     );
     assert!(sections[1].2.ends_with(" à installer"), "{:?}", sections[1]);
-    assert!(sections[2].2.starts_with("3 cerveaux"), "{:?}", sections[2]);
+    assert!(
+        sections[2].2.starts_with("3 intelligences"),
+        "{:?}",
+        sections[2]
+    );
     let scene = e.stage.scene().unwrap();
     assert_eq!(
         scene.find("section-speech_to_text").unwrap().props["icon"],

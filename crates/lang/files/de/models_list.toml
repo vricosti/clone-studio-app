@@ -4,7 +4,7 @@
 [texts]
 section_voice = "Sprachsynthese"
 section_speech_to_text = "Spracherkennung"
-section_language = "Gehirn"
+section_language = "KI"
 section_cleaner = "Audiobereinigung"
 section_voice_detector = "Stimmerkennung"
 filter_all = "Alle Modelle"
@@ -12,13 +12,13 @@ count_installed.one = "1 installiert"
 count_installed.other = "{{n}} installiert"
 count_available.one = "1 zu installieren"
 count_available.other = "{{n}} zu installieren"
-count_ready.one = "1 Gehirn"
-count_ready.other = "{{n}} Gehirne"
-brains_title = "Die Gehirne des Assistenten"
+count_ready.one = "1 KI"
+count_ready.other = "{{n}} KIs"
+brains_title = "Die KI-Modelle des Assistenten"
 local_installed = "Installierte lokale Modelle"
 nothing_installed_local = "Kein lokales Modell installiert."
 
 [lexicon]
 show = ["zeig", "zeige", "zeig mir", "zeige mir", "zeig nur", "zeige nur", "zeig mir nur", "zeige mir nur", "liste nur"]
 language = ["die llms", "llms", "llm", "die sprachmodelle", "sprachmodelle"]
-brain = ["gehirn", "gehirne", "das gehirn", "die gehirne"]
+brain = ["gehirn", "gehirne", "das gehirn", "die gehirne", "ki", "die ki", "kis", "die kis", "ki-modelle", "die ki-modelle", "ki modelle", "die ki modelle", "intelligenz", "die intelligenz"]

@@ -70,7 +70,7 @@ launch_preview = ["launch the test version", "build and launch the preview"]
 speech_latency = ["what is your speech latency", "what was the speech latency"]
 configure = ["set up my assistant", "configure my assistant"]
 list_brains = [
-    "which models can you use", "show models", "show the models", "list brains",
+    "which models can you use", "show models", "show the models", "list brains", "list intelligence models", "show intelligence models", "show the intelligence models",
     "show available models",
 ]
 current_brain = ["what model are you using", "which model are you using"]

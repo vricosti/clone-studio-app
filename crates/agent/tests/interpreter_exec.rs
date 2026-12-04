@@ -313,7 +313,12 @@ async fn an_unclear_request_asks_which_kind_then_starts_the_one_chosen() {
     assert_eq!(s["workflow"], "which_kind", "{s}");
     let options = s["step"]["expects"]["options"].as_array().unwrap().clone();
     assert_eq!(options.len(), 4, "three kinds and Close: {s}");
-    assert!(options[0]["label"].as_str().unwrap().contains("cerveaux"));
+    assert!(
+        options[0]["label"]
+            .as_str()
+            .unwrap()
+            .contains("intelligence")
+    );
     // Said by its position, in the instant core.
     wf.spoken_instant("la troisième").await.expect("an ordinal");
     for _ in 0..20 {

@@ -219,7 +219,7 @@ mod tests {
     fn each_candidate_has_its_line_or_is_left_out() {
         let fr = Lang::French;
         let mut a = Map::new();
-        assert!(label(fr, "choose_brain", &a).is_some_and(|l| l.contains("cerveaux")));
+        assert!(label(fr, "choose_brain", &a).is_some_and(|l| l.contains("intelligence")));
         a.insert("family".into(), json!("speech_to_text"));
         assert_eq!(label_key("models_list", &a), "models_list_speech_to_text");
         assert!(label(fr, "models_list", &a).is_some_and(|l| l.contains("reconnaissance")));

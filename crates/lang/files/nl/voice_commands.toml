@@ -47,7 +47,7 @@ launch_preview = ["start de testversie", "bouw en start de preview", "start de p
 speech_latency = ["wat is je spraaklatentie", "wat was de spraaklatentie"]
 configure = ["stel mijn assistent in", "configureer mijn assistent"]
 list_brains = [
-    "welke modellen kun je gebruiken", "toon de modellen", "toon modellen", "toon de breinen",
+    "welke modellen kun je gebruiken", "toon de modellen", "toon modellen", "toon de breinen", "toon de intelligentiemodellen",
     "toon beschikbare modellen",
 ]
 current_brain = ["welk model gebruik je", "welk model gebruikt u"]

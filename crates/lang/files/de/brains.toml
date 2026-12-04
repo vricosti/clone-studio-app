@@ -8,7 +8,7 @@ switching_local = "Ich wechsle zu {{who}}; Ihre nächsten Anfragen bleiben auf d
 switching_hosted = "Ich wechsle zu {{who}}; Ihre nächsten Anfragen gehen dorthin."
 using = "Ich benutze {{who}}."
 using_effort = "Ich benutze {{who}}, Denkstufe {{effort}}."
-none = "Kein Gehirn ist gewählt."
+none = "Keine KI ist gewählt."
 
 [lexicon]
 articles = ["der", "die", "das", "den"]

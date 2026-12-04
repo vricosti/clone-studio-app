@@ -38,7 +38,7 @@
  *   text to speech 文字转语音 · speech recognition 语音识别 · model 模型 ·
  *   language model 语言模型 · assistant 助手 · stage 舞台 · hands-free 免提 ·
  *   install 安装 · download 下载 · remove 移除 · delete 删除 · generate 生成 ·
- *   consent 同意 · voice print 声纹 · brain 大脑 · provider 提供商 ·
+ *   consent 同意 · voice print 声纹 · brain (intelligence) 智能 · provider 提供商 ·
  *   settings 设置 · local API 本地 API · agent 智能体 · access token 访问令牌 ·
  *   ready-made voice 预设声音 · audio cleaning 音频清理 · licence 许可证 ·
  *   approval 批准 · request 请求 · effort 推理强度 · web page 网页
@@ -108,7 +108,7 @@ export const zh: Strings = {
     /** The categories of Models, entries under it. */
     modelsTts: '语音合成',
     modelsStt: '语音识别',
-    modelsBrain: '大脑',
+    modelsBrain: '智能',
     pendingRequests: (n) => `${n} 个克隆请求待处理`,
     audioSettings: '音频设置',
     handsFreeOn: '免提：麦克风已打开',
@@ -784,7 +784,7 @@ export const zh: Strings = {
       `它的文件（${size}）将从这台电脑上删除。从视频中分离声音时需要重新安装。`,
 
     llmTitle: '语言模型（助手）',
-    llmLead: '助手在这台电脑上运行时的大脑。它们在助手设置中安装和选择。',
+    llmLead: '助手在这台电脑上运行时的智能。它们在助手设置中安装和选择。',
     llmInstalled: (list) => `已安装：${list}。`,
     llmInUse: (name) => `${name}（使用中）`,
     llmNone: '未安装任何模型。',
@@ -792,7 +792,7 @@ export const zh: Strings = {
 
     /** The tip at the top of the screen, and the brains of the Brain category. */
     askAssistant: '如果助手已配置，您可以让它显示模型。',
-    brainsTitle: '助手的大脑',
+    brainsTitle: '助手的智能模型',
     brainsLead:
       '助手可以用来思考的语言模型：在此电脑上找到的程序、已配置的提供商和本地模型。',
     brainsNone: '尚未配置任何一个。',
@@ -985,7 +985,7 @@ export const zh: Strings = {
     },
     onThisComputer: '在这台电脑上',
     use: (name) => `使用 ${name}`,
-    isActive: (name) => `${name} 是助手的大脑。`,
+    isActive: (name) => `${name} 是助手的智能。`,
     activeButMissing: (reason) => `正在使用，但尚未就绪：${reason}`,
     missing: {
       cli: '必须安装该程序并登录（见上文）。',
@@ -1262,7 +1262,7 @@ export const zh: Strings = {
   // Projects screen (projects branch).
   projects: {
     title: '项目',
-    lead: '你和助手一起做过的工作，最近使用的在前。恢复一个项目，用它的大脑继续工作。',
+    lead: '你和助手一起做过的工作，最近使用的在前。恢复一个项目，用它的智能继续工作。',
     errorTitle: '项目',
     emptyTitle: '还没有项目',
     empty: '用语音开始一个：说“开始一个新项目”，再说你想做什么，或说“我想做 Clone Studio”。助手会问你用哪个 LLM。',
@@ -1551,7 +1551,7 @@ export const zh: Strings = {
     recordHelp: '在助手的舞台上朗读约 30 秒的短句。',
     deleteVoicePrint: '删除我的声纹',
     replay: '重新进行首次设置',
-    replayHelp: "再次显示首次启动的步骤：界面语言、模型（已安装的不会重新下载）、音频测试、大脑选择、你的名字、助手声音和声音录制。模型、声音和设置都会保留。要在不影响你的数据的情况下从零试用真实安装，请用 --first-run 启动应用。",
+    replayHelp: "再次显示首次启动的步骤：界面语言、模型（已安装的不会重新下载）、音频测试、智能选择、你的名字、助手声音和声音录制。模型、声音和设置都会保留。要在不影响你的数据的情况下从零试用真实安装，请用 --first-run 启动应用。",
     replayConfirm: "将再次显示首次启动的步骤，从安装界面开始。不会删除任何内容：模型、声音和设置都会保留。要重新进行吗？",
   },
   webAccess: {

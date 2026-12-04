@@ -10,7 +10,7 @@ switching_local = "Switching to {{who}}; your next requests stay on this compute
 switching_hosted = "Switching to {{who}}; your next requests go to it."
 using = "I'm using {{who}}."
 using_effort = "I'm using {{who}}, effort {{effort}}."
-none = "No brain is chosen."
+none = "No intelligence is chosen."
 
 [lexicon]
 # Before a brain's name ("the Claude"): ignored.

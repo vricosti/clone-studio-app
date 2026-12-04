@@ -13,10 +13,10 @@ resumed = "Di nuovo al progetto «{{title}}» con {{brain}}."
 dictate = "Detta quello che vuoi fare."
 developer_on = "La modalità sviluppatore è attiva nel repository: detta quello che vuoi fare."
 choose_repository = "Perché possa modificare il codice, scegli il repository nelle impostazioni dell'assistente, sotto la modalità sviluppatore, poi detta quello che vuoi fare."
-not_app = "Per ora si può modificare solo il repository di Clone Studio; questo cervello può comunque parlare del progetto con te."
+not_app = "Per ora si può modificare solo il repository di Clone Studio; questa intelligenza può comunque parlare del progetto con te."
 open_settings = "Apri le impostazioni"
 close = "Chiudi"
-no_brain = "Nessun cervello è pronto. Configurane uno prima nelle impostazioni dell'assistente."
+no_brain = "Nessuna intelligenza è pronta. Configurane una prima nelle impostazioni dell'assistente."
 
 [lexicon]
 new_project = [
