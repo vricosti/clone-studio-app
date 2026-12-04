@@ -57,18 +57,32 @@ test('brain badge validates metadata, renders plain text, and clears', () => {
   view.set(brain);
   assert.equal(view.label.textContent, 'Codex · GPT-5.5 Codex');
   assert.equal(view.label.getAttribute('role'), null);
-  // The names are not drawn under the figure (the mark says which brain it
-  // is): they are the accessible label and the tooltip's words only.
-  assert.equal(view.el, undefined);
+  // The line under the figure is the user's choice, the model and its
+  // effort: never the provider's name, which the mark says.
+  assert.equal(view.el.getAttribute('aria-hidden'), 'true');
+  assert.deepEqual([...view.el.children].map((c) => [c.className, c.textContent]), [['presence-brain-model', 'GPT-5.5 Codex']]);
   assert.equal(view.label.className, 'visually-hidden');
   assert.equal(view.words, 'Codex · GPT-5.5 Codex');
+  view.set({...brain, effort: 'high'});
+  assert.deepEqual([...view.el.children].map((c) => [c.className, c.textContent]),
+    [['presence-brain-model', 'GPT-5.5 Codex'], ['presence-brain-effort', 'high']]);
+  assert.ok(!view.el.textContent.includes('Codex ·'));
+  assert.equal(view.words, 'Codex · GPT-5.5 Codex · high');
+  assert.deepEqual(S.checkServerMessage({type: 'brain', brain: {...brain, effort: 'high'}}), {type: 'brain', brain: {...brain, effort: 'high'}});
+  assert.equal(S.checkServerMessage({type: 'brain', brain: {...brain, effort: 3}}), null);
+  // A program on its own default model, without an effort: no line.
+  view.set({...brain, model: ''});
+  assert.equal(view.el.hidden, true);
+  assert.equal(view.words, 'Codex');
   view.set({...brain, model: '<script>example</script>'});
-  assert.ok(view.label.textContent.includes('<script>example</script>'));
-  assert.equal(view.label.children.length, 0);
+  assert.ok(view.el.textContent.includes('<script>example</script>'));
+  assert.equal(view.el.querySelector('script'), null);
   view.set(null);
+  assert.equal(view.el.hidden, true);
   assert.equal(view.label.textContent, '');
   assert.equal(view.words, '');
   view.set(brain);
+  assert.equal(view.el.querySelector('svg'), null);
   // The icon is the server's choice: a provider's mark in its own colours,
   // a neutral icon as a shape; none or an unknown one: the neutral `brain`.
   assert.equal(view.mark, S.MARKS.chatgpt);

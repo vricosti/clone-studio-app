@@ -978,25 +978,38 @@ What changed since the first version of this document, for the page:
     it; only the code was read); a press on the presence in its new
     place; the presence's look while it speaks at 48 px; a screen
     reader's reading of two status texts.
-61. **No provider and model line under the presence** (2026-12-04, the
-    user's request: the caption under the figure, "<provider> (CLI)",
-    repeats what the mark at its centre already says). No message
-    changes, `protocol` stays 1; it replaces the line of muted text of
-    change 53.
-    - The page draws no text for the brain in any form (ring, orb, bars,
-      wave), at any size; the `.presence-brain` element, its size classes
-      (`data-brain-size`) and `--presence-side` are gone. The mark drawn
-      in the canvas is unchanged (change 53).
-    - The words stay where they are not drawn: the visually hidden label
-      that is part of the presence control's accessible name (unchanged),
-      and now the control's tooltip, whose second line is "<provider> ·
-      <model>" after the press action (`PresenceControl::setAbout`).
-    Checked: `npm run stage:check` (the label and the tooltip's words; no
-    element for the words), `npx tsc -p stage`. Looked at in headless
-    Edge, the development page's `still` demo with a brain named in the
-    address, the four forms, dark and light, and the compact look: the
-    mark, no text. Not verified: the tooltip as WebView2 and WebKit show
-    it (two lines), a screen reader's reading of the control's name.
+61. **Under the presence: the model and its effort, not the provider**
+    (2026-12-04 and 2026-12-05, the user's requests: the caption under the
+    figure, "<provider> (CLI)", repeats what the mark at its centre already
+    says; what belongs there is the user's choice, the model and the
+    effort level, "Gemini 4 Neon · high"). Additive, `protocol` stays 1.
+    It replaces the line of muted text of change 53.
+    - **`brain.effort?`**: the effort level chosen (`low`, `medium`,
+      `high`…), sent when the brain in use has one
+      (`BrainBadge::from_report`, the report's `effort`); left out
+      otherwise. Like the rest of the badge it is the host's display data,
+      never a scene's: a model cannot set it. A change of model or effort
+      sends a new `brain` message at once (`Stage::set_brain`).
+    - The line (`.presence-brain`): the model's name, then "· <effort>"
+      when there is one; never the provider's name. Small, muted, no box,
+      no pointer events, under the figure (0.42 of the side below the
+      centre). Nothing when the brain has neither (a program on its own
+      default model). Not drawn where the figure is small: under 240 px,
+      in the corner form and in the compact look (`?mini=1`, the 48 px
+      presence of change 60).
+    - Everywhere, drawn or not: the visually hidden label that is part of
+      the presence control's accessible name, "<provider> · <model> ·
+      <effort>", and the control's tooltip, whose second line it is after
+      the press action (`PresenceControl::setAbout`).
+    - Development only: the demo page also takes `&brainEffort=…`.
+    Checked: `npm run stage:check` (the line's two parts, no provider in
+    it, the label, the message with and without `effort`), `npx tsc -p
+    stage`, cs-server `brain_badge_snapshots_changes_and_clearing`. Looked
+    at in headless Edge, the development page's `still` demo with a brain
+    named in the address, the four forms, dark and light, and the compact
+    look. Not verified: the tooltip as WebView2 and WebKit show it (two
+    lines), a screen reader's reading of the control's name, the running
+    app after a real change of effort.
 
 ## Why
 
@@ -1255,13 +1268,15 @@ Escape hatch
 
 The brain in use is part of the figure (changes 48 and 53): its icon is
 drawn by the presence's own canvas in the form's colour, at the centre of
-the ring (cut out of the orb's disc; above the bars and the wave). The
-provider and model names are not drawn (the user's request of 2026-12-04:
-the mark already says which brain it is, and the line under the figure
-repeated it): they are part of the control's accessible name and the second
-line of its tooltip, after the press action. No box, surface or border. It
-does not intercept gestures or change the control's action. The accessible
-identity is non-live, so animation frames do not announce it.
+the ring (cut out of the orb's disc; above the bars and the wave). Under
+the figure, one line of muted text gives the user's choice: the model and
+its effort level, never the provider's name, which the mark says (change
+61). The provider, the model and the effort are part of the control's
+accessible name and the second line of its tooltip, after the press action.
+No box, surface or border. It does not intercept gestures or change the
+control's action. The small corner form and the compact look do not draw
+the line; the accessible identity is non-live, so animation frames do not
+announce it.
 
 As in the app's Conversation tab, a press on the voice animation is the one
 manual control. The rule is the host's alone (`src-tauri/src/press.rs`),
@@ -1720,7 +1735,9 @@ the `progress` block `host-install-progress` (phase, bytes and percentage while 
 the current file; prop `install` = the model, so the page does not repeat it in its strip), and
 `host-install-cancel`. Progress updates patch it. Then the outcome: installed (heading only; the
 completion is said once and the scene gives way to the follow-up step or, after 8 s, the idle
-view), failed (the reason in the block, `host-install-retry`), cancelled (removed). Priority:
+view), failed (the reason in the block, in the user's language for the failures the engine types,
+`host-install-retry`; `shown_install` keeps naming the model while this scene shows the failure, so
+the window's banner does not repeat it), cancelled (removed). Priority:
 it never replaces a workflow step, an approval card, a model scene or another trusted scene; the
 page's compact install strip shows the install then (inside the app's window too). `shown_install`
 names the install while a page is connected, so the window's banner steps aside on the Conversation

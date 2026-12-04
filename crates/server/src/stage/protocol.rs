@@ -368,6 +368,10 @@ pub struct BrainBadge {
     pub icon: &'static str,
     pub name: String,
     pub model: String,
+    /// The effort level chosen, when this brain has one: with the model,
+    /// the user's choice the page shows under the mark.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 impl BrainBadge {
@@ -382,6 +386,7 @@ impl BrainBadge {
             icon: crate::brains::icon(&b.provider),
             name: b.name.clone(),
             model: crate::brains::model_label(b, &b.model),
+            effort: b.effort.clone().filter(|e| !e.is_empty()),
         })
     }
 }

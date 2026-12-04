@@ -784,6 +784,8 @@ export interface BrainBadge {
   icon?: string;
   name: string;
   model: string;
+  /** The effort level chosen, when the brain has one (`low`, `high`...). */
+  effort?: string;
 }
 
 // ------------------------------------------------------------ page to server
@@ -871,7 +873,7 @@ export function checkServerMessage(v: unknown): ServerMessage | null {
   if (!isObj(v) || !isStr(v.type)) return null;
   switch (v.type) {
     case 'brain':
-      return v.brain === null || (isObj(v.brain) && isStr(v.brain.provider) && isStr(v.brain.name) && isStr(v.brain.model) && (v.brain.icon === undefined || isStr(v.brain.icon)))
+      return v.brain === null || (isObj(v.brain) && isStr(v.brain.provider) && isStr(v.brain.name) && isStr(v.brain.model) && (v.brain.icon === undefined || isStr(v.brain.icon)) && (v.brain.effort === undefined || isStr(v.brain.effort)))
         ? v as unknown as Extract<ServerMessage, {type: 'brain'}> : null;
     case 'welcome':
       return isNum(v.protocol) && isStr(v.sessionId) ? (v as unknown as WelcomeMsg) : null;

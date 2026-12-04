@@ -898,6 +898,16 @@ impl Stage {
     }
 
     fn shown_of(g: &Inner) -> Option<String> {
+        use crate::model_install::InstallationPhase as P;
+        // A failure has one report: the install scene when it is on
+        // screen (the reason and Retry), else the window's banner.
+        if let Some(s) = g.installation.as_ref().filter(|s| s.phase == P::Failed) {
+            let scene = g
+                .scene
+                .as_ref()
+                .is_some_and(|x| x.root.id == super::install_scene::ROOT);
+            return (scene && g.pages > 0).then(|| s.model.clone());
+        }
         g.install_shown.clone().or_else(|| {
             g.installation
                 .as_ref()
@@ -3426,6 +3436,14 @@ pub(crate) mod tests {
         assert_eq!(texts(&mut rx)[0]["brain"]["model"], "Claude Sonnet 5.5");
         let snapshot: Value = serde_json::from_str(stage.resync().last().unwrap()).unwrap();
         assert_eq!(snapshot["brain"]["model"], "Claude Sonnet 5.5");
+        // The effort chosen follows at once, and is left out without one.
+        assert!(snapshot["brain"].get("effort").is_none());
+        r.brains.iter_mut().find(|b| b.current).unwrap().effort = Some("high".into());
+        stage.set_brain(&r);
+        assert_eq!(texts(&mut rx)[0]["brain"]["effort"], "high");
+        r.brains.iter_mut().find(|b| b.current).unwrap().effort = None;
+        stage.set_brain(&r);
+        assert!(texts(&mut rx)[0]["brain"].get("effort").is_none());
         let current = r.brains.iter_mut().find(|b| b.current).unwrap();
         current.model = "example-model".into();
         stage.set_brain(&r);

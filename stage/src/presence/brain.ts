@@ -36,11 +36,14 @@ const FALLBACK = 'brain';
 /**
  * The brain in use, as the presence shows it. The mark itself is drawn by
  * the presence in its own canvas (`PresenceView`), a provider's mark in its
- * own colours, a neutral icon in the form's colour. The words are not
- * drawn (the mark already says which brain it is): they are the label that
- * is part of the presence button's accessible name, and its tooltip.
+ * own colours, a neutral icon in the form's colour. This holds the words:
+ * one muted line under the figure with the user's choice, the model and
+ * its effort level (never the provider: the mark says it), and the label
+ * that is part of the presence button's accessible name and its tooltip
+ * (the provider, the model, the effort).
  */
 export class BrainView {
+  readonly el = document.createElement('span');
   readonly label = document.createElement('span');
   /** A provider's own mark, in its colours; null for a neutral icon or no brain. */
   mark: Mark | null = null;
@@ -48,19 +51,32 @@ export class BrainView {
   shape: {d: string; filled: boolean} | null = null;
 
   constructor() {
+    this.el.className = 'presence-brain';
+    this.el.setAttribute('aria-hidden', 'true');
     this.label.className = 'visually-hidden';
     this.set(null);
   }
 
   set(brain: BrainBadge | null) {
     // Part of the presence button's accessible name, never a live region.
-    this.label.textContent = brain ? [brain.name, brain.model].filter(Boolean).join(' · ') : '';
+    this.label.textContent = brain ? [brain.name, brain.model, brain.effort].filter(Boolean).join(' · ') : '';
+    this.el.replaceChildren();
+    const line: [string, string | undefined][] = brain ? [['model', brain.model], ['effort', brain.effort]] : [];
+    for (const [kind, value] of line) {
+      if (!value) continue;
+      const text = document.createElement('span');
+      text.className = `presence-brain-${kind}`;
+      text.textContent = value;
+      text.dir = 'auto';
+      this.el.append(text);
+    }
+    this.el.hidden = !this.el.childElementCount;
     // The server alone maps a provider to its icon (`cs_server::brains::icon`).
     this.mark = brain ? iconMark(brain.icon) : null;
     this.shape = brain && !this.mark ? (iconShape(brain.icon) ?? iconShape(FALLBACK)) : null;
   }
 
-  /** The provider and model names, for the tooltip; empty without a brain. */
+  /** The provider, the model and the effort, for the tooltip; empty without a brain. */
   get words(): string {
     return this.label.textContent ?? '';
   }

@@ -282,7 +282,7 @@ export class PresenceView {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'presence-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.el.append(this.canvas, this.brain.label);
+    this.el.append(this.canvas, this.brain.el, this.brain.label);
     this.marks.style = style;
     this.engine = new PresenceEngine(this.canvas, audio, style, (ctx, f) => {
       this.marks.draw(ctx, f);
@@ -301,6 +301,11 @@ export class PresenceView {
     new ResizeObserver((entries) => {
       const r = entries[entries.length - 1].contentRect;
       this.engine.resize(r.width, r.height);
+      // The line sits under the figure, whose marks are fractions of this
+      // side; a small figure (the corner, the compact tile) has no room
+      // for it: the tooltip and the accessible name say it there.
+      this.el.style.setProperty('--presence-side', `${Math.min(r.width, r.height)}px`);
+      this.el.dataset.brainLine = Math.min(r.width, r.height) < 240 ? 'hidden' : 'shown';
     }).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.updateRunning());
     this.updateRunning();
@@ -315,7 +320,7 @@ export class PresenceView {
     this.marks.target = s === 'blocked' ? 'blocked' : s === 'loading' || s === 'transcribing' || s === 'tool' ? s : null;
   }
 
-  /** Sets the brain in use; returns its words (provider and model names) for the tooltip. */
+  /** Sets the brain in use; returns its words (provider, model, effort) for the tooltip. */
   setBrain(brain: BrainBadge | null): string {
     this.brain.set(brain);
     this.paintBrain();
