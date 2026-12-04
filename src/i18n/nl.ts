@@ -1614,6 +1614,7 @@ export const nl: Strings = {
   /** The stage inside the Assistant's Conversation tab, and its settings. */
   stagePanel: {
     frameTitle: 'De assistent',
+    presenceTitle: 'De spraakanimatie van de assistent',
     starting: 'De assistent start…',
     offTitle: 'Het podium staat uit',
     offBody: 'De assistent toont zich op het podium, een pagina die de app op deze computer aanbiedt. Het staat uit in de instellingen.',

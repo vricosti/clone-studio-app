@@ -1187,13 +1187,40 @@ progress.bar-thin::-webkit-progress-value {
 .assistant-step-choice.is-compact .mode-option {
   padding: 8px 14px;
 }
-/* Answered "yes": the two answers are short buttons at the start of the
-   row, as wide as their word, so the frame below gets the room. */
+/* Answered "yes": the two answers are short buttons right after the
+   title, on its line, as wide as their word; the assistant's voice
+   animation ends that line, and the frame below gets everything else. */
 .assistant-step-choice.is-compact {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-start;
   gap: 8px;
+  margin: 0;
+}
+.screen-title-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+}
+.screen-title-row > h1 {
+  margin: 0;
+  min-width: 0;
+}
+.screen-title-row > .spacer {
+  flex: 1;
+}
+/* The stage page in its compact look: the animation only, a disc as tall
+   as the line. Its own background is the stage's, the same as the page's
+   in both themes. */
+.stage-presence-frame {
+  flex: none;
+  display: block;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
 }
 .assistant-step-choice.is-compact .mode-option {
   flex: 0 0 auto;
@@ -1206,6 +1233,7 @@ progress.bar-thin::-webkit-progress-value {
   display: flex;
   flex-direction: column;
   height: clamp(240px, calc(100vh - 300px), 680px);
+  margin-top: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;

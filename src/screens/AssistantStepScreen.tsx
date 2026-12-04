@@ -33,7 +33,7 @@ import {useBackendEvent} from '../lib/hooks';
 import {Spinner} from '../components/Icon';
 import {Screen} from '../components/Screen';
 import {strings} from '../i18n';
-import {StagePanel} from './assistant/StagePanel';
+import {StagePanel, StagePresence} from './assistant/StagePanel';
 import {useBrain} from './assistant/useBrain';
 import type {HandsFree} from './assistant/useHandsFree';
 
@@ -97,11 +97,45 @@ export function AssistantStepScreen({
 
   const shown = useCallback(() => {}, []);
   const canFinish = choice === 'no' || (choice === 'yes' && brain.ready);
+  const compact = choice === 'yes';
+
+  const answers = (
+    <fieldset className={compact ? 'mode-switch assistant-step-choice is-compact' : 'mode-switch assistant-step-choice'}>
+      <legend className="visually-hidden">{t.label}</legend>
+      {(['yes', 'no'] as const).map((k) => (
+        <label key={k} className="mode-option">
+          <input
+            type="radio"
+            name="assistant-step"
+            value={k}
+            checked={choice === k}
+            disabled={finishing}
+            onChange={() => choose(k)}
+          />
+          <span className="mode-name">{k === 'yes' ? t.yes : t.no}</span>
+          {!compact && <span className="mode-hint">{k === 'yes' ? t.yesHint : t.noHint}</span>}
+        </label>
+      ))}
+    </fieldset>
+  );
 
   return (
     <Screen
       title={t.title}
-      lead={choice === 'yes' ? undefined : t.lead}
+      // Answered "yes": one line holds the title, the two answers as short
+      // buttons and, at its end, the assistant's voice animation (drawn by
+      // the stage page itself, outside the stage's frame, which then takes
+      // everything under that line).
+      beside={
+        compact ? (
+          <>
+            {answers}
+            <span className="spacer" />
+            {started && <StagePresence className="assistant-step-presence" />}
+          </>
+        ) : undefined
+      }
+      lead={compact ? undefined : t.lead}
       actions={
         <>
           {choice === 'yes' && !brain.ready && <span className="muted small">{t.waiting}</span>}
@@ -111,28 +145,13 @@ export function AssistantStepScreen({
             className="button button-primary"
             disabled={!canFinish || finishing}
             onClick={() => finish(choice === 'no' ? 'declined' : 'assistant')}>
-            {finishing && <Spinner />}
+            {/* The setup under way is why "Finish" waits. */}
+            {(finishing || (choice === 'yes' && !brain.ready)) && <Spinner />}
             {t.finish}
           </button>
         </>
       }>
-      <fieldset className={choice === 'yes' ? 'mode-switch assistant-step-choice is-compact' : 'mode-switch assistant-step-choice'}>
-        <legend className="visually-hidden">{t.label}</legend>
-        {(['yes', 'no'] as const).map((k) => (
-          <label key={k} className="mode-option">
-            <input
-              type="radio"
-              name="assistant-step"
-              value={k}
-              checked={choice === k}
-              disabled={finishing}
-              onChange={() => choose(k)}
-            />
-            <span className="mode-name">{k === 'yes' ? t.yes : t.no}</span>
-            {choice !== 'yes' && <span className="mode-hint">{k === 'yes' ? t.yesHint : t.noHint}</span>}
-          </label>
-        ))}
-      </fieldset>
+      {!compact && answers}
       {error && (
         <p className="field-error" role="alert">
           {error}
@@ -150,6 +169,7 @@ export function AssistantStepScreen({
             // The frame's document takes the keyboard once shown: a step
             // of the setup may hold a terminal the user types in.
             focusRequest={choice === 'yes' ? 1 : 0}
+            presence="outside"
             onShown={shown}
             onOpenSettings={() => finish('settings')}
           />

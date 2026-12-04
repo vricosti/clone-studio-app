@@ -36,6 +36,7 @@ import type {ReactNode} from 'react';
 export function Screen({
   kicker,
   title,
+  beside,
   lead,
   children,
   actions,
@@ -43,6 +44,8 @@ export function Screen({
   /** Short line above the title, such as the step of a flow. */
   kicker?: string;
   title: string;
+  /** Shown on the title's line, after it (the title then has no margin of its own). */
+  beside?: ReactNode;
   lead?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
@@ -51,7 +54,14 @@ export function Screen({
     <div className="screen">
       <div className="screen-body">
         {kicker && <p className="kicker">{kicker}</p>}
-        <h1>{title}</h1>
+        {beside ? (
+          <div className="screen-title-row">
+            <h1>{title}</h1>
+            {beside}
+          </div>
+        ) : (
+          <h1>{title}</h1>
+        )}
         {lead && <p className="lead">{lead}</p>}
         {children}
       </div>

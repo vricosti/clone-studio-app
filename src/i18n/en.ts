@@ -1626,6 +1626,7 @@ export const en = {
   /** The stage inside the Assistant's Conversation tab, and its settings. */
   stagePanel: {
     frameTitle: 'The assistant',
+    presenceTitle: 'The assistant’s voice animation',
     starting: 'The assistant is starting…',
     offTitle: 'The stage is off',
     offBody: 'The assistant shows itself on the stage, a page the app serves on this computer. It is turned off in the settings.',

@@ -895,6 +895,65 @@ What changed since the first version of this document, for the page:
     a program that draws a full-screen interface is comfortable in a
     window that shows part of its 40 rows (the view follows its cursor).
 
+60. **The presence outside the stage's frame** (2026-12-04, the user's
+    request, twice: in the wizard's Assistant page the voice animation
+    must be out of the frame, above it, on the line of the "Yes" / "No"
+    buttons; the band of about 130 px that the corner presence kept above
+    a scene was wasted). Additive, `protocol` stays 1; no new message.
+    It relaxes "the stage is one page" below to: one page, which the app
+    may frame twice at the same time, once whole and once in its compact
+    look.
+    - **`?presence=out`** on the page's address (the app's main frame in
+      the wizard): the page draws no presence of its own, in the corner or
+      filling a page without a scene, keeps no room for it above the
+      scene (12 px, 56 px when the back and forward buttons show: their
+      slim row), and takes the frame's width (side padding 12 to 24 px).
+      Everything else is unchanged: scenes, the trusted layer, captions,
+      toasts, Escape. A compact look asked of that same page still draws
+      the presence (the flag does not apply to it).
+    - **The presence itself is the compact look of change 25's page**
+      (`?mini=1`: the presence only, filling its frame, the same
+      `PresenceControl`), in a second frame of 48 by 48 at the end of the
+      title's line (`StagePresence` in `StagePanel.tsx`). One drawing
+      code: nothing of the animation is redrawn by the app. It shows no
+      scene, no caption, no toast and no approval card (they are not
+      drawn in that look), and takes no input but the press the presence
+      takes everywhere (stop, pause, resume, with its keyboard keys when
+      it has the focus).
+    - **Bounds.** The second frame is the same page from the same
+      address with the same token in its fragment: the same `Host`,
+      `Origin` and token checks, the same `frame-ancestors`. It is a
+      second connected page, as a browser tab beside the app already is
+      ("several pages may show the session"): it is **counted** like any
+      page and as embedded (`hello.embedded`), so the count of browser
+      pages (`pages - embedded`) does not change, and nothing in the host
+      asks for exactly one page: "a page is connected" stays a count
+      above zero, scenes and presence states are broadcast to every page
+      in one order, and the host, not a page, speaks the prompts (a
+      second page says nothing twice). An event comes from whichever page
+      the user acted on, as with a browser tab.
+    - **Left out, on purpose**: the brain's name under the presence and
+      the attention marker are whatever the compact look draws at that
+      size (it was made for a 104 by 52 tile); nothing was added for 48
+      by 48. The status text for assistive technology exists in both
+      frames (each page has its own).
+    Checked: `npm run stage:check`, `npx tsc` for the UI and the stage,
+    `npm run i18n:check` (one new label, twelve languages). Looked at in
+    headless Edge, the wizard's real page (`AssistantStepScreen` with the
+    app's styles, on the mock backend, the stage's development page
+    framed with the `4t_sign_in_terminal` and `1_providers` fixtures) at
+    1920 by 1080 and 1300 by 900, light and dark, and in Arabic: the
+    title, the two buttons and the presence on one line (the presence at
+    the line's end: right, left in Arabic), the frame directly under it
+    down to the footer (1198 by 851 and 1198 by 671), the terminal window
+    filling it with "Done, check" under it, no scrollbar on the wizard's
+    page nor in the frame for the terminal step. Not verified: the
+    running app (WebView2, WebKit), where the two frames connect to the
+    real stage server (two embedded pages at once were not run against
+    it; only the code was read); a press on the presence in its new
+    place; the presence's look while it speaks at 48 px; a screen
+    reader's reading of two status texts.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -927,7 +986,7 @@ abilities behind them stay.
   pointer: it needs no microphone permission and plays no audio. (A remote
   web version, where the browser records and plays, is a later step and uses
   the same protocol plus audio transport.)
-- **The stage is one page** served by the host on loopback. The host pushes
+- **The stage is one page** (the app may frame it twice at once, whole and in its compact look: change 60) served by the host on loopback. The host pushes
   *scenes* to it over a WebSocket and receives *events* (a press, a choice, a
   submitted form). The page holds no application logic and no state of its
   own: on reconnect it gets the current scene again.

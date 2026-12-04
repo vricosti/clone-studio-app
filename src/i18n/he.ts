@@ -1495,6 +1495,7 @@ export const he: Strings = {
 
   stagePanel: {
     frameTitle: 'העוזר',
+    presenceTitle: 'הנפשת הקול של העוזר',
     starting: 'העוזר עולה…',
     offTitle: 'הבמה כבויה',
     offBody: 'העוזר מופיע על הבמה, דף שהאפליקציה מגישה במחשב הזה. היא כבויה בהגדרות.',

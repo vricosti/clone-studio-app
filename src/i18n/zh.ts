@@ -1365,6 +1365,7 @@ export const zh: Strings = {
 
   stagePanel: {
     frameTitle: '助手',
+    presenceTitle: '助手的语音动画',
     starting: '助手正在启动…',
     offTitle: '舞台已关闭',
     offBody: '助手在舞台上显示自己，舞台是应用在这台电脑上提供的页面。它已在设置中关闭。',

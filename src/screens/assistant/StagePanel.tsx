@@ -42,15 +42,50 @@ const t = strings.stagePanel;
  * page's own words and direction follow the app's, OS-derived ones included,
  * which the host does not know. The fragment (the token) is kept as it is.
  */
-const withUiLocale = (url: string) => {
+const withUiLocale = (url: string, extra?: Record<string, string>) => {
   try {
     const u = new URL(url);
     u.searchParams.set('ui', locale);
+    for (const [k, v] of Object.entries(extra ?? {})) u.searchParams.set(k, v);
     return u.toString();
   } catch {
     return url;
   }
 };
+
+/**
+ * The stage's voice animation alone, for a place outside the stage's own
+ * frame (the wizard's title line): a second frame on the same page in its
+ * compact look (`?mini=1`: the presence only, still the press control,
+ * following the same events; `docs/stage.md`, change 60). The stage frame
+ * beside it is then given `presence="outside"` and draws none. Nothing
+ * while the stage is not ready: the stage frame says why.
+ */
+export function StagePresence({className}: {className?: string}) {
+  const [embed, setEmbed] = useState<StageEmbed | null>(null);
+  const load = useCallback(() => {
+    getStageEmbed()
+      .then(setEmbed)
+      .catch(() => setEmbed(null));
+  }, []);
+  useEffect(load, [load]);
+  useBackendEvent(onStageChanged, load);
+  useEffect(() => {
+    if (embed?.state !== 'starting') return;
+    const id = setTimeout(load, 500);
+    return () => clearTimeout(id);
+  }, [embed, load]);
+  if (embed?.state !== 'ready') return null;
+  return (
+    <iframe
+      key={embed.url}
+      className={className ? `stage-presence-frame ${className}` : 'stage-presence-frame'}
+      aria-label={t.presenceTitle}
+      src={withUiLocale(embed.url, {mini: '1'})}
+      referrerPolicy="no-referrer"
+    />
+  );
+}
 
 /**
  * The conversation: the stage page itself (`docs/stage.md`), served by the
@@ -79,6 +114,7 @@ export function StagePanel({
   onShown,
   onOpenSettings,
   mini = false,
+  presence = 'inside',
 }: {
   /** The tab is visible. */
   active: boolean;
@@ -92,6 +128,11 @@ export function StagePanel({
   onOpenSettings: () => void;
   /** A web page is shown: only the small presence, in the page's bar. */
   mini?: boolean;
+  /**
+   * `outside`: the voice animation is drawn by a `StagePresence` elsewhere
+   * on the screen, and this frame draws none.
+   */
+  presence?: 'inside' | 'outside';
 }) {
   const [embed, setEmbed] = useState<StageEmbed | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -231,7 +272,7 @@ export function StagePanel({
       // `title` as a tooltip wherever the page beneath sets none, over the
       // step's own buttons in the narrow side panel.
       aria-label={t.frameTitle}
-      src={withUiLocale(embed.url)}
+      src={withUiLocale(embed.url, presence === 'outside' ? {presence: 'out'} : undefined)}
       // The page reads the token from the fragment and sends no referrer.
       referrerPolicy="no-referrer"
       // Its "Copy" buttons (commands to paste in a terminal), and the

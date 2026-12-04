@@ -1617,6 +1617,7 @@ export const it: Strings = {
   /** The stage inside the Assistant's Conversation tab, and its settings. */
   stagePanel: {
     frameTitle: 'L’assistente',
+    presenceTitle: 'L’animazione vocale dell’assistente',
     starting: 'L’assistente si sta avviando…',
     offTitle: 'La scena è disattivata',
     offBody: 'L’assistente si mostra sulla scena, una pagina che l’app serve su questo computer. È disattivata nelle impostazioni.',

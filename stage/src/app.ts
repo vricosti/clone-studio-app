@@ -124,6 +124,14 @@ export class StageApp {
    * the parent window); `?mini=1` asks for it too (checks, shots).
    */
   private mini = false;
+  /**
+   * The presence is drawn elsewhere (`?presence=out`, change 60): the app
+   * frames a second copy of this page in its compact look beside its own
+   * title, and this one draws none, in the corner or filling the page, and
+   * keeps no room for it above the scene.
+   */
+  private readonly presenceOut =
+    typeof location !== 'undefined' && new URLSearchParams(location.search).get('presence') === 'out';
 
   constructor(mount: HTMLElement) {
     setLocale(uiParam(), navigator.language);
@@ -182,6 +190,7 @@ export class StageApp {
       this.trustedEl,
     );
     mount.replaceChildren(this.root);
+    if (this.presenceOut) this.root.dataset.presenceOut = '';
     this.placePresence(null);
     this.setPresence('idle');
 
@@ -499,7 +508,7 @@ export class StageApp {
     }
     const target = slot ?? (hasScene ? this.corner : this.fill);
     if (this.presence.el.parentElement !== target) target.prepend(this.presence.el);
-    this.corner.hidden = !hasScene || !!slot;
+    this.corner.hidden = !hasScene || !!slot || (this.presenceOut && !this.mini);
     this.root.classList.toggle('has-corner', !this.corner.hidden);
   }
 

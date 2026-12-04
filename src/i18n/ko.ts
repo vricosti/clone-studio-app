@@ -1443,6 +1443,7 @@ export const ko: Strings = {
 
   stagePanel: {
     frameTitle: '어시스턴트',
+    presenceTitle: '어시스턴트의 음성 애니메이션',
     starting: '어시스턴트를 시작하는 중…',
     offTitle: '스테이지가 꺼져 있습니다',
     offBody: '어시스턴트는 앱이 이 컴퓨터에서 제공하는 페이지인 스테이지에 나타납니다. 설정에서 꺼져 있습니다.',

@@ -1464,6 +1464,7 @@ export const ja: Strings = {
 
   stagePanel: {
     frameTitle: 'アシスタント',
+    presenceTitle: 'アシスタントの音声アニメーション',
     starting: 'アシスタントを起動しています…',
     offTitle: 'ステージはオフです',
     offBody:

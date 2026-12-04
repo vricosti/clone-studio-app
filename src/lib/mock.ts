@@ -68,6 +68,8 @@
  * lengths and formats (`…short…`, `…long…`, `.amr`, `missing`, `gone`,
  * `edited`). With `mock=ready` two voices come from files, one of them
  * moved since.
+ * - `stageOrigin=http://127.0.0.1:<port>`: the stage's development server
+ *   (`npm run stage:dev`) when it is not on port 1430.
  * - `install=pending`: the assistant has asked to install ZONOS3-Mini and use
  *   it (as the default for new voices), so that request can be tried.
  * - `deletion=pending`: the assistant has asked to delete every voice but the
@@ -4325,6 +4327,9 @@ const mockSettingsDocument = (): SettingsDocument => {
  */
 let mockBrainSetup = false;
 
+/** Where the stage's development server is (`?stageOrigin=` when it is not on its usual port). */
+const stageOrigin = params.get('stageOrigin') ?? 'http://localhost:1430';
+
 const mockStageEmbed = (): StageEmbed => {
   if (!mockExtra.stageEnabled) return {state: 'off'};
   if (params.get('stage') === 'failed') {
@@ -4333,9 +4338,9 @@ const mockStageEmbed = (): StageEmbed => {
   if (mockBrainSetup) {
     const lang = (params.get('lang') ?? navigator.language).startsWith('fr') ? 'fr' : 'en';
     const step = params.get('brainStep') ?? '1_providers';
-    return {state: 'ready', url: `http://localhost:1430/?demo=backend&f=choose_brain/${lang}/${step}#token=mock`};
+    return {state: 'ready', url: `${stageOrigin}/?demo=backend&f=choose_brain/${lang}/${step}#token=mock`};
   }
-  return {state: 'ready', url: 'http://localhost:1430/?demo=index#token=mock'};
+  return {state: 'ready', url: `${stageOrigin}/?demo=index#token=mock`};
 };
 
 const findEntry = (doc: SettingsDocument, key: string) => {
