@@ -1,0 +1,20 @@
+{
+  "type": "scene",
+  "rev": 1,
+  "root": {
+    "id": "signin-terminal",
+    "type": "terminal",
+    "props": {
+      "label": "Example CLI",
+      "lines": [
+        "Welcome to Example CLI. You are not signed in.",
+        "",
+        "  1. Sign in with a browser",
+        "  2. Enter a sign-in code",
+        "",
+        "> "
+      ],
+      "cursor": {"row": 5, "col": 2}
+    }
+  }
+}

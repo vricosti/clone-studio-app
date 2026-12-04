@@ -115,6 +115,8 @@ enum P {
     Fields,
     Check,
     Turns,
+    TerminalLines,
+    TerminalCursor,
     Doc,
     Clip,
     Source,
@@ -201,6 +203,16 @@ const CATALOGUE: &[Spec] = &[
     Spec {
         kind: "divider",
         props: &[],
+        children: false,
+        events: &[],
+    },
+    Spec {
+        kind: "terminal",
+        props: &[
+            ("lines", P::TerminalLines, true),
+            ("label", P::Str(200), false),
+            ("cursor", P::TerminalCursor, false),
+        ],
         children: false,
         events: &[],
     },
@@ -788,6 +800,23 @@ impl Checker<'_> {
                 }
             }
             P::Items => self.items(v),
+            P::TerminalLines => {
+                let rows = v.as_array().ok_or("expected an array of strings")?;
+                if rows.len() > 40 {
+                    return Err("at most 40 rows".into());
+                }
+                for row in rows {
+                    text(row, 160)?;
+                }
+                Ok(())
+            }
+            P::TerminalCursor => {
+                let o = v.as_object().ok_or("expected {row, col}")?;
+                fields(o, &[("row", true), ("col", true)])?;
+                // Blank cells remain addressable after trailing rows are trimmed.
+                self.value(P::Int(0, 39), &o["row"])?;
+                self.value(P::Int(0, 159), &o["col"])
+            }
             P::Options => objects(v, 50, |o| {
                 fields(
                     o,
@@ -1607,6 +1636,36 @@ mod tests {
             json!({"id": "t", "type": "text", "props": {"text": "a"}, "children": [{"id": "u", "type": "divider"}]}),
         );
         assert!(e.contains("has no children"), "{e}");
+    }
+
+    #[test]
+    fn terminal_rows_and_cursor_are_bounded() {
+        let node = |props| json!({"id": "term", "type": "terminal", "props": props});
+        assert!(
+            parse(node(json!({"lines": ["<script>&", ""], "label": "CLI",
+            "cursor": {"row": 1, "col": 0}})))
+            .is_ok()
+        );
+        assert!(parse(node(json!({"lines": []}))).is_ok());
+        assert!(
+            parse(node(json!({"lines": vec!["é".repeat(160); 40],
+            "cursor": {"row": 39, "col": 159}})))
+            .is_ok()
+        );
+        assert!(errs(node(json!({"lines": vec![""; 41]}))).contains("at most 40 rows"));
+        assert!(errs(node(json!({"lines": ["x".repeat(161)]}))).contains("160 characters"));
+        assert!(parse(node(json!({"lines": [1]}))).is_err());
+        for cursor in [
+            json!({"row": 40, "col": 0}),
+            json!({"row": 0, "col": 160}),
+            json!({"row": -1, "col": 0}),
+            json!({"row": 0, "col": 0.5}),
+            json!({"row": 0}),
+            json!({"row": 0, "col": 0, "extra": true}),
+        ] {
+            assert!(parse(node(json!({"lines": [""], "cursor": cursor}))).is_err());
+        }
+        assert!(spec("terminal").unwrap().events.is_empty());
     }
 
     #[test]

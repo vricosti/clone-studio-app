@@ -223,6 +223,39 @@ const mount = () => {
   return {r: new S.Renderer(scene, trusted, ctx), scene, trusted, events};
 };
 
+test('terminal: literal text, non-live region, and rows retained across patches', () => {
+  const {r, scene, events} = mount();
+  const lines = ['<script>&</script>', '  <img src=x onerror=alert(1)>'];
+  const initial = node('terminal', 'term', {lines, label: 'CLI', cursor: {row: 1, col: 2}});
+  r.render(initial);
+  const region = scene.querySelector('.b-terminal');
+  const pre = region.querySelector('pre');
+  const row = pre.querySelector('.b-terminal-row');
+  const caret = pre.querySelector('.b-terminal-cursor');
+  assert.equal(region.getAttribute('role'), 'region');
+  assert.equal(region.getAttribute('aria-label'), 'CLI');
+  assert.equal(region.getAttribute('aria-live'), 'off');
+  assert.equal(pre.textContent, lines.join('\n'));
+  assert.equal(pre.querySelector('script'), null);
+  assert.equal(pre.querySelector('img'), null);
+  assert.equal(region.querySelector('[tabindex]'), null);
+  assert.equal(caret.hidden, false);
+  assert.equal(caret.getAttribute('aria-hidden'), 'true');
+  const patched = S.applyOps(initial, [{op: 'set', id: 'term', props: {lines: ['&<>'], cursor: null, label: null}}]);
+  assert.ok(patched.ok);
+  r.render(patched.root);
+  assert.equal(scene.querySelector('.b-terminal'), region);
+  assert.equal(pre.querySelector('.b-terminal-row'), row);
+  assert.equal(pre.textContent, '&<>');
+  assert.equal(pre.querySelectorAll('.b-terminal-row').length, 1);
+  assert.equal(caret.hidden, true);
+  assert.equal(region.getAttribute('aria-label'), null);
+  r.render(node('terminal', 'term', {lines: [], cursor: {row: 39, col: 159}}));
+  assert.equal(pre.querySelectorAll('.b-terminal-row').length, 0);
+  assert.equal(caret.hidden, false);
+  assert.deepEqual(events, []);
+});
+
 test('ignored: the reason in the page language, a count for repeats, never the words heard', () => {
   S.setLocale('fr');
   const m = S.checkServerMessage({type: 'ignored', reason: 'not-recognised', count: 1, name: 'Jarvis'});
