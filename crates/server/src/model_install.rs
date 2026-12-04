@@ -376,3 +376,107 @@ impl ModelRemovalHost for RecordedRemovals {
         Ok(format!("rm-{}", v.len()))
     }
 }
+
+/// The user's line for an install failure the engine typed
+/// ([`cs_engine::EngineError::install_problem`]): the reason alone, in
+/// `lang`, naming the model being installed. The engine's English text,
+/// which may name a build variable or a path, stays in the log.
+pub fn install_problem_text(
+    p: cs_engine::InstallProblem,
+    name: &str,
+    lang: cs_lang::Lang,
+) -> String {
+    use cs_engine::InstallProblem as P;
+    use cs_lang::tr;
+    match p {
+        P::RuntimeNotInBuild => tr!(
+            lang,
+            model_install::FAILED_RUNTIME_NOT_IN_BUILD,
+            name = name
+        ),
+        P::Network => tr!(lang, model_install::FAILED_NETWORK),
+        P::DiskFull => tr!(lang, model_install::FAILED_DISK_FULL),
+        P::Disk => tr!(lang, model_install::FAILED_DISK),
+        P::Checksum => tr!(lang, model_install::FAILED_CHECKSUM),
+    }
+}
+
+#[cfg(test)]
+mod problem_tests {
+    use super::install_problem_text;
+    use cs_engine::{EngineError, InstallProblem as P};
+    use cs_lang::Lang;
+
+    const ALL: [P; 5] = [
+        P::RuntimeNotInBuild,
+        P::Network,
+        P::DiskFull,
+        P::Disk,
+        P::Checksum,
+    ];
+
+    #[test]
+    fn each_engine_failure_maps_to_its_kind() {
+        let io = |kind: std::io::ErrorKind| EngineError::Io {
+            path: "a.bin".into(),
+            source: kind.into(),
+        };
+        let missing = EngineError::RuntimeNotInBuild {
+            model: "Example TTS",
+            detail: "For development, build it and set EXAMPLE_BUILD".into(),
+        };
+        assert_eq!(missing.install_problem(), Some(P::RuntimeNotInBuild));
+        // The developer's detail stays in the engine's own text (the log).
+        assert!(missing.to_string().contains("EXAMPLE_BUILD"));
+        let download = EngineError::Download {
+            file: "a.bin".into(),
+            reason: "server answered HTTP 503".into(),
+        };
+        assert_eq!(download.install_problem(), Some(P::Network));
+        let corrupt = EngineError::Corrupt {
+            file: "a.bin".into(),
+        };
+        assert_eq!(corrupt.install_problem(), Some(P::Checksum));
+        let full = io(std::io::ErrorKind::StorageFull);
+        assert_eq!(full.install_problem(), Some(P::DiskFull));
+        let denied = io(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(denied.install_problem(), Some(P::Disk));
+        // Not typed: these keep the engine's text.
+        assert_eq!(EngineError::Internal("x".into()).install_problem(), None);
+        let other = EngineError::RuntimeInstall {
+            model: "Example TTS",
+            reason: "x".into(),
+        };
+        assert_eq!(other.install_problem(), None);
+    }
+
+    #[test]
+    fn every_kind_has_a_text_in_every_language_without_the_engine_words() {
+        for p in ALL {
+            let en = install_problem_text(p, "Example TTS", Lang::English);
+            assert!(en.ends_with('.'), "{en}");
+            for lang in Lang::all() {
+                let text = install_problem_text(p, "Example TTS", lang);
+                assert!(!text.trim().is_empty(), "{p:?} {lang:?}");
+                // Nothing of the developer's detail, in any language.
+                for word in [
+                    "CLONE_STUDIO",
+                    "CMake",
+                    "github",
+                    "_BUILD",
+                    "runtime failed",
+                ] {
+                    assert!(!text.contains(word), "{p:?} {lang:?}: {text}");
+                }
+                if lang != Lang::English {
+                    assert_ne!(text, en, "{p:?} {lang:?} is left in English");
+                }
+            }
+        }
+        let fr = install_problem_text(P::RuntimeNotInBuild, "Example TTS", Lang::French);
+        assert!(
+            fr.contains("Example TTS") && fr.contains("version de l’application"),
+            "{fr}"
+        );
+    }
+}

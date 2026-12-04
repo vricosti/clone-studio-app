@@ -183,12 +183,13 @@ impl AudiocppRuntime {
                 .install_from_build(PathBuf::from(build), parent, progress)
                 .await;
         }
-        let asset = current_asset().ok_or_else(|| {
-            runtime_err(format!(
-                "no release is pinned for this platform ({}): build audio.cpp and name its \
+        let asset = current_asset().ok_or_else(|| EngineError::RuntimeNotInBuild {
+            model: "audio.cpp",
+            detail: format!(
+                "No release is pinned for this platform ({}): build audio.cpp and name its \
                  folder in {BUILD_DIR_VAR}",
                 crate::llm::runtime::current_target()
-            ))
+            ),
         })?;
         let archive = parent.join(".downloads").join(asset.file_name);
         let cb = |p: DownloadProgress| progress(p.downloaded_bytes, p.total_bytes, asset.file_name);

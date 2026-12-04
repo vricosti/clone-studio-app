@@ -515,9 +515,8 @@ pub(crate) async fn place_local(
             .map_err(|e| EngineError::io(&src, e))?
             .ok_or(EngineError::Cancelled)?;
         if !actual.eq_ignore_ascii_case(&sha) {
-            return Err(EngineError::Download {
+            return Err(EngineError::Corrupt {
                 file: src.display().to_string(),
-                reason: "the local copy does not match the pinned checksum".into(),
             });
         }
         if let Some(parent) = dest.parent() {

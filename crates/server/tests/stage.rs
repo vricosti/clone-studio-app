@@ -3013,3 +3013,31 @@ async fn release_builds_have_no_developer_driver() {
     assert_eq!(stage.pages(), 1);
     s.stop().await;
 }
+
+/// A failed install has one report: the install scene when it is on screen
+/// (the stage then still names the model, so the window's banner steps
+/// aside), else the window's banner (the stage names nothing).
+#[tokio::test]
+async fn a_failed_install_is_reported_by_the_scene_or_by_the_window() {
+    use cs_server::model_install::InstallationPhase as P;
+    let failed = |reason: &str| {
+        let mut s = pocket_status(0, reason);
+        s.phase = P::Failed;
+        s.downloaded_bytes = None;
+        s
+    };
+    // A page is connected and nothing else is shown: the scene reports it.
+    let stage = Stage::new("fr");
+    let (_, _, _page) = stage.connect();
+    stage.set_installation(pocket_status(96_000_000, "model.safetensors"));
+    assert_eq!(stage.shown_install().as_deref(), Some("pocket-tts"));
+    stage.set_installation(failed("Un fichier téléchargé est endommagé. Réessayez."));
+    let scene = stage.scene().unwrap();
+    assert_eq!(scene.id, "host-install");
+    assert!(scene.find("host-install-retry").is_some());
+    assert_eq!(stage.shown_install().as_deref(), Some("pocket-tts"));
+    // No page: the scene is seen by nobody, the window reports it.
+    let alone = Stage::new("fr");
+    alone.set_installation(failed("x."));
+    assert_eq!(alone.shown_install(), None);
+}

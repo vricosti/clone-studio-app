@@ -37,6 +37,18 @@ use tauri::{AppHandle, Manager, State};
 #[derive(Default)]
 pub struct Installation(Mutex<Option<InstallationStatus>>);
 
+/// The slot's revision and whether it holds a failure: a caller compares
+/// two readings to know that the install it started reported its failure
+/// there.
+pub fn failure_mark(installation: &Installation) -> (u64, bool) {
+    installation
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map_or((0, false), |s| (s.revision, s.phase == Phase::Failed))
+}
+
 #[tauri::command]
 pub fn get_installation_status(state: State<'_, AppState>) -> Option<InstallationStatus> {
     state
@@ -62,18 +74,25 @@ pub struct Tracking<'a> {
     lang: cs_lang::Lang,
 }
 
-/// A refusal the user can act on, said in their language: a Hugging Face
-/// token missing, refused, or an account that has not accepted the terms.
-fn explain(e: &Error, lang: cs_lang::Lang) -> Option<String> {
+/// A failure the user can act on, said in their language: a Hugging Face
+/// token missing, refused, or an account that has not accepted the terms,
+/// and the failures the engine types as install problems (no runtime in
+/// this build, network, disk, checksum). `name` is the model's.
+fn explain(e: &Error, name: &str, lang: cs_lang::Lang) -> Option<String> {
     use cs_engine::{EngineError, HfAccessReason as R};
-    let Error::Engine(EngineError::HfAccess { reason, .. }) = e else {
+    let Error::Engine(engine) = e else {
         return None;
     };
-    Some(match reason {
-        R::TokenMissing => cs_lang::tr!(lang, model_install::HF_TOKEN_MISSING),
-        R::TokenInvalid => cs_lang::tr!(lang, model_install::HF_TOKEN_INVALID),
-        R::TermsNotAccepted => cs_lang::tr!(lang, model_install::HF_TERMS),
-    })
+    if let EngineError::HfAccess { reason, .. } = engine {
+        return Some(match reason {
+            R::TokenMissing => cs_lang::tr!(lang, model_install::HF_TOKEN_MISSING),
+            R::TokenInvalid => cs_lang::tr!(lang, model_install::HF_TOKEN_INVALID),
+            R::TermsNotAccepted => cs_lang::tr!(lang, model_install::HF_TERMS),
+        });
+    }
+    engine
+        .install_problem()
+        .map(|p| cs_server::model_install::install_problem_text(p, name, lang))
 }
 
 impl<'a> Tracking<'a> {
@@ -176,7 +195,18 @@ impl<'a> Tracking<'a> {
             }
             Err(Error::Cancelled) => self.update(Phase::Cancelled, None, None, None),
             Err(e) => {
-                let detail = explain(e, self.lang).unwrap_or_else(|| e.to_string());
+                let (model, name) = self
+                    .installation
+                    .0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .as_ref()
+                    .map(|s| (s.model.clone(), s.name.clone()))
+                    .unwrap_or_default();
+                // The engine's own text, with what a developer needs (a
+                // build variable, a file), is the log's.
+                log::warn!("install of {model} failed: {e}");
+                let detail = explain(e, &name, self.lang).unwrap_or_else(|| e.to_string());
                 self.update(Phase::Failed, None, None, Some(&detail))
             }
         }

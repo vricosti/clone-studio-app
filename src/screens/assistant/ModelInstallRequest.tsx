@@ -210,7 +210,10 @@ export function ModelInstallBanner({
       </div>
     );
   }
-  if (failure) {
+  // The install slot's failure carries the reason in the user's language;
+  // the rejected command's own text is the fallback (a failure before the
+  // install started).
+  if (failure && activity?.phase !== 'failed') {
     return (
       <div className="request-banners">
         <div className="request-banner is-error" role="alert">

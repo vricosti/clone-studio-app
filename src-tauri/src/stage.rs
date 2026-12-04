@@ -1096,14 +1096,29 @@ impl ApprovalHost for AppApprovals {
                 .map(|_| ())
             }
             Approval::Install { request_id, .. } => {
-                crate::model_requests::answer_model_install_request(
+                let state = app.state::<AppState>();
+                let slot = &state.installation;
+                let before = crate::installation::failure_mark(slot);
+                let r = crate::model_requests::answer_model_install_request(
                     app.clone(),
                     app.state(),
                     request_id.clone(),
                     approve,
                 )
                 .await
-                .map(|_| ())
+                .map(|_| ());
+                // One notice per failure: an install that started reports
+                // its failure through the install slot (the window's
+                // banner, or the stage's install scene), in the user's
+                // language; the card's answer does not toast it again.
+                let after = crate::installation::failure_mark(slot);
+                match r {
+                    Err(e) if after.1 && after.0 != before.0 => {
+                        log::info!("stage: the install failed ({e}); reported by the install slot");
+                        Ok(())
+                    }
+                    r => r,
+                }
             }
             Approval::Removal { request_id, .. } => {
                 crate::model_requests::answer_model_removal_request(

@@ -109,6 +109,18 @@ pub enum EngineError {
     #[error("Installing the {model} runtime failed: {reason}")]
     RuntimeInstall { model: &'static str, reason: String },
 
+    /// This build of the app holds no runtime for the model and none can
+    /// be fetched for this platform. `detail` is for a developer (the
+    /// variable to set, how to build it): the log's, never the user's.
+    #[error(
+        "Installing the {model} runtime failed: this build of the app has no {model} runtime. {detail}"
+    )]
+    RuntimeNotInBuild { model: &'static str, detail: String },
+
+    /// A downloaded or copied file does not match its pinned SHA-256.
+    #[error("Download of {file} failed: the file is corrupt (checksum mismatch); try again")]
+    Corrupt { file: String },
+
     #[error("The reference recording cannot be used: {0}")]
     InvalidReference(String),
 
@@ -538,7 +550,9 @@ impl EngineError {
             Self::IsolationNoSpeech => WorkProblem::NoSpeech,
             Self::IsolationNoVoices => WorkProblem::NoVoices,
             Self::Cancelled => WorkProblem::Cancelled,
-            Self::Network { .. } | Self::Download { .. } => WorkProblem::Network,
+            Self::Network { .. } | Self::Download { .. } | Self::Corrupt { .. } => {
+                WorkProblem::Network
+            }
             Self::Io { .. } => WorkProblem::Disk,
             Self::MediaDecode(_) => WorkProblem::Decode,
             Self::Stt(_) | Self::SttModelNotInstalled(_) => WorkProblem::Transcription,
@@ -554,6 +568,42 @@ impl EngineError {
             Self::AudioFileMissing(_) => WorkProblem::FileMissing,
             Self::UnsupportedAudioFile { .. } => WorkProblem::FileUnsupported,
             Self::AudioFileTooLarge(_) | Self::AudioFileTooLong(_) => WorkProblem::FileTooBig,
+            _ => return None,
+        })
+    }
+}
+
+/// Why an install failed, for the failures a user can do something about:
+/// each has a text of its own in the language files, so the English
+/// `Display` (written for the log) is not what the user reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallProblem {
+    /// This build of the app holds no runtime for the model.
+    RuntimeNotInBuild,
+    /// A download did not complete.
+    Network,
+    /// The disk is full.
+    DiskFull,
+    /// A file of the app could not be read or written.
+    Disk,
+    /// A file does not match its pinned checksum.
+    Checksum,
+}
+
+impl EngineError {
+    /// The install problem this failure is, when it is one. The others
+    /// (a Hugging Face refusal, which has its own reasons; a runtime's
+    /// build or archive problems; the Python environment; an internal
+    /// error) have no text of their own yet.
+    pub fn install_problem(&self) -> Option<InstallProblem> {
+        Some(match self {
+            Self::RuntimeNotInBuild { .. } => InstallProblem::RuntimeNotInBuild,
+            Self::Network { .. } | Self::Download { .. } => InstallProblem::Network,
+            Self::Io { source, .. } if source.kind() == std::io::ErrorKind::StorageFull => {
+                InstallProblem::DiskFull
+            }
+            Self::Io { .. } => InstallProblem::Disk,
+            Self::Corrupt { .. } => InstallProblem::Checksum,
             _ => return None,
         })
     }

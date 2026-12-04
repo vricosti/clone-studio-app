@@ -582,13 +582,12 @@ pub fn dev_build_dir_for(
         None => std::env::var_os(var)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| EngineError::RuntimeInstall {
+            .ok_or_else(|| EngineError::RuntimeNotInBuild {
                 model: spec.model,
-                reason: format!(
-                    "this build of the app has no bundled {} runtime. For \
-                     development, build it ({}) and set \
-                     {var} to its output or build directory",
-                    spec.model, spec.build_hint
+                detail: format!(
+                    "For development, build it ({}) and set {var} to its output or build \
+                     directory",
+                    spec.build_hint
                 ),
             })?,
     };

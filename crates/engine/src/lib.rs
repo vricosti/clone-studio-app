@@ -91,7 +91,8 @@ pub use engine::{
     ResidencyListener, SetupStatus,
 };
 pub use error::{
-    EngineError, HfAccessReason, MediaProblem, RangeOf, RangeProblem, Result, WorkProblem,
+    EngineError, HfAccessReason, InstallProblem, MediaProblem, RangeOf, RangeProblem, Result,
+    WorkProblem,
 };
 pub use llm::{LlmEndpoint, LlmModel, LlmModelInfo, LlmRuntimeInfo, MemoryShortfall, Sampling};
 pub use media::AudioFileInfo;

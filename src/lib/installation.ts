@@ -46,12 +46,13 @@ export function downloadPercent(s: InstallationStatus): number | null {
 
 /**
  * The window's banner for this install steps aside: the stage is on screen
- * and one of its steps shows that same install (one display per install).
- * Anything else (another screen, the stage showing something else, the
- * install over) keeps the banner.
+ * and one of its steps shows that same install (one display per install),
+ * or its install scene shows that install's failure (the host names the
+ * model then too: one report per failure). Anything else (another screen,
+ * the stage showing something else, the install done) keeps the banner.
  */
 export function stageShowsInstall(s: InstallationStatus | null, stageInstall: string | null): boolean {
   if (!s || !stageInstall) return false;
-  const running = s.phase !== 'installed' && s.phase !== 'failed' && s.phase !== 'cancelled';
-  return running && s.model === stageInstall;
+  const shown = s.phase !== 'installed' && s.phase !== 'cancelled';
+  return shown && s.model === stageInstall;
 }

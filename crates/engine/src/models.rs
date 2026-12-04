@@ -795,9 +795,8 @@ impl ModelStore {
             if !actual.eq_ignore_ascii_case(expected) {
                 // Corrupt bytes cannot be resumed: start this file over next time.
                 truncate(&part, tracker, file.size).await?;
-                return Err(EngineError::Download {
+                return Err(EngineError::Corrupt {
                     file: file.path.clone(),
-                    reason: "the downloaded file is corrupt (checksum mismatch); try again".into(),
                 });
             }
         }
@@ -1429,7 +1428,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            matches!(&err, EngineError::Download { file, reason } if file == "gguf/a.gguf" && reason.contains("checksum")),
+            matches!(&err, EngineError::Corrupt { file } if file == "gguf/a.gguf"),
             "{err:?}"
         );
         let dir = store.dir(&SPEC).join("gguf");
@@ -1555,7 +1554,7 @@ mod tests {
             )
             .await
             .unwrap_err();
-        assert!(matches!(err, EngineError::Download { .. }), "{err:?}");
+        assert!(matches!(err, EngineError::Corrupt { .. }), "{err:?}");
         assert!(!dest2.exists() && !part_path(&dest2).exists());
         let unsafe_path = PinnedFile {
             path: "../x.bin",
@@ -1639,7 +1638,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            matches!(&err, EngineError::Download { file, reason } if file == "y.tar.gz" && reason.contains("checksum")),
+            matches!(&err, EngineError::Corrupt { file } if file == "y.tar.gz"),
             "{err:?}"
         );
         assert!(!dest2.exists() && !part_path(&dest2).exists());
