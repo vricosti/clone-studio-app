@@ -47,7 +47,10 @@ use windows::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject, TerminateJobObject,
 };
-use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+use windows::Win32::System::Threading::{
+    OpenProcess, OpenThread, PROCESS_SET_QUOTA, PROCESS_TERMINATE, ResumeThread,
+    THREAD_SUSPEND_RESUME,
+};
 
 /// `CREATE_SUSPENDED | CREATE_NO_WINDOW`: started suspended (see the module
 /// doc), and no console window pops up for a console program started by a
@@ -140,6 +143,23 @@ pub fn adopt(process: HANDLE, pid: u32) -> io::Result<Option<Job>> {
             resume_threads(pid).map(|()| None)
         }
     }
+}
+
+/// Puts the running process `pid` in a new job: for a child that cannot be
+/// created suspended (a pseudo-terminal's, started by the pty library).
+/// What it started before this call is not in the job; what it starts
+/// afterwards is. The caller holds the child's handle, so the id cannot
+/// have been recycled.
+pub fn hold(pid: u32) -> io::Result<Job> {
+    let job = Job::new()?;
+    // SAFETY: plain call; the handle it returns is closed below.
+    let process =
+        unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }.map_err(win)?;
+    // SAFETY: both handles are valid for the duration of the call.
+    let assigned = unsafe { AssignProcessToJobObject(job.0, process) }.map_err(win);
+    // SAFETY: opened just above, closed once.
+    let _ = unsafe { CloseHandle(process) };
+    assigned.map(|()| job)
 }
 
 /// Resumes the threads of `pid` (a process created suspended has exactly
