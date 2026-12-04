@@ -63,8 +63,6 @@ export function button(node: ButtonNode, ctx: BlockContext): Block<ButtonNode> {
   const reason = h('span', {class: 'b-reason', id: domId('reason')});
   const el = h('div', {class: 'b-button-wrap'}, btn, reason);
   let current = node;
-  /** The icon the button shows alone, if any. */
-  let drawn = '';
   const once = guard();
   btn.addEventListener('click', () => {
     if (current.props?.disabled || !once()) return;
@@ -74,20 +72,8 @@ export function button(node: ButtonNode, ctx: BlockContext): Block<ButtonNode> {
     current = n;
     const p = n.props ?? {label: ''};
     const tone = oneOf(p.tone, ['primary', 'secondary', 'danger'] as const, 'secondary');
-    // `iconOnly` with an icon the page draws: the icon alone, the label
-    // its accessible name and tooltip. Any other button shows its label.
-    const glyph = p.iconOnly === true ? str(p.icon) : '';
-    const svg = glyph ? icon(glyph, 20) : null;
-    btn.className = svg ? `btn icon-only key tone-${tone}` : `btn tone-${tone}`;
-    if (!svg) {
-      if (drawn) btn.replaceChildren();
-      setText(btn, str(p.label));
-    } else if (drawn !== glyph) {
-      btn.replaceChildren(svg);
-    }
-    drawn = svg ? glyph : '';
-    setAttr(btn, 'aria-label', svg ? str(p.label) : null);
-    setAttr(btn, 'title', svg ? str(p.label) : null);
+    btn.className = `btn tone-${tone}`;
+    setText(btn, str(p.label));
     btn.disabled = !!p.disabled;
     const why = p.disabled ? str(p.reason) : '';
     setText(reason, why);

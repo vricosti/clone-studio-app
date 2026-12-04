@@ -233,10 +233,8 @@ export interface ButtonProps {
   tone?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
   reason?: string;
-  /** One of `ICONS`; drawn only with `iconOnly`. */
+  /** One of `ICONS`; kept for the host's use, not drawn. */
   icon?: string;
-  /** The icon alone; `label` is then the accessible name and the tooltip (change 55). */
-  iconOnly?: boolean;
 }
 
 export interface ConfirmProps {

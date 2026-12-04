@@ -303,9 +303,6 @@ const CATALOGUE: &[Spec] = &[
             ("disabled", P::Bool, false),
             ("reason", P::Str(200), false),
             ("icon", P::Enum(ICONS), false),
-            // The icon drawn alone, the label its accessible name
-            // (change 55).
-            ("iconOnly", P::Bool, false),
         ],
         children: false,
         events: &[E::Press],

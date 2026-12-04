@@ -310,7 +310,8 @@ pub fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
 
 impl Screen {
     /// Changes the size (clamped by [`clamp_size`]): what fits stays
-    /// where it is, the rest is blank, the scroll region is the whole
+    /// (the rows down to the cursor's when there are fewer rows), the
+    /// rest is blank, the scroll region is the whole
     /// screen again. The program draws again once told. False when the
     /// size is the same.
     pub fn resize(&mut self, cols: u16, rows: u16) -> bool {
@@ -318,6 +319,15 @@ impl Screen {
         let (cols, rows) = (usize::from(cols), usize::from(rows));
         if cols == self.cols && rows == self.rows {
             return false;
+        }
+        // Fewer rows than the cursor's: the top rows leave, as in a
+        // terminal whose window is made shorter, so that the row being
+        // written (a prompt under a long text) stays on the screen.
+        let above = (self.row + 1).saturating_sub(rows);
+        if above > 0 {
+            self.grid.drain(..above);
+            self.wrapped.drain(..above);
+            self.row -= above;
         }
         // `shadow` is taken from the grid again at the next write.
         self.grid.resize(rows, Vec::new());
@@ -1613,6 +1623,28 @@ mod tests {
         assert!(!s.resize(6, 2));
         s.feed(b"\x1b[2J\x1b[H\x1b[31mwider\x1b[0m");
         assert_eq!(s.lines(), ["wider"]);
+        // Made shorter with the cursor low: the cursor's row stays, the
+        // top rows leave.
+        let mut s = screen(20, 6, b"one\r\ntwo\r\nthree\r\nfour\r\nPaste the code: ");
+        assert!(s.resize(20, 3));
+        assert_eq!(s.lines(), ["three", "four", "Paste the code:"]);
+        assert_eq!(s.cursor().row, 2);
+    }
+
+    #[test]
+    fn keyboard_protocol_requests_leave_the_screen_as_it_is() {
+        // The Kitty protocol (query, push, pop), win32-input-mode, the
+        // modifyOtherKeys resource, focus reporting: not ours, and no
+        // byte of them is drawn or moves the cursor.
+        let s = screen(
+            20,
+            3,
+            b"ab\x1b[?u\x1b[>1u\x1b[<u\x1b[=5;1u\x1b[?9001h\x1b[?9001l\x1b[>4;2m\x1b[?1004hcd",
+        );
+        assert_eq!(s.lines(), ["abcd"]);
+        let at = s.cursor();
+        assert_eq!((at.row, at.col), (0, 4));
+        assert!(!s.app_cursor_keys());
     }
 
     #[test]

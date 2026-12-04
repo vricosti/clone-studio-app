@@ -93,19 +93,12 @@ sign_in_stopped = "Sign-in stopped."
 # The program's own sign-in screen, mirrored on the step. {{name}}: the
 # program; {{check}}: the label of "Done, check". Up, Down and Enter are
 # the keys the buttons press in that program.
-sign_in_terminal_say = "Here is {{name}}’s own sign-in screen. Answer it with the buttons below it, then press “{{check}}”."
-sign_in_terminal_field = "Code given by the sign-in page, to send to {{name}}"
-sign_in_terminal_send = "Send"
-sign_in_terminal_up = "Up"
-sign_in_terminal_down = "Down"
-sign_in_terminal_enter = "Enter"
-sign_in_terminal_back = "Back"
+sign_in_terminal_say = "Here is {{name}}’s own sign-in screen. Answer it in the terminal, with your keyboard, then press “{{check}}”."
 sign_in_terminal_open_page = "Open the sign-in page"
 sign_in_terminal_page_opened = "Sign-in page opened in your browser."
 sign_in_terminal_link_not_opened = "{{name}} shows a link that is not one of its known sign-in addresses: Clone Studio does not open it."
 sign_in_terminal_fallback = "{{name}}’s own sign-in screen could not be shown here. Here are its sign-in methods instead."
 sign_in_terminal_ended = "{{name}} closed its sign-in screen and is not signed in yet. Here are its sign-in methods."
-sign_in_terminal_not_moved = "{{name}}’s menu did not move to that choice, so nothing was confirmed. Use Up, Down and Enter."
 # The sign-in methods each vendor's own program offers, worded after
 # its screen or its help.
 sign_in_method_say = "How would you like to sign in to {{name}}?"

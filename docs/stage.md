@@ -708,8 +708,8 @@ What changed since the first version of this document, for the page:
     a terminal?", no horizontal scrollbar, a window around it). Additive,
     `protocol` stays 1. It replaces, on the `sign-in-terminal` step, the
     keys and the `act-choose` rows of changes 54 and 55, the code field
-    and the link button of change 52 (`iconOnly` and the arrow icons stay
-    in the catalogue).
+    and the link button of change 52 (the `iconOnly` button prop of change 55 is removed with them: no
+    scene used it any more; the arrow icons stay in the catalogue).
     - `terminal` gains `interactive` (boolean), `link` (at most 8 pieces
       `{row, col, len}` inside the grid: the cells of the one link the
       host may open) and `linkLabel` (its accessible name, 120
@@ -754,7 +754,9 @@ What changed since the first version of this document, for the page:
     - The size: the page measures a cell and takes the columns that fit
       the screen's width (160 at most); under 80 it shrinks the font
       (to 0.7) before giving columns up; rows are what the window's
-      height leaves once the step's other parts are counted, 10 to 40,
+      height leaves once 380 px are kept for the step's other parts
+      (the stage's margins, the card's, the window's bar, the answer),
+      10 to 40,
       so the step needs no vertical scrollbar. The card's head is not
       drawn (its title stays the card's accessible name) and a step
       marked `mirror` has no Back button of its own (the stage's arrow
@@ -984,7 +986,7 @@ Choosing and acting
 - `choice` : `question?`, `options: [{id, label, description?, icon?, disabled?, reason?}]`,
   `multi?: boolean`, `layout: 'cards'|'chips'`, `value?`.
 - `terminal` (change 56, more) : `interactive?` (the host's own scenes only: the block takes the keyboard and emits `input`, see change 56 for the value's shapes), `link?` (at most 8 `{row, col, len}`: the cells of the link the host may open), `linkLabel?`. Drawn as a dark window whose title is `label`; `dir="ltr"`.
-- `button` : `label`, `tone: 'primary'|'secondary'|'danger'`, `disabled?`, `reason?`, `icon?`, `iconOnly?` (with an icon: the icon alone, `label` its accessible name and tooltip; change 55).
+- `button` : `label`, `tone: 'primary'|'secondary'|'danger'`, `disabled?`, `reason?`, `icon?` (`iconOnly` of change 55 was removed by change 56).
 - `confirm` : `title`, `body?`, `confirmLabel`, `cancelLabel`, `danger?`,
   `check?: {label}` (a checkbox that must be ticked before confirming:
   consent). Emits `change` (`true`/`false`) when the box changes, and

@@ -34,25 +34,9 @@
 //! the stage's terminal block with how each is drawn (colours and
 //! attributes, as data: [`StyleRun`]), the numbered choices, and the one link the
 //! app may open (the vendor's hosts, [`super::signin::allowed_link`]).
-//! [`Mirror`] is the running program with the user's controls: a numbered
-//! choice, Up, Down, Escape, Enter, and a text followed by Enter (the code
-//! the vendor's page gave).
-//!
-//! **How a numbered choice is chosen**, decided from the screen alone (no
-//! vendor's word is read). One call both selects and confirms, as the
-//! user would in the program's terminal:
-//!
-//! - the screen marks one choice as selected (a marker before its number,
-//!   or reverse video): the menu is moved with Up or Down, once per row
-//!   between the selected choice and the wanted one, the screen is read
-//!   again, and Enter is pressed only when it marks the wanted choice.
-//!   Otherwise nothing is confirmed ([`MirrorError::NotMoved`]);
-//! - it marks none: the number is typed and the screen is read once it
-//!   is still. The same choices are still offered (the number was only
-//!   shown, or it moved a selection): Enter is pressed. They are gone
-//!   (the number alone was the choice): nothing more is sent, so no Enter
-//!   reaches the screen that followed. The screen did not react at all:
-//!   nothing is confirmed ([`MirrorError::NotMoved`]).
+//! [`Mirror`] is the running program with what the user types, presses or
+//! pastes on the terminal ([`MirrorInput`]) and the size the step shows it
+//! at.
 //!
 //! **Everything here is another program's data or the user's typing**: the
 //! rows, the labels, the link and the text sent are never logged, and the
@@ -60,7 +44,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::process::Spawn;
 use super::pty::{Key, PtyEnd, PtyError, PtyOptions, PtySession, PtySnapshot};
@@ -82,10 +66,6 @@ pub const MAX_TEXT_CHARS: usize = 4096;
 /// How long a mirrored sign-in may stay open, whatever happens to the
 /// stage: then the program and what it started are killed.
 pub const LIFETIME: Duration = Duration::from_secs(15 * 60);
-/// How long the screen is given to react to one arrow key.
-const KEY_WAIT: Duration = Duration::from_millis(400);
-/// How long the menu may take to show the wanted choice as selected.
-const MOVE_WAIT: Duration = Duration::from_secs(2);
 
 /// A numbered choice on the screen, with the program's own words.
 #[derive(Clone, PartialEq, Eq)]
@@ -315,25 +295,11 @@ impl std::fmt::Debug for MirrorInput {
 pub const MIN_COLS: u16 = 40;
 pub const MIN_ROWS: u16 = 10;
 
-/// A key of the step's own buttons.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MirrorKey {
-    Enter,
-    Up,
-    Down,
-    /// Back one screen, in the programs that take it so.
-    Escape,
-}
-
 /// Why a control did nothing. The messages hold no screen text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum MirrorError {
     #[error("the program has ended")]
     NotRunning,
-    #[error("no such choice on the screen")]
-    NoSuchOption,
-    #[error("the menu did not move to the choice")]
-    NotMoved,
     #[error("not a text to send")]
     InvalidText,
     #[error("could not write to the program")]
@@ -421,94 +387,6 @@ impl Mirror {
         (!self.opened.swap(true, Ordering::SeqCst)).then_some(link)
     }
 
-    /// Selects the choice `number` of the screen (see the module doc).
-    pub async fn choose(&self, number: u32) -> Result<(), MirrorError> {
-        let snapshot = self.session.snapshot();
-        if snapshot.ended.is_some() {
-            return Err(MirrorError::NotRunning);
-        }
-        let options = menu(&snapshot);
-        let target = options
-            .iter()
-            .position(|o| o.number == number)
-            .ok_or(MirrorError::NoSuchOption)?;
-        let marked: Vec<usize> = (0..options.len())
-            .filter(|i| options[*i].selected)
-            .collect();
-        match marked.as_slice() {
-            [] => {
-                let offered = |s: &PtySnapshot| -> Vec<(u32, String)> {
-                    menu(s)
-                        .iter()
-                        .map(|o| (o.number, o.label.clone()))
-                        .collect()
-                };
-                let before = offered(&snapshot);
-                for c in number.to_string().chars() {
-                    self.session.send_key(Key::Char(c)).await?;
-                }
-                let mut now = self.session.changed(snapshot.revision, MOVE_WAIT).await;
-                if now.revision == snapshot.revision && now.ended.is_none() {
-                    return Err(MirrorError::NotMoved);
-                }
-                // Read once still: a screen being redrawn may show the
-                // old choices for a moment.
-                let deadline = Instant::now() + MOVE_WAIT;
-                loop {
-                    let next = self.session.changed(now.revision, KEY_WAIT).await;
-                    let still = next.revision == now.revision;
-                    now = next;
-                    if still || now.ended.is_some() || Instant::now() >= deadline {
-                        break;
-                    }
-                }
-                if now.ended.is_some() || offered(&now) != before {
-                    return Ok(());
-                }
-                Ok(self.session.send_key(Key::Enter).await?)
-            }
-            [from] => {
-                let key = if target > *from { Key::Down } else { Key::Up };
-                let mut seen = snapshot.revision;
-                for _ in 0..from.abs_diff(target) {
-                    self.session.send_key(key).await?;
-                    seen = self.session.changed(seen, KEY_WAIT).await.revision;
-                }
-                let deadline = Instant::now() + MOVE_WAIT;
-                loop {
-                    let now = self.session.snapshot();
-                    if now.ended.is_some() {
-                        return Err(MirrorError::NotRunning);
-                    }
-                    let on: Vec<u32> = menu(&now)
-                        .iter()
-                        .filter(|o| o.selected)
-                        .map(|o| o.number)
-                        .collect();
-                    if on == [number] {
-                        return Ok(self.session.send_key(Key::Enter).await?);
-                    }
-                    if Instant::now() >= deadline {
-                        return Err(MirrorError::NotMoved);
-                    }
-                    self.session.changed(now.revision, KEY_WAIT).await;
-                }
-            }
-            // Several marked: which one the keys would move is not known.
-            _ => Err(MirrorError::NotMoved),
-        }
-    }
-
-    pub async fn key(&self, key: MirrorKey) -> Result<(), MirrorError> {
-        let key = match key {
-            MirrorKey::Enter => Key::Enter,
-            MirrorKey::Up => Key::Up,
-            MirrorKey::Down => Key::Down,
-            MirrorKey::Escape => Key::Escape,
-        };
-        Ok(self.session.send_key(key).await?)
-    }
-
     /// Sends what the user typed, pressed or pasted on the terminal.
     pub async fn input(&self, input: MirrorInput) -> Result<(), MirrorError> {
         match input {
@@ -525,21 +403,6 @@ impl Mirror {
         let cols = cols.clamp(MIN_COLS, MAX_COLS as u16);
         let rows = rows.clamp(MIN_ROWS, MAX_ROWS as u16);
         Ok(self.session.resize(cols, rows)?)
-    }
-
-    /// Types `text` (the code the vendor's page gave the user) and presses
-    /// Enter: one line, trimmed, no control character. Never logged nor
-    /// kept.
-    pub async fn text(&self, text: &str) -> Result<(), MirrorError> {
-        let text = text.trim();
-        if text.is_empty()
-            || text.chars().count() > MAX_TEXT_CHARS
-            || text.chars().any(char::is_control)
-        {
-            return Err(MirrorError::InvalidText);
-        }
-        self.session.send_text(text).await?;
-        Ok(self.session.send_key(Key::Enter).await?)
     }
 
     /// Kills the program and what it started.

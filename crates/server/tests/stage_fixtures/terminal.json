@@ -22,7 +22,10 @@
         [],
         [{"len": 1, "inverse": true}]
       ],
-      "cursor": {"row": 5, "col": 2}
+      "cursor": {"row": 5, "col": 2},
+      "interactive": true,
+      "link": [{"row": 2, "col": 5, "len": 22}],
+      "linkLabel": "Open the sign-in page"
     }
   }
 }

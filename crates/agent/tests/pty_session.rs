@@ -595,7 +595,7 @@ async fn a_program_that_does_not_exist_is_an_error() {
 
 // ------------------------------------------------- the mirrored sign-in
 
-use cs_agent::cli::mirror::{Mirror, MirrorError, MirrorKey, MirrorView};
+use cs_agent::cli::mirror::{Mirror, MirrorView};
 use cs_agent::cli::signin::TerminalSpec;
 
 const SPEC: TerminalSpec = TerminalSpec {
@@ -603,7 +603,6 @@ const SPEC: TerminalSpec = TerminalSpec {
     hosts: &["login.example.org"],
     opens_browser: false,
 };
-const LINK: &str = "https://login.example.org/oauth?state=abc";
 
 async fn mirror(mode: &str, spec: TerminalSpec) -> Mirror {
     Mirror::start(&fake(mode), spec, None)
@@ -639,115 +638,6 @@ fn marked(view: &MirrorView) -> Vec<u32> {
         .filter(|o| o.selected)
         .map(|o| o.number)
         .collect()
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_marked_menu_is_moved_with_the_arrows_then_confirmed() {
-    let m = mirror("signin", SPEC).await;
-    let first = shows(&m, |v| v.options.len() == 3 && marked(v) == [1]).await;
-    assert_eq!(
-        first
-            .options
-            .iter()
-            .map(|o| (o.number, o.label.as_str()))
-            .collect::<Vec<_>>(),
-        vec![(1, LABELS[0]), (2, LABELS[1]), (3, LABELS[2])]
-    );
-    assert!(first.running && first.link.is_none() && !first.refused_link);
-    assert_eq!(m.link_to_open(), None, "no link yet");
-    assert_eq!(m.choose(9).await, Err(MirrorError::NoSuchOption));
-
-    // The step's own keys.
-    m.key(MirrorKey::Down).await.expect("Down is sent");
-    shows(&m, |v| marked(v) == [2]).await;
-    m.key(MirrorKey::Up).await.expect("Up is sent");
-    shows(&m, |v| marked(v) == [1]).await;
-
-    // This menu takes no digit: the third choice is reached by two Downs,
-    // then Enter.
-    m.choose(3).await.expect("the third choice is selected");
-    let after = shows(&m, |v| has(v, "chosen: 3") && v.link.is_some()).await;
-    // The link on the vendor's host, not the first one on the screen.
-    assert_eq!(after.link.as_deref(), Some(LINK));
-    assert_eq!(m.link().map(String::from).as_deref(), Some(LINK));
-    // Opened by itself once in the session.
-    assert_eq!(m.link_to_open().map(String::from).as_deref(), Some(LINK));
-    assert_eq!(m.link_to_open(), None);
-
-    // A text is typed once, followed by Enter; never an empty one, a
-    // control character or several lines.
-    assert_eq!(m.text("  ").await, Err(MirrorError::InvalidText));
-    assert_eq!(m.text("a\nb").await, Err(MirrorError::InvalidText));
-    assert_eq!(m.text("x\u{1b}[A").await, Err(MirrorError::InvalidText));
-    m.text("  4/0Ab-cd_EF  ").await.expect("the code is sent");
-    let got = shows(&m, |v| has(v, "received 1: 4/0Ab-cd_EF")).await;
-    assert!(
-        !got.lines.iter().any(|l| l.starts_with("received 2")),
-        "sent once"
-    );
-    m.text("quit").await.expect("the last line is sent");
-    let last = shows(&m, |v| !v.running).await;
-    assert!(last.succeeded);
-    assert!(!last.lines.iter().any(|l| l.starts_with("received 2")));
-    assert_eq!(m.key(MirrorKey::Enter).await, Err(MirrorError::NotRunning));
-    assert_eq!(m.text("late").await, Err(MirrorError::NotRunning));
-    assert_eq!(m.choose(1).await, Err(MirrorError::NotRunning));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_menu_that_does_not_move_is_not_confirmed() {
-    // The program opens the browser itself: the app never does.
-    let spec = TerminalSpec {
-        opens_browser: true,
-        ..SPEC
-    };
-    let m = mirror("stuck", spec).await;
-    shows(&m, |v| v.options.len() == 3 && marked(v) == [1]).await;
-    assert_eq!(m.choose(2).await, Err(MirrorError::NotMoved));
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let view = m.view();
-    assert!(view.running && marked(&view) == [1]);
-    assert!(
-        !view.lines.iter().any(|l| l.starts_with("chosen")),
-        "Enter was not pressed"
-    );
-    // The choice the menu is on needs no move: Enter.
-    m.choose(1).await.expect("the selected choice is confirmed");
-    shows(&m, |v| has(v, "chosen: 1") && v.link.is_some()).await;
-    assert_eq!(m.link_to_open(), None, "the program opens its page itself");
-    assert!(m.link().is_some(), "the button still has it");
-    m.stop();
-    let last = shows(&m, |v| !v.running).await;
-    assert!(!last.succeeded);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_number_that_is_only_shown_is_entered_once() {
-    let m = mirror("plain", SPEC).await;
-    let first = shows(&m, |v| v.options.len() == 2).await;
-    assert!(marked(&first).is_empty());
-    // The prompt reads a line: the number shows, the choices stay, so
-    // Enter follows, once.
-    m.choose(2).await.expect("the choice is made");
-    shows(&m, |v| has(v, "received 1: 2")).await;
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    assert!(!m.view().lines.iter().any(|l| l.starts_with("received 2")));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_number_that_is_the_choice_gets_no_enter_after_it() {
-    let m = mirror("instant", SPEC).await;
-    let first = shows(&m, |v| v.options.len() == 2).await;
-    assert!(marked(&first).is_empty());
-    // The digit alone moves on: an Enter after it would answer the next
-    // screen's prompt with an empty line.
-    m.choose(2).await.expect("the choice is made");
-    shows(&m, |v| has(v, "chosen: 2")).await;
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    assert!(!m.view().lines.iter().any(|l| l.starts_with("received")));
-    // The keys of the step still reach it.
-    m.text("abc").await.expect("a text is sent");
-    shows(&m, |v| has(v, "received 1: abc")).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -789,14 +679,52 @@ async fn the_terminals_keys_text_and_paste_reach_the_program() {
     shows(&m, |v| has(v, "chosen: 2") || !v.running).await;
 }
 
+/// Needs Node on the PATH: a menu written as Node terminal libraries write
+/// one (raw stdin read as bytes, bracketed paste and keyboard-protocol
+/// requests at start), in the real pseudo-terminal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn escape_reaches_the_program() {
-    // The fake menu ends with code 0 on Escape.
-    let m = mirror("menu", SPEC).await;
-    shows(&m, |v| v.options.len() >= 2).await;
-    m.key(MirrorKey::Escape).await.expect("Escape is sent");
-    let end = shows(&m, |v| !v.running).await;
-    assert!(!end.running);
+#[ignore = "needs Node"]
+async fn a_raw_mode_menu_of_a_node_program_takes_the_keys() {
+    use cs_agent::cli::mirror::MirrorInput;
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake_raw_menu.mjs");
+    let spawn = Spawn {
+        program: "node".into(),
+        args: vec![script.into_os_string()],
+        env: std::env::vars_os().collect(),
+        cwd: std::env::temp_dir(),
+        stdin: None,
+    };
+    let m = Mirror::start(&spawn, SPEC, None)
+        .await
+        .expect("node starts in a pseudo-terminal");
+    shows(&m, |v| has(v, "> 1. First method")).await;
+    m.input(MirrorInput::Key(Key::Down)).await.expect("Down");
+    shows(&m, |v| has(v, "> 2. Second method")).await;
+    m.input(MirrorInput::Key(Key::Down)).await.expect("Down");
+    shows(&m, |v| has(v, "> 3. Third method")).await;
+    m.input(MirrorInput::Key(Key::Up)).await.expect("Up");
+    shows(&m, |v| has(v, "> 2. Second method")).await;
+    // A digit is typed text for the program, which selects with it.
+    m.input(MirrorInput::Text("1".into())).await.expect("digit");
+    shows(&m, |v| has(v, "> 1. First method")).await;
+    m.input(MirrorInput::Text("3".into())).await.expect("digit");
+    shows(&m, |v| has(v, "> 3. Third method")).await;
+    m.input(MirrorInput::Text("x\u{e9}".into()))
+        .await
+        .expect("text");
+    shows(&m, |v| has(v, "typed: x\u{e9}")).await;
+    // The program asked for bracketed paste: the two lines arrive as one
+    // paste, their line end as a carriage return.
+    m.input(MirrorInput::Paste("a\u{e9}\nb".into()))
+        .await
+        .expect("paste");
+    shows(&m, |v| has(v, "pasted: a\u{e9}|b")).await;
+    m.input(MirrorInput::Key(Key::Ctrl('c')))
+        .await
+        .expect("Ctrl+C");
+    shows(&m, |v| has(v, "typed: x\u{e9}^C")).await;
+    m.input(MirrorInput::Key(Key::Enter)).await.expect("Enter");
+    shows(&m, |v| has(v, "chosen: 3") || !v.running).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

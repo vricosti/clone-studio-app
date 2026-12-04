@@ -1315,8 +1315,6 @@ button.b-list-main { cursor: pointer; }
 .b-list.is-compact .b-list-actions button { flex: none; }
 .b-list.is-compact .b-list-actions button[data-lead="true"] { order: -1; }
 .btn.icon-only { padding: 4px; min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; }
-/* A key drawn as its icon: the height of the buttons beside it. */
-.btn.icon-only.key { min-width: var(--target); min-height: var(--target); padding: 0; }
 @media (max-width: 520px) {
   .b-list.is-compact .b-list-main { flex-direction: row; align-items: center; gap: 6px; }
   .b-list.is-compact .b-list-actions:not([hidden]) { padding-bottom: 0; }

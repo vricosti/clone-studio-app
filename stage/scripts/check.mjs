@@ -432,34 +432,6 @@ test('terminal: without `interactive` it takes no key and sends nothing', () => 
   assert.deepEqual(events, []);
 });
 
-test('button: iconOnly draws the icon alone and names it; any other button shows its label', () => {
-  const {r, scene, events} = mount();
-  const initial = node('stack', 'root', {}, [
-    node('button', 'up', {label: 'Up', icon: 'arrow-up', iconOnly: true}),
-    node('button', 'plain', {label: 'Keep', icon: 'check'}),
-    node('button', 'none', {label: 'Named', icon: 'no-such-icon', iconOnly: true}),
-  ]);
-  r.render(initial);
-  const [up, plain, none] = [...scene.querySelectorAll('button')];
-  assert.equal(up.textContent, '');
-  assert.ok(up.querySelector('svg'));
-  assert.equal(up.getAttribute('aria-label'), 'Up');
-  assert.equal(up.getAttribute('title'), 'Up');
-  // An icon without `iconOnly` changes nothing: the label, as before.
-  assert.equal(plain.textContent, 'Keep');
-  assert.equal(plain.querySelector('svg'), null);
-  assert.equal(plain.getAttribute('aria-label'), null);
-  // An icon the page does not draw: the label stays readable.
-  assert.equal(none.textContent, 'Named');
-  up.click();
-  assert.deepEqual(events.map((e) => [e.id, e.name]), [['up', 'press']]);
-  const patched = S.applyOps(initial, [{op: 'set', id: 'up', props: {icon: 'arrow-down', label: 'Down'}}]);
-  assert.ok(patched.ok);
-  r.render(patched.root);
-  assert.equal(up.getAttribute('aria-label'), 'Down');
-  assert.ok(up.querySelector('svg'));
-});
-
 test('terminal: runs are spans coloured from validated data, the text stays literal', () => {
   const {r, scene} = mount();
   const lines = ['<b>red</b> plain', 'é\u{1F600}x tail', '██ab', 'same'];

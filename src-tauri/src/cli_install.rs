@@ -894,12 +894,7 @@ pub async fn terminal_send(
     );
     sent.map_err(|e| match e {
         MirrorError::NotRunning | MirrorError::Write => stopped(),
-        MirrorError::NotMoved => ApiError::unavailable(cs_lang::tr!(
-            user_lang,
-            choose_brain::SIGN_IN_TERMINAL_NOT_MOVED,
-            name = vendor.name()
-        )),
-        MirrorError::NoSuchOption | MirrorError::InvalidText => ApiError::invalid(cs_lang::tr!(
+        MirrorError::InvalidText => ApiError::invalid(cs_lang::tr!(
             user_lang,
             choose_brain::CHOOSE_AN_ACTION_SHOWN
         )),
