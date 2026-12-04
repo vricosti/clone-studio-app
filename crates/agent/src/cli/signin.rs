@@ -693,6 +693,7 @@ mod tests {
         );
         assert!(v.link.is_some() && v.wants_code && v.code.is_none());
         assert!(methods(Vendor::Grok).is_empty());
+        assert!(methods(Vendor::Copilot).is_empty());
     }
 
     /// The methods are the vendors' own, in their order; one that was not
@@ -736,6 +737,7 @@ mod tests {
         assert_eq!(terminal(Vendor::Agy).unwrap().args, [] as [&str; 0]);
         assert_eq!(terminal(Vendor::Claude).unwrap().args, ["auth", "login"]);
         assert_eq!(terminal(Vendor::Grok), None);
+        assert_eq!(terminal(Vendor::Copilot), None);
     }
 
     /// The answers recorded from the program, signed in and signed out;
@@ -766,6 +768,7 @@ mod tests {
         assert_eq!(StatusCheck::of(Vendor::Claude), None);
         assert_eq!(StatusCheck::of(Vendor::Codex), None);
         assert_eq!(StatusCheck::of(Vendor::Grok), None);
+        assert_eq!(StatusCheck::of(Vendor::Copilot), None);
     }
 
     #[test]

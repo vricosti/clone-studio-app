@@ -223,7 +223,8 @@ pub trait BrainsHost: Send + Sync + 'static {
     fn open_settings(&self);
 
     /// The setup cards' programs (`claude-cli`, `codex-cli`, `agy-cli`,
-    /// `opencode-cli`, `grok-cli`) and what was found of each on this computer.
+    /// `opencode-cli`, `grok-cli`, `copilot-cli`) and what was found of each
+    /// on this computer.
     async fn clis(&self) -> Vec<(String, CliPresence)> {
         Vec::new()
     }

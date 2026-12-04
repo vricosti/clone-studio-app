@@ -40,6 +40,12 @@
 //! | Grok | `https://x.ai/cli/install.sh` (bash) | `https://x.ai/cli/install.ps1` | none official | docs.x.ai/build/overview |
 //! | Gemini | `npm install -g @google/gemini-cli` (Node 20+) | same | `brew install gemini-cli` | github.com/google-gemini/gemini-cli |
 //! | opencode | `https://opencode.ai/v2/install` (bash) | none (no supported package manager) | `brew install anomalyco/tap/opencode-v2`, `npm install -g @opencode/cli` | opencode.ai/docs |
+//! | GitHub Copilot CLI (`copilot`) | `brew install --cask copilot-cli` | `winget install GitHub.Copilot` | `npm install -g @github/copilot` (Node 22+) | docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli |
+//!
+//! GitHub Copilot CLI's documented script (`https://gh.io/copilot-install`,
+//! macOS and Linux) is left out: it redirects to `raw.githubusercontent.com`,
+//! a host that serves every account's files, so a host pin would not say
+//! the script is the vendor's.
 //!
 //! The same table gives the commands shown to a user who installs it
 //! themselves ([`Vendor::manual`]): a script as the one-liner its vendor
@@ -88,6 +94,8 @@ pub enum Vendor {
     Gemini,
     /// opencode (anomalyco): detected and installable, not a brain.
     Opencode,
+    /// GitHub Copilot CLI (`copilot`): detected and installable, not a brain.
+    Copilot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,12 +254,13 @@ pub struct InstallPlan {
 
 impl Vendor {
     /// Every CLI the app looks for.
-    pub const ALL: [Vendor; 6] = [
+    pub const ALL: [Vendor; 7] = [
         Self::Agy,
         Self::Claude,
         Self::Codex,
         Self::Opencode,
         Self::Grok,
+        Self::Copilot,
         Self::Gemini,
     ];
 
@@ -263,6 +272,7 @@ impl Vendor {
             Self::Grok => "grok",
             Self::Gemini => "gemini",
             Self::Opencode => "opencode",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -274,6 +284,7 @@ impl Vendor {
             "grok-cli" => Some(Self::Grok),
             "gemini-cli" => Some(Self::Gemini),
             "opencode-cli" => Some(Self::Opencode),
+            "copilot-cli" => Some(Self::Copilot),
             _ => None,
         }
     }
@@ -1392,6 +1403,26 @@ mod tests {
                 &all(),
                 Some("/bin/bash install.sh"),
             ),
+            (
+                Vendor::Copilot,
+                Os::Windows,
+                &all(),
+                Some("winget install --exact --id GitHub.Copilot"),
+            ),
+            (
+                Vendor::Copilot,
+                Os::MacOs,
+                &all(),
+                Some("brew install --cask copilot-cli"),
+            ),
+            (
+                Vendor::Copilot,
+                Os::Linux,
+                &npm_only,
+                Some("npm install -g @github/copilot"),
+            ),
+            // No script of it is run: nothing without a package manager.
+            (Vendor::Copilot, Os::Linux, &none, None),
         ];
         for (v, os, pre, want) in cases {
             let got = v.plan(*os, pre);
@@ -1542,6 +1573,30 @@ mod tests {
                 ],
             ),
             (Vendor::Opencode, Windows, &[]),
+            (
+                Vendor::Copilot,
+                MacOs,
+                &[
+                    "brew install --cask copilot-cli",
+                    "npm install -g @github/copilot",
+                ],
+            ),
+            (
+                Vendor::Copilot,
+                Linux,
+                &[
+                    "brew install --cask copilot-cli",
+                    "npm install -g @github/copilot",
+                ],
+            ),
+            (
+                Vendor::Copilot,
+                Windows,
+                &[
+                    "winget install GitHub.Copilot",
+                    "npm install -g @github/copilot",
+                ],
+            ),
         ];
         for v in Vendor::ALL {
             for os in Os::ALL {
@@ -1577,6 +1632,10 @@ mod tests {
         assert_eq!(Vendor::Grok.sign_in_command(), None);
         assert_eq!(Vendor::Codex.npm_package(), Some("@openai/codex"));
         assert_eq!(Vendor::Grok.npm_package(), None);
+        assert_eq!(Vendor::Copilot.sign_in_command(), None);
+        assert_eq!(Vendor::Copilot.npm_package(), Some("@github/copilot"));
+        assert_eq!(Vendor::for_choice("copilot-cli"), Some(Vendor::Copilot));
+        assert_eq!(Vendor::Copilot.program(), "copilot");
     }
 
     /// An old npm global: removed with its own Node's npm first on PATH

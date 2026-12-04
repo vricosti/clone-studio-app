@@ -345,6 +345,65 @@
       }
     },
     {
+      "id": "copilot-cli",
+      "vendor": "copilot",
+      "program": "copilot",
+      "name": "GitHub Copilot CLI",
+      "docs": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+      "ensure_path": true,
+      "install_dirs": {
+        "windows": [
+          "%LOCALAPPDATA%\\Microsoft\\WinGet\\Links",
+          "%APPDATA%\\npm"
+        ],
+        "linux": [
+          "~/.local/bin",
+          "/usr/local/bin"
+        ],
+        "macos_arm64": [
+          "~/.local/bin",
+          "/opt/homebrew/bin",
+          "/usr/local/bin"
+        ],
+        "macos_x86_64": [
+          "~/.local/bin",
+          "/usr/local/bin"
+        ]
+      },
+      "methods": {
+        "windows": [
+          {
+            "kind": "winget",
+            "id": "GitHub.Copilot"
+          },
+          {
+            "kind": "npm",
+            "package": "@github/copilot"
+          }
+        ],
+        "macos": [
+          {
+            "kind": "homebrew",
+            "args": ["install", "--cask", "copilot-cli"]
+          },
+          {
+            "kind": "npm",
+            "package": "@github/copilot"
+          }
+        ],
+        "linux": [
+          {
+            "kind": "homebrew",
+            "args": ["install", "--cask", "copilot-cli"]
+          },
+          {
+            "kind": "npm",
+            "package": "@github/copilot"
+          }
+        ]
+      }
+    },
+    {
       "id": "gemini-cli",
       "vendor": "gemini",
       "program": "gemini",
