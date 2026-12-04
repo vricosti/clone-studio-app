@@ -104,8 +104,6 @@ export const ja: Strings = {
       transcribing: '音声認識を実行中です。まもなく完了します。',
       cloning: 'ボイスを作成中です。完了してからこのページを離れてください。',
       generating: '音声を生成中です。完了してからこのページを離れてください。',
-      comparing:
-        '音声認識モデルを比較中です。比較の完了を待つか、キャンセルしてからこのページを離れてください。',
       answering:
         'アシスタントが応答中です。完了を待つか、「停止」を押してからこのページを離れてください。',
     },
@@ -705,7 +703,7 @@ export const ja: Strings = {
 
     sttTitle: '音声認識',
     sttLead:
-      '口述や、自由に話したテイクを書き取ります。一度に使うモデルは 1 つです。いくつかインストールして、下で比較できます。',
+      '口述や、自由に話したテイクを書き取ります。一度に使うモデルは 1 つです。',
     installedTitle: 'インストール済み',
     availableTitle: (n) => `インストール可能（${n}）`,
     inUse: '使用中',
@@ -724,45 +722,12 @@ export const ja: Strings = {
     languagesCount: (n) => `${n} 言語`,
     detectsLanguage:
       '言語を自動検出します。ごく短いクリップは別の言語として認識されることがあります',
-    detectsLanguageTag: '言語を自動検出',
     listError: '音声認識モデルを読み込めませんでした。',
     actionError: '変更できませんでした。',
     timing: (secs, model, load) =>
       load === null
         ? `${model} により ${secs} で文字起こし`
         : `${model} により ${secs} で文字起こし（読み込み ${load}）`,
-
-    compareTitle: '比較',
-    compareLead:
-      '短いテストテイクを録音し、複数のモデルに文字起こしさせます。テキストを並べて読めば忠実度を判断でき、時間はこのコンピュータでの速度を示します。',
-    takeRecord: 'テストテイクを録音',
-    takeHint: '口述するように 1〜2 文話してください（30 秒まで）。',
-    takeLength: (d) => `テストテイク：${d}`,
-    takeLost: '「生成」での口述によりテストテイクが置き換えられました。新しく録音してください。',
-    languageLabel: '話した言語',
-    languageChoose: '選択…',
-    modelsLabel: '比較するモデル',
-    modelsNone: '比較するには、上でモデルをインストールしてください。',
-    run: (n) => (n === 1 ? '1 つのモデルで文字起こし' : `${n} 個のモデルを比較`),
-    needTake: '先にテストテイクを録音してください。',
-    needLanguage: 'テイクで話した言語を選んでください。',
-    needModel: 'モデルを 1 つ以上選択してください。',
-    cancelling: 'キャンセルしています…',
-    progress: (n, total, model) => `モデル ${n}/${total}：${model}`,
-    resultsTitle: '結果',
-    resultsOf: (d, language) => `${d} のテストテイク（${language}）`,
-    diffHint: (model) =>
-      `使用中のモデル ${model} のテキストと異なる単語が強調表示されます。`,
-    waiting: '待機中',
-    running: '文字起こし中…',
-    cancelled: 'キャンセル済み',
-    failed: '失敗',
-    nothingRecognised: '何も認識されませんでした。',
-    fastest: '最速',
-    speed: (secs, audio, ratio) => `音声 ${audio} に ${secs}、実時間の ${ratio}`,
-    load: (secs) => `モデルの読み込み ${secs}`,
-    useThis: 'このモデルを使用',
-    compareError: '比較を実行できませんでした。',
 
     ttsTitle: 'ボイスモデル（音声合成）',
     ttsLead:

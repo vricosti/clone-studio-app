@@ -87,8 +87,6 @@ export const ko: Strings = {
       transcribing: '음성 인식이 진행 중입니다. 곧 완료됩니다.',
       cloning: '음성을 만드는 중입니다. 준비가 끝난 후 이 페이지를 떠나세요.',
       generating: '오디오를 생성하는 중입니다. 준비가 끝난 후 이 페이지를 떠나세요.',
-      comparing:
-        '음성 인식 모델을 비교하는 중입니다. 이 페이지를 떠나기 전에 비교가 끝날 때까지 기다리거나 취소하세요.',
       answering:
         '어시스턴트가 답변하는 중입니다. 이 페이지를 떠나기 전에 끝날 때까지 기다리거나 중지를 누르세요.',
     },
@@ -687,7 +685,7 @@ export const ko: Strings = {
 
     sttTitle: '음성 인식',
     sttLead:
-      '받아쓰기와 자유롭게 말한 녹음을 텍스트로 옮깁니다. 한 번에 하나의 모델만 사용합니다. 몇 개를 설치하면 아래에서 비교할 수 있습니다.',
+      '받아쓰기와 자유롭게 말한 녹음을 텍스트로 옮깁니다. 한 번에 하나의 모델만 사용합니다.',
     installedTitle: '설치됨',
     availableTitle: (n) => `설치 가능(${n})`,
     inUse: '사용 중',
@@ -706,45 +704,12 @@ export const ko: Strings = {
     languagesCount: (n) => `${n}개 언어`,
     detectsLanguage:
       '언어를 스스로 감지하며, 매우 짧은 클립은 다른 언어로 나올 수 있음',
-    detectsLanguageTag: '언어 자동 감지',
     listError: '음성 인식 모델을 불러올 수 없습니다.',
     actionError: '변경할 수 없습니다.',
     timing: (secs, model, load) =>
       load === null
         ? `${model}(으)로 ${secs} 만에 전사함`
         : `${model}(으)로 ${secs} 만에 전사함(모델 로드 ${load})`,
-
-    compareTitle: '비교',
-    compareLead:
-      '짧은 테스트 녹음을 한 다음 여러 모델이 전사하게 하세요. 텍스트를 위아래로 비교해 충실도를 판단하고, 시간으로 이 컴퓨터에서의 속도를 확인하세요.',
-    takeRecord: '테스트 녹음',
-    takeHint: '받아쓰기할 때처럼 한두 문장을 최대 30초까지 말하세요.',
-    takeLength: (d) => `테스트 녹음: ${d}`,
-    takeLost: '생성 화면의 받아쓰기가 테스트 녹음을 대체했습니다. 새로 녹음하세요.',
-    languageLabel: '말한 언어',
-    languageChoose: '선택…',
-    modelsLabel: '비교할 모델',
-    modelsNone: '비교하려면 위에서 모델을 설치하세요.',
-    run: (n) => (n === 1 ? '모델 1개로 전사' : `모델 ${n}개 비교`),
-    needTake: '먼저 테스트 녹음을 하세요.',
-    needLanguage: '녹음에서 말한 언어를 선택하세요.',
-    needModel: '모델을 하나 이상 선택하세요.',
-    cancelling: '취소하는 중…',
-    progress: (n, total, model) => `모델 ${n}/${total}: ${model}`,
-    resultsTitle: '결과',
-    resultsOf: (d, language) => `${d} 길이의 테스트 녹음, ${language}`,
-    diffHint: (model) =>
-      `현재 사용 중인 모델 ${model}의 텍스트와 다른 단어가 강조 표시됩니다.`,
-    waiting: '대기 중',
-    running: '전사하는 중…',
-    cancelled: '취소됨',
-    failed: '실패',
-    nothingRecognised: '인식된 내용이 없습니다.',
-    fastest: '가장 빠름',
-    speed: (secs, audio, ratio) => `오디오 ${audio}에 ${secs}, 실시간 대비 ${ratio}`,
-    load: (secs) => `모델 로드 ${secs}`,
-    useThis: '이 모델 사용',
-    compareError: '비교를 실행할 수 없습니다.',
 
     ttsTitle: '음성 모델(텍스트 음성 변환)',
     ttsLead:

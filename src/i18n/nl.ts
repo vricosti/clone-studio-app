@@ -74,9 +74,6 @@ export const nl: Strings = {
         'Er wordt een stem gemaakt. Je kunt deze pagina verlaten zodra die klaar is.',
       generating:
         'Er wordt audio gegenereerd. Je kunt deze pagina verlaten zodra die klaar is.',
-      comparing:
-        'Er worden spraakherkenningsmodellen vergeleken. Wacht tot de ' +
-        'vergelijking klaar is of annuleer haar voordat je deze pagina verlaat.',
       answering:
         'De assistent is aan het antwoorden. Wacht tot die klaar is, of druk ' +
         'op Stoppen voordat je deze pagina verlaat.',
@@ -770,7 +767,7 @@ export const nl: Strings = {
     sttTitle: 'Spraakherkenning',
     sttLead:
       'Schrijft je dictaten en vrij gesproken opnames uit. Er is steeds één ' +
-      'model actief; installeer er een paar om ze hieronder te vergelijken.',
+      'model actief.',
     installedTitle: 'Geïnstalleerd',
     availableTitle: (n) => `Beschikbaar om te installeren (${n})`,
     inUse: 'Actief',
@@ -790,49 +787,12 @@ export const nl: Strings = {
     languagesCount: (n) => `${n} talen`,
     detectsLanguage:
       'herkent de taal zelf; een heel korte clip kan in een andere taal uitkomen',
-    detectsLanguageTag: 'herkent de taal',
     listError: 'De spraakherkenningsmodellen konden niet worden geladen.',
     actionError: 'De wijziging kon niet worden doorgevoerd.',
     timing: (secs, model, load) =>
       load === null
         ? `Uitgeschreven in ${secs} door ${model}`
         : `Uitgeschreven in ${secs} door ${model}, na ${load} laden`,
-
-    compareTitle: 'Vergelijken',
-    compareLead:
-      'Neem een korte testopname op en laat meerdere modellen die uitschrijven. ' +
-      'Lees de teksten onder elkaar om de nauwkeurigheid te beoordelen; de ' +
-      'tijden tonen de snelheid op deze computer.',
-    takeRecord: 'Testopname maken',
-    takeHint: 'Zeg een of twee zinnen zoals je ze zou dicteren, tot 30 seconden.',
-    takeLength: (d) => `Testopname: ${d}`,
-    takeLost:
-      'Een dictaat in Genereren heeft de testopname vervangen. Neem een nieuwe op.',
-    languageLabel: 'Gesproken taal',
-    languageChoose: 'Kiezen…',
-    modelsLabel: 'Te vergelijken modellen',
-    modelsNone: 'Installeer hierboven een model om het te vergelijken.',
-    run: (n) => (n === 1 ? 'Uitschrijven met 1 model' : `${n} modellen vergelijken`),
-    needTake: 'Maak eerst een testopname.',
-    needLanguage: 'Kies de taal die in de opname wordt gesproken.',
-    needModel: 'Vink minstens één model aan.',
-    cancelling: 'Annuleren…',
-    progress: (n, total, model) => `Model ${n} van ${total}: ${model}`,
-    resultsTitle: 'Resultaten',
-    resultsOf: (d, language) => `Testopname van ${d}, in het ${language}`,
-    diffHint: (model) =>
-      `Woorden die afwijken van de tekst van ${model}, het actieve model, zijn gemarkeerd.`,
-    waiting: 'Wacht',
-    running: 'Bezig met uitschrijven…',
-    cancelled: 'Geannuleerd',
-    failed: 'Mislukt',
-    nothingRecognised: 'Er is niets herkend.',
-    fastest: 'Snelst',
-    speed: (secs, audio, ratio) =>
-      `${secs} voor ${audio} audio, ${ratio} realtime`,
-    load: (secs) => `model geladen in ${secs}`,
-    useThis: 'Dit model gebruiken',
-    compareError: 'De vergelijking kon niet worden uitgevoerd.',
 
     ttsTitle: 'Stemmodellen (spraaksynthese)',
     ttsLead:

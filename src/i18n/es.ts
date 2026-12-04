@@ -76,9 +76,6 @@ export const es: Strings = {
         'Se está creando una voz. Podrás salir de esta página cuando esté lista.',
       generating:
         'Se está generando un audio. Podrás salir de esta página cuando esté listo.',
-      comparing:
-        'Se están comparando modelos de reconocimiento de voz. Espera a que ' +
-        'termine la comparación o cancélala antes de salir de esta página.',
       answering:
         'El asistente está respondiendo. Espera a que termine, o pulsa ' +
         'Detener antes de salir de esta página.',
@@ -772,7 +769,7 @@ export const es: Strings = {
     sttTitle: 'Reconocimiento de voz',
     sttLead:
       'Transcribe tus dictados y las tomas en las que hablas libremente. Solo ' +
-      'hay un modelo activo a la vez; instala varios para compararlos abajo.',
+      'hay un modelo activo a la vez.',
     installedTitle: 'Instalados',
     availableTitle: (n) => `Disponibles para instalar (${n})`,
     inUse: 'Activo',
@@ -792,50 +789,12 @@ export const es: Strings = {
     languagesCount: (n) => `${n} idiomas`,
     detectsLanguage:
       'detecta el idioma por sí mismo; un clip muy corto puede salir en otro idioma',
-    detectsLanguageTag: 'detecta el idioma',
     listError: 'No se pudieron cargar los modelos de reconocimiento de voz.',
     actionError: 'No se pudo hacer el cambio.',
     timing: (secs, model, load) =>
       load === null
         ? `Transcrito en ${secs} por ${model}`
         : `Transcrito en ${secs} por ${model}, tras cargarlo en ${load}`,
-
-    compareTitle: 'Comparar',
-    compareLead:
-      'Graba una toma de prueba corta y deja que varios modelos la transcriban. ' +
-      'Lee sus textos uno debajo de otro para juzgar la fidelidad; los tiempos ' +
-      'muestran la rapidez en este ordenador.',
-    takeRecord: 'Grabar una toma de prueba',
-    takeHint: 'Di una o dos frases como si las dictaras, hasta 30 segundos.',
-    takeLength: (d) => `Toma de prueba: ${d}`,
-    takeLost:
-      'Un dictado en Generar ha sustituido la toma de prueba. Graba una nueva.',
-    languageLabel: 'Idioma hablado',
-    languageChoose: 'Elegir…',
-    modelsLabel: 'Modelos que comparar',
-    modelsNone: 'Instala un modelo arriba para compararlo.',
-    run: (n) => (n === 1 ? 'Transcribir con 1 modelo' : `Comparar ${n} modelos`),
-    needTake: 'Graba primero una toma de prueba.',
-    needLanguage: 'Elige el idioma hablado en la toma.',
-    needModel: 'Marca al menos un modelo.',
-    cancelling: 'Cancelando…',
-    progress: (n, total, model) => `Modelo ${n} de ${total}: ${model}`,
-    resultsTitle: 'Resultados',
-    resultsOf: (d, language) =>
-      `Toma de prueba de ${d}, en ${language.toLocaleLowerCase('es')}`,
-    diffHint: (model) =>
-      `Las palabras que difieren del texto de ${model}, el modelo activo, están resaltadas.`,
-    waiting: 'En espera',
-    running: 'Transcribiendo…',
-    cancelled: 'Cancelado',
-    failed: 'Error',
-    nothingRecognised: 'No se ha reconocido nada.',
-    fastest: 'El más rápido',
-    speed: (secs, audio, ratio) =>
-      `${secs} para ${audio} de audio, ${ratio} el tiempo real`,
-    load: (secs) => `modelo cargado en ${secs}`,
-    useThis: 'Usar este modelo',
-    compareError: 'No se pudo hacer la comparación.',
 
     ttsTitle: 'Modelos de voz (síntesis)',
     ttsLead:

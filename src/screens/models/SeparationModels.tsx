@@ -34,7 +34,6 @@ function ModelRow({
   notes,
   install,
   installBusy,
-  locked,
   onInstall,
   onCancelInstall,
   onRemove,
@@ -44,7 +43,6 @@ function ModelRow({
   notes: ReactNode;
   install: SlotInstall | null;
   installBusy: boolean;
-  locked: boolean;
   onInstall: () => void;
   onCancelInstall: () => void;
   onRemove: () => void;
@@ -73,9 +71,9 @@ function ModelRow({
               type="button"
               className="button button-ghost button-icon button-delete"
               onClick={() => {
-                if (!locked && !installBusy) onRemove();
+                if (!installBusy) onRemove();
               }}
-              aria-disabled={locked || installBusy}
+              aria-disabled={installBusy}
               aria-label={`${t.remove}: ${model.name}`}
               title={t.remove}>
               <Icon name="trash" />
@@ -126,8 +124,6 @@ interface SlotProps {
   install: SlotInstall | null;
   /** A download of any kind runs: the backend takes one at a time. */
   installBusy: boolean;
-  /** Something else uses the install slot: no removal. */
-  locked: boolean;
   onInstall: (id: string) => void;
   onCancelInstall: () => void;
 }
@@ -166,7 +162,6 @@ export function SpeakerModel({
           }
           install={slot.install}
           installBusy={slot.installBusy}
-          locked={slot.locked}
           onInstall={() => slot.onInstall(model.id)}
           onCancelInstall={slot.onCancelInstall}
           onRemove={() => removal.ask(model)}
@@ -236,7 +231,6 @@ export function IsolationModels({
             }
             install={slot.install}
             installBusy={slot.installBusy}
-            locked={slot.locked}
             onInstall={() => slot.onInstall(m.id)}
             onCancelInstall={slot.onCancelInstall}
             onRemove={() => removal.ask(m)}

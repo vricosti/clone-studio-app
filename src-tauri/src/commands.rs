@@ -5,9 +5,8 @@ use cs_audio::{AudioEngine, AudioError, Clip, DeviceInfo, Level};
 use cs_engine::{AudioFileInfo, CleanerInfo, FileSource, FileStatus, Provenance, ReferenceSource};
 use cs_engine::{
     CancellationToken, CloneTarget, EngineError, GenerateOptions, ImportProgress, ModelId,
-    ModelInfo, ModelProgress, RefText, SetupProgress, SttCompareProgress, SttComparison,
-    SttModelInfo, SttModelProgress, Transcription, VideoSource, VoiceMeta, VoiceProgress,
-    VoiceStage, WHISPER_SAMPLE_RATE,
+    ModelInfo, ModelProgress, RefText, SetupProgress, SttModelInfo, SttModelProgress,
+    Transcription, VideoSource, VoiceMeta, VoiceProgress, VoiceStage, WHISPER_SAMPLE_RATE,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -35,7 +34,6 @@ pub const EV_IMPORT_PROGRESS: &str = "import://progress";
 pub const EV_VOICE_MODELS_CHANGED: &str = "voice-models://changed";
 pub const EV_MODEL_PROGRESS: &str = "model://progress";
 pub const EV_STT_MODEL_PROGRESS: &str = "stt-model://progress";
-pub const EV_STT_COMPARE_PROGRESS: &str = "stt-compare://progress";
 pub const EV_CLEAN_PROGRESS: &str = "clean://progress";
 pub const EV_CLEANER_PROGRESS: &str = "cleaner://progress";
 
@@ -1025,62 +1023,6 @@ pub(crate) fn stt_input(slot: Slot, take: Clip) -> Result<Vec<f32>> {
         Slot::Dictation | Slot::Message => take,
     };
     Ok(clip.resample(WHISPER_SAMPLE_RATE)?.samples)
-}
-
-/// The text a comparison row shows: what a transcription command would
-/// return for the same output (see `voices::usable_transcript`).
-fn usable_row(mut row: SttComparison) -> SttComparison {
-    row.text = row.text.map(|t| voices::usable_transcript(&t));
-    row
-}
-
-/// Transcribes the clip in `slot` with each model of `model_ids`, in order,
-/// on identical samples. One comparison at a time; `cancel_stt_comparison`
-/// stops it.
-#[tauri::command]
-pub async fn compare_stt_models(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    slot: Slot,
-    language: String,
-    model_ids: Vec<String>,
-) -> Result<Vec<SttComparison>> {
-    check_language(&language)?;
-    if model_ids.is_empty() {
-        return Err(Error::InvalidArgument("no model to compare".into()));
-    }
-    if let Some(dup) = model_ids
-        .iter()
-        .enumerate()
-        .find(|(i, id)| model_ids[..*i].contains(id))
-    {
-        return Err(Error::InvalidArgument(format!(
-            "model {:?} listed twice",
-            dup.1
-        )));
-    }
-    let (_guard, token) =
-        TaskGuard::start(&state.stt_compare).ok_or(Error::SttComparisonRunning)?;
-    let take = clip(&state, slot)?;
-    let samples = blocking(move || stt_input(slot, take)).await??;
-    let progress_app = app.clone();
-    let progress = move |mut p: SttCompareProgress| {
-        p.result = p.result.map(usable_row);
-        emit(&progress_app, EV_STT_COMPARE_PROGRESS, p)
-    };
-    let rows = unless_cancelled(
-        state
-            .engine
-            .compare_stt(samples, Some(language), model_ids, &progress, &token)
-            .await,
-        &token,
-    )?;
-    Ok(rows.into_iter().map(usable_row).collect())
-}
-
-#[tauri::command]
-pub fn cancel_stt_comparison(state: State<'_, AppState>) {
-    TaskGuard::cancel(&state.stt_compare);
 }
 
 // ---------------------------------------------------------------- audio
@@ -2795,22 +2737,8 @@ mod tests {
     }
 
     #[test]
-    fn stt_events_and_rows_match_api_ts() {
+    fn stt_events_match_api_ts() {
         assert_eq!(EV_STT_MODEL_PROGRESS, "stt-model://progress");
-        assert_eq!(EV_STT_COMPARE_PROGRESS, "stt-compare://progress");
-        let row = usable_row(SttComparison {
-            model_id: "whisper-base".into(),
-            audio_secs: 2.0,
-            text: Some(" [BLANK_AUDIO] ".into()),
-            load_secs: Some(0.4),
-            transcribe_secs: Some(0.1),
-            error: None,
-        });
-        assert_eq!(row.text.as_deref(), Some(""));
-        assert_eq!(
-            Error::SttComparisonRunning.to_string(),
-            "A speech-to-text comparison is already running."
-        );
         let e = Error::from(EngineError::SttModelActive("Whisper base".into())).to_string();
         assert_eq!(
             e,

@@ -72,7 +72,7 @@ function InstalledRow({
   model: SttModelInfo;
   /** The only model installed: it cannot go. */
   onlyOne: boolean;
-  /** A comparison or a selection runs. */
+  /** A selection runs. */
   locked: boolean;
   /** The backend refuses removals while a download runs. */
   installBusy: boolean;
@@ -130,13 +130,12 @@ function InstalledRow({
 /**
  * The speech-to-text models: installed ones first, with the one in use
  * marked, then the others under a disclosure so that a long registry does
- * not push the comparison out of sight.
+ * not push the installed ones out of sight.
  */
 export function SttModels({
   models,
   install,
   installBusy,
-  locked,
   selecting,
   onInstall,
   onCancelInstall,
@@ -147,8 +146,6 @@ export function SttModels({
   install: SttInstall | null;
   /** A download of any kind runs: the backend takes one at a time. */
   installBusy: boolean;
-  /** A comparison runs: no removal, no selection. */
-  locked: boolean;
   selecting: SttModelId | null;
   onInstall: (id: SttModelId) => void;
   onCancelInstall: () => void;
@@ -161,7 +158,7 @@ export function SttModels({
     [['in-use', (m) => m.active]],
   );
   const available = models.filter((m) => !m.installed);
-  // Comparing needs two models: show what can be installed until then.
+  // With a single model installed, show what can be installed.
   const [open, setOpen] = useState(installed.length < 2);
   const [removing, setRemoving] = useState<SttModelInfo | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -192,7 +189,7 @@ export function SttModels({
             key={m.id}
             model={m}
             onlyOne={installed.length === 1}
-            locked={locked || selecting !== null}
+            locked={selecting !== null}
             installBusy={installBusy}
             selecting={selecting === m.id}
             onUse={() => onUse(m.id)}

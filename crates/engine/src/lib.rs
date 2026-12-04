@@ -70,8 +70,7 @@ pub use media::AudioFileInfo;
 pub use media::{ImportProgressFn, ImportedAudio, MediaImporter, MediaOptions};
 pub use progress::{
     ImportProgress, ImportStage, LlmModelProgress, ModelProgress, ResidencyEvent, SetupProgress,
-    SetupStep, StepStatus, SttCompareProgress, SttCompareStatus, SttModelProgress, UnloadReason,
-    VoiceProgress, VoiceStage,
+    SetupStep, StepStatus, SttModelProgress, UnloadReason, VoiceProgress, VoiceStage,
 };
 pub use registry::{CloneFacts, CloneState, Component, ModelId, ModelInfo};
 pub use sidecar::{DevicePreference, LoadInfo};
@@ -80,8 +79,8 @@ pub use stt::junk::{
 };
 pub use stt::vad::SileroVad;
 pub use stt::{
-    DEFAULT_STT_MODEL, SttComparison, SttEngine, SttModel, SttModelInfo, Transcriber,
-    Transcription, WHISPER_SAMPLE_RATE,
+    DEFAULT_STT_MODEL, SttEngine, SttModel, SttModelInfo, Transcriber, Transcription,
+    WHISPER_SAMPLE_RATE,
 };
 pub use tokio_util::sync::CancellationToken;
 pub use tts::{

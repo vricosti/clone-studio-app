@@ -2596,129 +2596,6 @@ progress.bar-thin::-webkit-progress-value {
   color: var(--muted);
 }
 
-.compare-options {
-  display: grid;
-  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.compare-models {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.compare-models > legend {
-  padding: 0;
-}
-
-.compare-checks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 6px 16px;
-  margin-top: 6px;
-}
-
-.compare-check {
-  font-size: 0.92rem;
-}
-
-.compare-check > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.compare-models:disabled .compare-check {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.results {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.results-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-}
-
-.results-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 650;
-}
-
-.results-hint {
-  margin: 0;
-}
-
-.result-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.result {
-  padding: 12px 10px 12px 14px;
-}
-
-.result + .result {
-  border-top: 1px solid var(--border);
-}
-
-.result-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-height: 30px;
-}
-
-.result-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-/* What the user judges fidelity on: easy to read and to select. */
-.result-text {
-  margin: 6px 0 0;
-  font-family: var(--font-read);
-  font-size: 1.08rem;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-.result-status,
-.result-meta {
-  margin: 4px 0 0;
-}
-
-.result-error {
-  margin: 6px 0 0;
-  color: var(--danger);
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
-}
-
-.diff-word {
-  padding: 0 1px;
-  border-radius: 3px;
-  background: var(--warning-soft);
-  color: inherit;
-  box-shadow: inset 0 -1.5px 0 var(--warning);
-}
-
 .timing {
   display: block;
 }
@@ -2746,9 +2623,6 @@ progress.bar-thin::-webkit-progress-value {
   }
   .model-row-size {
     flex: 1;
-  }
-  .compare-options {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

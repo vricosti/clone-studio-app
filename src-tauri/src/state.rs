@@ -28,8 +28,6 @@ pub struct AppState {
     pub import: Mutex<Option<CancellationToken>>,
     /// Token of the running `clean_reference`; `None` when none runs.
     pub clean: Mutex<Option<CancellationToken>>,
-    /// Token of the running speech-to-text comparison; `None` when none runs.
-    pub stt_compare: Mutex<Option<CancellationToken>>,
     /// The UI asked for the level monitor (cs-audio does not expose it).
     pub monitor_on: AtomicBool,
     /// Generated audios of every voice, on disk.
@@ -86,7 +84,6 @@ impl AppState {
             installation: Default::default(),
             import: Mutex::new(None),
             clean: Mutex::new(None),
-            stt_compare: Mutex::new(None),
             monitor_on: AtomicBool::new(false),
             generated: Arc::new(GeneratedStore::new(data_dir.join("generated"))),
             device_fallback: Default::default(),

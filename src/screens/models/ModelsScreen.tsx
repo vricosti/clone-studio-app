@@ -25,7 +25,7 @@ import {
 } from '../../lib/api';
 import {errorMessage} from '../../lib/format';
 import {assistantPreset, currentModelId} from '../../lib/models';
-import {useBackendEvent, type BusyReason} from '../../lib/hooks';
+import {useBackendEvent} from '../../lib/hooks';
 import {Icon} from '../../components/Icon';
 import {isInstalling, useInstallationStatus} from '../../components/InstallationProgress';
 import {Notice} from '../../components/Notice';
@@ -34,7 +34,6 @@ import {strings} from '../../i18n';
 import {pickModel, useModelInstall, type ModelInstall} from '../newVoice/ModelPicker';
 import {useCleanerInstall} from '../newVoice/useCleanerInstall';
 import {CleanerModels} from './CleanerModels';
-import {CompareSection} from './CompareSection';
 import {IsolationModels, SpeakerModel} from './SeparationModels';
 import {SttModels} from './SttModels';
 import {TtsModels} from './TtsModels';
@@ -61,12 +60,10 @@ export function ModelsScreen({
   lastModelId,
   voices,
   assistantVoiceId,
-  dictationEpoch,
   onModelsChanged,
   reloadModels,
   onSttModelsChanged,
   onSettingsChanged,
-  onBusy,
   onOpenAssistantSettings,
 }: {
   /** False while the destination is hidden. */
@@ -78,14 +75,11 @@ export function ModelsScreen({
   /** The voices and the assistant's: its model is listed first. */
   voices: Voice[];
   assistantVoiceId: string | null;
-  /** Bumped by every dictation in Generate, which shares the clip slot. */
-  dictationEpoch: number;
   onModelsChanged: (models: ModelInfo[]) => void;
   reloadModels: () => Promise<void>;
   onSttModelsChanged: (models: SttModelInfo[]) => void;
   /** The default voice model changed: reload the settings. */
   onSettingsChanged: () => Promise<unknown>;
-  onBusy: (reason: BusyReason | null) => void;
   /** The assistant's language models are managed in its own settings. */
   onOpenAssistantSettings: () => void;
 }) {
@@ -93,7 +87,6 @@ export function ModelsScreen({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<SttModelId | null>(null);
   const [savingDefault, setSavingDefault] = useState<ModelId | null>(null);
-  const [comparing, setComparing] = useState(false);
   const [llmModels, setLlmModels] = useState<LlmModelInfo[] | null>(null);
   /** A voice model download started elsewhere ("New voice"), seen by its events. */
   const [foreign, setForeign] = useState<ModelInstall | null>(null);
@@ -267,7 +260,6 @@ export function ModelsScreen({
           models={sttModels}
           install={stt.install}
           installBusy={installBusy}
-          locked={comparing}
           selecting={selecting}
           onInstall={startStt}
           onCancelInstall={stt.cancel}
@@ -275,16 +267,6 @@ export function ModelsScreen({
           onChanged={onSttModelsChanged}
         />
       </section>
-
-      <CompareSection
-        models={sttModels}
-        active={active}
-        dictationEpoch={dictationEpoch}
-        selecting={selecting}
-        onUse={use}
-        onBusy={onBusy}
-        onComparing={setComparing}
-      />
 
       <section className="models-section" aria-labelledby={`${id}-tts`}>
         <h2 id={`${id}-tts`} className="section-title">
@@ -323,7 +305,6 @@ export function ModelsScreen({
             capability={cleaning}
             install={cleaner.install}
             installBusy={installBusy}
-            locked={comparing}
             onInstall={(cleanerId) => {
               setActionError(null);
               void cleaner.start(cleanerId);
@@ -344,7 +325,6 @@ export function ModelsScreen({
             models={isolation}
             install={isolationInstall.install}
             installBusy={slotBusy}
-            locked={comparing}
             onInstall={(modelId) => {
               setActionError(null);
               isolationInstall.start(modelId);
@@ -365,7 +345,6 @@ export function ModelsScreen({
             model={speaker}
             install={speakerInstall.install}
             installBusy={slotBusy}
-            locked={comparing}
             onInstall={(modelId) => {
               setActionError(null);
               speakerInstall.start(modelId);

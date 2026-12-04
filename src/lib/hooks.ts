@@ -78,7 +78,6 @@ export type BusyReason =
   | 'transcribing'
   | 'cloning'
   | 'generating'
-  | 'comparing'
   /** The assistant is thinking, using a tool or speaking. */
   | 'answering';
 
