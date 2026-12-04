@@ -185,6 +185,7 @@ impl BrainsHost for Brains {
                 command: "codex login".into(),
                 methods: Vec::new(),
                 left: None,
+                terminal: false,
             }));
         }
         Ok(CliCheck::Install(Box::new(CliInstall {

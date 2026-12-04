@@ -23,6 +23,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 html5ever = "0.40"
 idna = "1"
 log = "0.4"
+# The sign-in step runs a vendor CLI in a pseudo-terminal (ConPTY on Windows,
+# a Unix pty elsewhere) and mirrors its screen (cli/pty.rs). MIT.
+portable-pty = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "http2"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -33,6 +36,8 @@ thiserror = "2"
 toml = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs"] }
 tokio-util = "0.7"
+# Columns a character takes on the mirrored terminal screen (cli/screen.rs).
+unicode-width = "0.2"
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
@@ -54,6 +59,8 @@ windows = { version = "0.62", features = [
 ] }
 
 [dev-dependencies]
+# Raw-mode key reading for the fake menu program of the pty tests only.
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
 hound = "3"
 # A tiny HTTP server for the provider tests (fixtures over real sockets).
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }

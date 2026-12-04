@@ -348,6 +348,12 @@ pub struct Step {
     /// field only (the page's clipboard API, else the host's own read,
     /// [`WorkflowHost::clipboard_text`]); never submitted.
     pub paste: Vec<&'static str>,
+    /// The step mirrors another program's screen and its controls press
+    /// that program's keys (a vendor program's own sign-in): only the
+    /// user's own click or typing on the page answers it. The engine
+    /// refuses every answer, value or press of a model there, and the
+    /// model reads none of its actions but Back and Cancel.
+    pub mirror: bool,
 }
 
 impl Step {
@@ -379,6 +385,7 @@ impl Step {
             record_now: false,
             multi: None,
             paste: Vec::new(),
+            mirror: false,
         }
     }
 
@@ -803,6 +810,22 @@ pub trait Workflow: Send + Sync {
     /// Cancelled, failed or abandoned: remove what it made.
     async fn cleanup(&mut self, ctx: &Ctx<'_>);
 
+    /// The step shown mirrors something that changes by itself (another
+    /// program's screen): a wait, of a few seconds at most, for its next
+    /// change, with its own pause first (it bounds how often the step is
+    /// shown again). The engine then calls [`Self::refresh`]. `None`, the
+    /// default: nothing to watch.
+    fn watch(&self) -> Option<Watch> {
+        None
+    }
+
+    /// Reads again what [`Self::watch`] waited for. True when the step
+    /// changed: it is shown again (only what changed is sent to the
+    /// page), and a progress step it moved to runs.
+    async fn refresh(&mut self, _ctx: &Ctx<'_>) -> bool {
+        false
+    }
+
     /// Values of the workflow (its slots), given in any order at any step:
     /// applied whole or not at all (`Err`: why). The workflow then shows
     /// the first step still missing a value. Returns the keys applied.
@@ -905,6 +928,9 @@ pub trait Workflow: Send + Sync {
         }
     }
 }
+
+/// The wait of [`Workflow::watch`].
+pub type Watch = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 /// A workflow the model can start.
 #[async_trait]
@@ -1468,6 +1494,9 @@ struct Running {
     /// back stays inside the workflow only when a step was seen before the
     /// one shown ([`Workflows::back_inside`]).
     trail: Vec<&'static str>,
+    /// The task that shows the step again when what it mirrors changes
+    /// ([`Workflow::watch`]); dropped, it ends.
+    live: Option<tokio_util::sync::DropGuard>,
 }
 
 /// What [`WorkflowHost::open_discussion`] did.
@@ -2283,6 +2312,7 @@ impl Workflows {
             action: action.or(resumed),
             params: def.params(),
             trail: Vec::new(),
+            live: None,
         };
         log::info!("workflow {id} ({}) started", def.name());
         // The driver first: a cancellable first step (the work starts at
@@ -2965,6 +2995,7 @@ impl Workflows {
         }
         run.last = Instant::now();
         self.probe_durations(run);
+        self.watch_live(run);
         (
             Outcome {
                 view: Self::view(run),
@@ -2972,6 +3003,74 @@ impl Workflows {
             },
             true,
         )
+    }
+
+    /// A step that mirrors something changing by itself is shown again
+    /// when it changes ([`Workflow::watch`]): one task per step shown,
+    /// ended when the step is settled again or the workflow is gone. It
+    /// does not count as activity: the idle timeout still ends a workflow
+    /// nobody answers.
+    fn watch_live(&self, run: &mut Running) {
+        run.live = None;
+        let Some(wait) = run.wf.watch() else {
+            return;
+        };
+        let token = CancellationToken::new();
+        run.live = Some(token.clone().drop_guard());
+        tokio::spawn(Self::live(self.arc(), run.id.clone(), token, wait));
+    }
+
+    /// Boxed: it settles the workflow, which starts it.
+    fn live(
+        me: Arc<Self>,
+        id: String,
+        token: CancellationToken,
+        wait: Watch,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        Box::pin(async move {
+            let mut wait = wait;
+            loop {
+                tokio::select! {
+                    () = token.cancelled() => return,
+                    () = &mut wait => {}
+                }
+                let mut g = me.run.lock().await;
+                if token.is_cancelled() {
+                    return;
+                }
+                let Some(run) = g.as_mut().filter(|r| r.id == id) else {
+                    return;
+                };
+                let ctx = me.ctx();
+                if run.wf.refresh(&ctx).await {
+                    let step = run.wf.step();
+                    if matches!(step.expects, Expect::Progress { .. }) {
+                        // It moved on by itself (the program ended): as
+                        // after a click, without saying the prompt of a
+                        // step it comes back to.
+                        let before = run.shown.clone();
+                        let (mut out, alive) = me.settle(run, None).await;
+                        if !alive {
+                            *g = None;
+                        } else if g.as_ref().is_some_and(|r| r.shown == before) {
+                            out.say = None;
+                        }
+                        drop(g);
+                        me.deliver(Origin::Click, &mut out);
+                        return;
+                    }
+                    run.step = step;
+                    me.show(run);
+                }
+                match run.wf.watch() {
+                    Some(w) => wait = w,
+                    None => {
+                        run.live = None;
+                        return;
+                    }
+                }
+            }
+        })
     }
 
     /// The durations of the audio files the browser shows, probed in the
@@ -3099,7 +3198,7 @@ impl Workflows {
         // vendor's page gave the user, which goes to that program's stdin.
         // Only the user's own typing on the page fills it: no answer, value
         // or press of a model reaches the step.
-        if run.step.id == "sign-in-live" {
+        if run.step.id == "sign-in-live" || run.step.mirror {
             return Err(ApiError::forbidden(mt!(workflows::run::SIGN_IN_BY_USER)));
         }
         if let Some(w) = workflow_id

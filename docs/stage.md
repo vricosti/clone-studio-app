@@ -505,6 +505,25 @@ What changed since the first version of this document, for the page:
     Not verified: the look in a real webview, light or dark; the Rust tests
     could not run in this sandbox.
 
+52. **A step that follows what it mirrors** (2026-12-04, the user's request:
+    the sign-in step shows the program's own terminal and lets them act on
+    it). No new node, message or prop: the `sign-in-terminal` step of
+    `choose_brain` is a `terminal` block, a compact `list` whose items are
+    the screen's numbered choices (one action each, labelled with the
+    program's words), `act-key-up`, `act-key-down`, `act-key-enter` and
+    `act-open-link` buttons, a `form` with one field and its Paste button,
+    and `act-check`. Engine: a workflow may give a wait for the next change
+    of what its step mirrors (`Workflow::watch`) and read it again
+    (`refresh`); the engine then shows the step again through `show_host`,
+    so a change of the screen is one `patch` (same ids and order: what is
+    typed stays) and nothing is sent while nothing changed. A step marked
+    `mirror` takes no answer, value or press from a model and none of its
+    controls from an utterance; the model's view of it lists Back and
+    Cancel only. See `docs/decisions/assistant-and-brains.md`, "The sign-in
+    step shows the program's own screen". Checked: the tests of
+    `crates/server/tests/cli_sign_in_terminal.rs`. Not verified: the look
+    in a real webview.
+
 ## Why
 
 The user wants everything to go through the voice assistant. An interface is
@@ -1573,6 +1592,14 @@ still missing, or goes on to sign-in or the model), "Ouvrir un terminal",
 "Ouvrir la page d'installation" and, when the app can, "Laisser Clone Studio
 l'installer" (back to the confirm). Back returns to the cards. No branch ends
 the workflow without a step saying why and what to do next.
+
+A program that is installed but signed out leads to `sign-in` ("Sign in
+now", a terminal, "Done, check"), then, on that click, to `sign-in-terminal`:
+the program's own sign-in screen, run by the host in a pseudo-terminal and
+mirrored (change 52). When it cannot be shown, `sign-in-method` lists the
+vendor's methods from the host's table, and `sign-in-live` is the host-run
+method with its link, one-time code and code field. Neither
+`sign-in-terminal` nor `sign-in-live` takes anything from a model.
 
 “Quelle est ta latence vocale ?” reads the last measurement before the
 assistant speaks its answer. The host times dispatch to the loaded TTS engine

@@ -39,7 +39,8 @@
 use super::{Ctx, Expect, Field, Input, Next, Opt, Step, Workflow, WorkflowDef};
 use crate::brains::{
     self, BrainChoice, BrainsHost, BrainsReport, CliCheck, CliInstall, CliInstallPlan, CliPresence,
-    CliSignIn, CliSignInView, CliSignInWay, CliStale, SwitchOrigin, Target,
+    CliSignIn, CliSignInView, CliSignInWay, CliStale, CliTerminalInput, CliTerminalView,
+    SwitchOrigin, Target,
 };
 use crate::stage::protocol::Node;
 use async_trait::async_trait;
@@ -63,6 +64,26 @@ const SIGN_IN_SHOWS_POLLS: u32 = 66;
 /// How long "Done, check" waits for the program to end by itself (6 s)
 /// before reading the signed-in state anyway.
 const SIGN_IN_ENDS_POLLS: u32 = 20;
+
+/// How long the program's own sign-in screen may take to show something
+/// readable: past it, the vendor's methods from the table are listed.
+const TERMINAL_SHOWS: std::time::Duration = std::time::Duration::from_secs(8);
+/// The pause before the mirrored screen is read again: at most about
+/// three updates of the step a second, however fast the program draws.
+const TERMINAL_REFRESH: std::time::Duration = std::time::Duration::from_millis(300);
+/// The longest single wait for a change of the mirrored screen.
+const TERMINAL_WATCH: std::time::Duration = std::time::Duration::from_secs(5);
+/// How long the screen is given to react to a key before the step is
+/// shown again (the watch shows what comes later).
+const TERMINAL_REACTS: std::time::Duration = std::time::Duration::from_millis(400);
+/// The stage's terminal block takes this much: a host's view is cropped
+/// to it whatever the host did.
+const TERMINAL_ROWS: usize = 40;
+const TERMINAL_COLS: usize = 160;
+/// Choices of the screen offered as buttons at most, and a button's
+/// longest label (the list block's bound).
+const TERMINAL_OPTIONS: usize = 12;
+const TERMINAL_LABEL_CHARS: usize = 60;
 
 /// Where the first-run setup of one provider is.
 #[derive(Debug, Clone, PartialEq)]
@@ -94,11 +115,33 @@ enum Setup {
     /// for the code its page gives, then "Done, check".
     SigningIn(BrainChoice, CliSignIn),
     CheckSignIn(BrainChoice),
+    /// The host starts the program's own sign-in screen in a
+    /// pseudo-terminal and waits for it to show something.
+    StartTerminal(BrainChoice, CliSignIn),
+    /// The program's own screen, mirrored, with its controls (the view
+    /// shown is [`Chooser::term`]).
+    Terminal(BrainChoice, CliSignIn),
+    /// A text went to the program: the step comes back, its field empty.
+    TerminalSent(BrainChoice, CliSignIn),
+    CheckTerminal(BrainChoice, CliSignIn),
     /// The folded "Other options": API keys and the local model.
     Others,
     /// Set up on its recommended model: keep it or pick another. Holds the
     /// provider, the model in use and the result to finish with.
     Model(String, String, Value),
+}
+
+/// The numbered choices of a mirrored screen the step offers: each number
+/// once, with a label, a bounded count.
+fn shown_options(
+    view: &CliTerminalView,
+) -> impl Iterator<Item = &crate::brains::CliTerminalOption> {
+    let mut seen = std::collections::HashSet::new();
+    view.options
+        .iter()
+        .filter(|o| !o.label.trim().is_empty())
+        .filter(move |o| seen.insert(o.number))
+        .take(TERMINAL_OPTIONS)
 }
 
 /// The card that unfolds the options other than the vendors' programs.
@@ -272,6 +315,12 @@ struct Chooser {
     choices: Vec<BrainChoice>,
     step: Step,
     result: Option<Next>,
+    /// The mirrored screen as last shown ([`Setup::Terminal`]). Another
+    /// program's data: on the step's terminal block only.
+    term: Option<CliTerminalView>,
+    /// The program's own screen could not be shown in this run: its
+    /// sign-in goes by the vendor's methods from the table.
+    no_terminal: bool,
 }
 
 impl Chooser {
@@ -367,6 +416,8 @@ impl Chooser {
                 choices,
                 step,
                 result: None,
+                term: None,
+                no_terminal: false,
                 cards,
                 offset: 0,
                 lang,
@@ -444,6 +495,8 @@ impl Chooser {
             choices,
             step,
             result: None,
+            term: None,
+            no_terminal: false,
             cards: options,
             offset: 0,
             lang,
@@ -476,6 +529,14 @@ impl Chooser {
             .iter()
             .find(|c| c.id == choice.provider)
             .ok_or("Unknown provider.")?;
+        // A sign-in left for another provider (named aloud) ends here.
+        if matches!(self.setup_state, Setup::SigningIn(..) | Setup::Terminal(..)) {
+            self.host.sign_in_stop();
+            self.term = None;
+            // Its screen and controls go with it.
+            self.step.body.clear();
+            self.step.after.clear();
+        }
         self.step.notice = None;
         self.step.expects = Expect::Progress {
             label: tr!(self.lang, choose_brain::SETTING_UP, name = card.label),
@@ -504,6 +565,7 @@ impl Chooser {
     fn working(&mut self, label: String, state: Setup) -> Next {
         self.step.notice = None;
         self.step.body.clear();
+        self.step.after.clear();
         self.step.cancellable = false;
         self.step.expects = Expect::Progress { label };
         self.setup_state = state;
@@ -735,10 +797,21 @@ impl Chooser {
         Next::Show
     }
 
-    /// The sign-in step: the vendor's methods when its program offers
-    /// several, else the one way there is.
+    /// The program's own sign-in screen is the way: the host can show it
+    /// and it did not fail in this run.
+    fn mirrors(&self, s: &CliSignIn) -> bool {
+        s.terminal && !self.no_terminal
+    }
+
+    /// The sign-in step: "Sign in now" on the program's own screen when
+    /// the host can show it; else the vendor's methods when its program
+    /// offers several, else the one way there is.
     fn show_sign_in(&mut self, choice: BrainChoice, s: CliSignIn, notice: Option<String>) -> Next {
-        if s.methods.len() > 1 {
+        self.term = None;
+        if self.mirrors(&s) {
+            self.step = self.sign_in_step(&s, notice);
+            self.setup_state = Setup::SignIn(choice, s);
+        } else if s.methods.len() > 1 {
             self.step = self.methods_step(&s, notice);
             self.setup_state = Setup::Methods(choice, s);
         } else {
@@ -820,7 +893,8 @@ impl Chooser {
                 .said(lang, w::TERMINAL),
             Opt::new("check", tr!(lang, choose_brain::DONE_CHECK)).said(lang, w::CHECK),
         ];
-        let here = matches!(s.methods.as_slice(), [m] if m.way == CliSignInWay::Here);
+        let here =
+            self.mirrors(s) || matches!(s.methods.as_slice(), [m] if m.way == CliSignInWay::Here);
         let say = if here {
             options.insert(0, Opt::new("sign-in-now", now.clone()));
             tr!(
@@ -1002,6 +1076,299 @@ impl Chooser {
                     )
                 };
                 self.show_sign_in(choice, s, Some(notice))
+            }
+        }
+    }
+
+    /// The program's own screen could not be shown, or it closed without
+    /// a sign-in: the vendor's methods from the table, for the rest of
+    /// this run, saying so.
+    fn fall_back(&mut self, choice: BrainChoice, s: CliSignIn, notice: String) -> Next {
+        self.host.sign_in_stop();
+        self.no_terminal = true;
+        self.show_sign_in(choice, s, Some(notice))
+    }
+
+    /// The mirrored screen as a step: the program's rows in a terminal
+    /// block, one button per numbered choice it shows (the program's own
+    /// words), Up, Down, Enter, the link's button, a field for the code
+    /// the vendor's page gives, and "Done, check".
+    ///
+    /// Everything on it but our labels is the program's data: it is in
+    /// the scene's trusted blocks only, never in the prompt, the notice or
+    /// the answer's description (what the engine gives a model), and the
+    /// step is `mirror`: the engine refuses a model's answer, values and
+    /// presses there. The nodes keep their ids and order whatever the
+    /// screen shows, so that a change is a patch and what the user is
+    /// typing stays.
+    fn terminal_step(&self, s: &CliSignIn, view: &CliTerminalView, notice: Option<String>) -> Step {
+        let lang = self.lang;
+        let check = tr!(lang, choose_brain::DONE_CHECK);
+        let mut step = Step::new(
+            "sign-in-terminal",
+            format!("{} {}", tr!(lang, choose_brain::SIGN_IN_TO), s.name),
+            tr!(
+                lang,
+                choose_brain::SIGN_IN_TERMINAL_SAY,
+                name = s.name,
+                check = check
+            ),
+            Expect::Form {
+                fields: vec![Field::text(
+                    "code",
+                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_FIELD, name = s.name),
+                )],
+                submit: tr!(lang, choose_brain::SIGN_IN_TERMINAL_SEND),
+            },
+        );
+        step.can_back = true;
+        step.mirror = true;
+        step.paste = vec!["code"];
+        let crop = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+        let lines: Vec<String> = view
+            .lines
+            .iter()
+            .take(TERMINAL_ROWS)
+            .map(|l| crop(l, TERMINAL_COLS))
+            .collect();
+        let mut screen = Node::trusted("sign-in-screen", "terminal")
+            .prop("lines", json!(lines))
+            .prop("label", crop(&s.name, 200));
+        if let Some((row, col)) = view
+            .cursor
+            .filter(|(r, c)| usize::from(*r) < TERMINAL_ROWS && usize::from(*c) < TERMINAL_COLS)
+        {
+            screen = screen.prop("cursor", json!({"row": row, "col": col}));
+        }
+        step.body.push(screen);
+        let choices: Vec<Value> = shown_options(view)
+            .map(|o| {
+                let label = if o.label.chars().count() > TERMINAL_LABEL_CHARS {
+                    format!("{}\u{2026}", crop(&o.label, TERMINAL_LABEL_CHARS - 1))
+                } else {
+                    o.label.clone()
+                };
+                json!({
+                    "id": o.number.to_string(),
+                    "title": format!("{}.", o.number),
+                    "actions": [{"id": "choose", "label": label}],
+                })
+            })
+            .collect();
+        step.body.push(
+            Node::trusted("act-options", "list")
+                .prop("items", choices)
+                .prop("density", "compact"),
+        );
+        let key = |id: &str, label: String| {
+            Node::trusted(id, "button")
+                .prop("label", label)
+                .prop("tone", "secondary")
+        };
+        let mut link = key(
+            "act-open-link",
+            tr!(lang, choose_brain::SIGN_IN_TERMINAL_OPEN_PAGE),
+        );
+        if !view.link {
+            link = link.prop("disabled", true);
+        }
+        step.body.push(
+            Node::trusted("sign-in-keys", "stack")
+                .prop("direction", "row")
+                .prop("gap", "md")
+                .child(key(
+                    "act-key-up",
+                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_UP),
+                ))
+                .child(key(
+                    "act-key-down",
+                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_DOWN),
+                ))
+                .child(key(
+                    "act-key-enter",
+                    tr!(lang, choose_brain::SIGN_IN_TERMINAL_ENTER),
+                ))
+                .child(link),
+        );
+        // One note, always there (the shape stays): a link the app does
+        // not open, else where the sign-in happens.
+        let note = if view.refused_link && !view.link {
+            tr!(
+                lang,
+                choose_brain::SIGN_IN_TERMINAL_LINK_NOT_OPENED,
+                name = s.name
+            )
+        } else {
+            tr!(lang, choose_brain::SIGN_IN_HAPPENS_IN_THE)
+        };
+        step.body.push(
+            Node::trusted("sign-in-note", "text")
+                .prop("text", note)
+                .prop("tone", "muted"),
+        );
+        step.after.push(key("act-check", check));
+        step.notice = notice;
+        step
+    }
+
+    fn show_terminal(
+        &mut self,
+        choice: BrainChoice,
+        s: CliSignIn,
+        view: CliTerminalView,
+        notice: Option<String>,
+    ) -> Next {
+        self.step = self.terminal_step(&s, &view, notice);
+        self.term = Some(view);
+        self.setup_state = Setup::Terminal(choice, s);
+        Next::Show
+    }
+
+    /// Starts the program's own sign-in screen and waits for it to show
+    /// something. No pseudo-terminal, a program that ends at once or one
+    /// that shows nothing readable in time: the vendor's methods from the
+    /// table, said plainly.
+    async fn start_terminal(&mut self, ctx: &Ctx<'_>, choice: BrainChoice, s: CliSignIn) -> Next {
+        let fallback = tr!(
+            self.lang,
+            choose_brain::SIGN_IN_TERMINAL_FALLBACK,
+            name = s.name
+        );
+        if self.host.terminal_start(&choice).await.is_err() {
+            return self.fall_back(choice, s, fallback);
+        }
+        // The runtime's clock: a test passes the wait at once.
+        let deadline = tokio::time::Instant::now() + TERMINAL_SHOWS;
+        let mut view: Option<CliTerminalView> = None;
+        loop {
+            if ctx.stop.is_cancelled() {
+                self.host.sign_in_stop();
+                let notice = tr!(self.lang, choose_brain::SIGN_IN_STOPPED);
+                return self.show_sign_in(choice, s, Some(notice));
+            }
+            let seen = view.as_ref().map(|v| v.revision);
+            view = self.host.terminal_view(&choice, seen, SIGN_IN_POLL).await;
+            let settled = view.as_ref().is_none_or(|v| v.readable() || !v.running);
+            if settled || tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            // A host that answers at once is not asked in a tight loop.
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        match view {
+            Some(v) if v.running && v.readable() => self.show_terminal(choice, s, v, None),
+            // Ended at once: signed in already, or not a screen to show.
+            Some(v) if !v.running => {
+                self.host.sign_in_stop();
+                match self.host.cli_check(&choice).await {
+                    Ok(CliCheck::Ready) => self.configure(choice).await,
+                    _ => self.fall_back(choice, s, fallback),
+                }
+            }
+            _ => self.fall_back(choice, s, fallback),
+        }
+    }
+
+    /// The mirrored screen read again after a key or a text went to the
+    /// program (it is given a moment to react).
+    async fn reread(&mut self, choice: &BrainChoice) -> Option<CliTerminalView> {
+        let seen = self.term.as_ref().map(|v| v.revision);
+        self.host.terminal_view(choice, seen, TERMINAL_REACTS).await
+    }
+
+    /// A press on the mirrored screen's step: the key goes to the program
+    /// and the step shows what it answers. A press that did nothing says
+    /// why on the step (the notice stays until the next press).
+    async fn terminal_press(&mut self, choice: BrainChoice, s: CliSignIn, action: &str) -> Next {
+        let input = match action {
+            "key-enter" => Some(CliTerminalInput::Enter),
+            "key-up" => Some(CliTerminalInput::Up),
+            "key-down" => Some(CliTerminalInput::Down),
+            "open-link" => Some(CliTerminalInput::OpenLink),
+            // Only a choice the step shows.
+            other => other
+                .strip_prefix("choose-")
+                .and_then(|n| n.parse::<u32>().ok())
+                .filter(|n| {
+                    self.term
+                        .as_ref()
+                        .is_some_and(|v| shown_options(v).any(|o| o.number == *n))
+                })
+                .map(CliTerminalInput::Option),
+        };
+        let notice = match input {
+            None => Some(tr!(self.lang, choose_brain::CHOOSE_AN_ACTION_SHOWN)),
+            Some(input) => {
+                let opens = input == CliTerminalInput::OpenLink;
+                match self.host.terminal_send(&choice, input).await {
+                    Ok(()) if opens => {
+                        Some(tr!(self.lang, choose_brain::SIGN_IN_TERMINAL_PAGE_OPENED))
+                    }
+                    Ok(()) => None,
+                    Err(e) => Some(e.message),
+                }
+            }
+        };
+        self.after_send(choice, s, notice).await
+    }
+
+    /// The step again, with what the screen shows now; a program that is
+    /// gone is checked.
+    async fn after_send(
+        &mut self,
+        choice: BrainChoice,
+        s: CliSignIn,
+        notice: Option<String>,
+    ) -> Next {
+        match self.reread(&choice).await.filter(|v| v.running) {
+            Some(view) => self.show_terminal(choice, s, view, notice),
+            None => {
+                let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
+                self.working(label, Setup::CheckTerminal(choice, s))
+            }
+        }
+    }
+
+    /// "Done, check" on the mirrored screen, or the program ended by
+    /// itself: the signed-in state is read. Signed in: the program is
+    /// stopped and the brain set up. Not yet, the program running: its
+    /// screen stays. Not yet and the program gone: the vendor's methods.
+    async fn check_terminal(&mut self, choice: BrainChoice, s: CliSignIn) -> Next {
+        let view = self
+            .host
+            .terminal_view(&choice, None, std::time::Duration::ZERO)
+            .await
+            .filter(|v| v.running);
+        match self.host.cli_check(&choice).await {
+            Ok(CliCheck::SignIn(now)) => match view {
+                Some(v) => {
+                    let notice = tr!(self.lang, choose_brain::SIGN_IN_NOT_YET);
+                    self.show_terminal(choice, s, v, Some(notice))
+                }
+                None => {
+                    let notice = tr!(
+                        self.lang,
+                        choose_brain::SIGN_IN_TERMINAL_ENDED,
+                        name = now.name
+                    );
+                    self.fall_back(choice, now, notice)
+                }
+            },
+            Ok(CliCheck::Install(install)) => {
+                self.host.sign_in_stop();
+                self.term = None;
+                let notice = self.still_missing(&install);
+                self.show_manual(choice, install, Some(notice))
+            }
+            Ok(CliCheck::Ready) => {
+                self.host.sign_in_stop();
+                self.term = None;
+                self.configure(choice).await
+            }
+            Err(e) => {
+                self.host.sign_in_stop();
+                self.term = None;
+                self.show_list(Some(e.message))
             }
         }
     }
@@ -1256,6 +1623,9 @@ impl Chooser {
                 self.start_sign_in(ctx, choice, s, method).await
             }
             Setup::CheckSignIn(choice) => self.check_sign_in(choice).await,
+            Setup::StartTerminal(choice, s) => self.start_terminal(ctx, choice, s).await,
+            Setup::CheckTerminal(choice, s) => self.check_terminal(choice, s).await,
+            Setup::TerminalSent(choice, s) => self.after_send(choice, s, None).await,
             Setup::CheckManual(choice, install) => match self.host.cli_check(&choice).await {
                 Ok(CliCheck::Install(now)) => {
                     let notice = self.still_missing(&now);
@@ -1343,8 +1713,40 @@ impl Chooser {
                 },
                 _ => Err(tr!(self.lang, choose_brain::CHOOSE_AN_ACTION_SHOWN)),
             },
+            (Setup::SignIn(choice, s), Input::Choice(id))
+                if id == "sign-in-now" && self.mirrors(&s) =>
+            {
+                let label = tr!(self.lang, choose_brain::SIGN_IN_STARTING, name = s.name);
+                let next = self.working(label, Setup::StartTerminal(choice, s));
+                self.step.cancellable = true;
+                Ok(next)
+            }
+            (Setup::Terminal(choice, s), Input::Action(a)) if a == "check" => {
+                let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
+                Ok(self.working(label, Setup::CheckTerminal(choice, s)))
+            }
+            (Setup::Terminal(choice, s), Input::Action(a)) => {
+                Ok(self.terminal_press(choice, s, &a).await)
+            }
+            (Setup::Terminal(choice, s), Input::Form(values)) => {
+                // What the user typed or pasted in the step's field (the
+                // code the vendor's page gave): typed into the program
+                // with Enter, and dropped. The step comes back through a
+                // working step, which empties the field. Nothing typed:
+                // nothing is sent.
+                let text = values.get("code").and_then(Value::as_str).unwrap_or("");
+                if text.trim().is_empty() {
+                    return Ok(Next::Show);
+                }
+                let input = CliTerminalInput::Text(text.to_string());
+                if let Err(e) = self.host.terminal_send(&choice, input).await {
+                    return Ok(self.after_send(choice, s, Some(e.message)).await);
+                }
+                let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
+                Ok(self.working(label, Setup::TerminalSent(choice, s)))
+            }
             (Setup::SignIn(choice, s), Input::Choice(id)) if id == "open-terminal" => {
-                let opened = match s.methods.first() {
+                let opened = match s.methods.first().filter(|_| !self.mirrors(&s)) {
                     Some(m) => self.host.open_sign_in_method(&choice, &m.id).await,
                     None => self.host.open_sign_in(&choice).await,
                 };
@@ -1487,15 +1889,17 @@ impl Workflow for Chooser {
     fn back(&mut self) -> bool {
         if self.setup && self.setup_state != Setup::Idle {
             // Leaving a sign-in ends its program.
-            if matches!(self.setup_state, Setup::SigningIn(..)) {
+            if matches!(self.setup_state, Setup::SigningIn(..) | Setup::Terminal(..)) {
                 self.host.sign_in_stop();
+                self.term = None;
             }
             // Left without signing in: where that leaves the program,
             // when the host has something to say about it.
             let notice = match &self.setup_state {
-                Setup::Methods(_, s) | Setup::SignIn(_, s) | Setup::SigningIn(_, s) => {
-                    s.left.clone()
-                }
+                Setup::Methods(_, s)
+                | Setup::SignIn(_, s)
+                | Setup::SigningIn(_, s)
+                | Setup::Terminal(_, s) => s.left.clone(),
                 _ => None,
             };
             self.show_list(notice);
@@ -1511,6 +1915,43 @@ impl Workflow for Chooser {
     async fn cleanup(&mut self, _: &Ctx<'_>) {
         // A sign-in still running when the workflow ends is stopped.
         self.host.sign_in_stop();
+        self.term = None;
+    }
+    fn watch(&self) -> Option<super::Watch> {
+        let Setup::Terminal(choice, _) = &self.setup_state else {
+            return None;
+        };
+        let (host, choice) = (self.host.clone(), choice.clone());
+        let seen = self.term.as_ref().map(|v| v.revision);
+        Some(Box::pin(async move {
+            tokio::time::sleep(TERMINAL_REFRESH).await;
+            let _ = host.terminal_view(&choice, seen, TERMINAL_WATCH).await;
+        }))
+    }
+    async fn refresh(&mut self, _: &Ctx<'_>) -> bool {
+        let Setup::Terminal(choice, s) = self.setup_state.clone() else {
+            return false;
+        };
+        let view = self
+            .host
+            .terminal_view(&choice, None, std::time::Duration::ZERO)
+            .await;
+        match view.filter(|v| v.running) {
+            Some(v) if self.term.as_ref() == Some(&v) => false,
+            Some(v) => {
+                // The notice of the last press stays until the next one.
+                let notice = self.step.notice.clone();
+                self.show_terminal(choice, s, v, notice);
+                true
+            }
+            // The program ended by itself (signed in, or closed): the
+            // check runs without a click.
+            None => {
+                let label = tr!(self.lang, choose_brain::SIGN_IN_WAITING, name = s.name);
+                self.working(label, Setup::CheckTerminal(choice, s));
+                true
+            }
+        }
     }
     fn spoken_values(&self, text: &str) -> Option<Map<String, Value>> {
         let lex = cs_lang::lexicon(self.lang);
@@ -1544,6 +1985,12 @@ impl Workflow for Chooser {
         text: &str,
         lang: cs_lang::Lang,
     ) -> Option<super::voice::Spoken> {
+        // The mirrored screen's controls press another program's keys:
+        // a click only. Speech still goes back or cancels.
+        if matches!(self.setup_state, Setup::Terminal(..)) {
+            return super::voice::match_spoken(step, text, lang)
+                .filter(|s| !matches!(s, super::voice::Spoken::Input(_)));
+        }
         if self.setup && self.setup_state != Setup::Idle {
             return super::voice::match_spoken(step, text, lang);
         }
@@ -1978,6 +2425,7 @@ mod tests {
             command: "codex login".into(),
             methods: Vec::new(),
             left: None,
+            terminal: false,
         })
     }
 

@@ -156,6 +156,13 @@ impl CliBrains {
         self.registry.clone()
     }
 
+    /// Where a vendor's own sign-in screen runs: a folder of the app's
+    /// that holds nothing, never the user's home (once signed in, such a
+    /// program starts its session in the folder it was started in).
+    pub fn sign_in_dir(&self) -> PathBuf {
+        self.root.join("sign-in")
+    }
+
     fn workdir(&self, kind: CliKind) -> PathBuf {
         self.root.join(kind.program())
     }

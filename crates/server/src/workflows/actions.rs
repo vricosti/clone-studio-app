@@ -154,8 +154,11 @@ pub fn visible(step: &Step) -> Vec<Visible> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for n in step.body.iter().chain(step.after.iter()) {
-        walk(n, false, &mut out);
+    // A mirrored program's controls press its keys: the user's click only.
+    if !step.mirror {
+        for n in step.body.iter().chain(step.after.iter()) {
+            walk(n, false, &mut out);
+        }
     }
     let mut fixed = |id: &str, kind: &'static str, how: How| {
         out.push(Visible {
@@ -167,6 +170,7 @@ pub fn visible(step: &Step) -> Vec<Visible> {
         })
     };
     match &step.expects {
+        Expect::Form { .. } if step.mirror => {}
         Expect::Form { .. } => fixed("submit", "submit", How::Submit),
         Expect::Text { value, .. } if !value.trim().is_empty() => {
             fixed("continue", "continue", How::Continue)
