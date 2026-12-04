@@ -76,6 +76,10 @@ export const zh: Strings = {
     models: '模型',
     assistant: '助手',
     artifacts: '文件与数据',
+    /** The categories of Models, entries under it. */
+    modelsTts: '语音合成',
+    modelsStt: '语音识别',
+    modelsBrain: '大脑',
     pendingRequests: (n) => `${n} 个克隆请求待处理`,
     audioSettings: '音频设置',
     handsFreeOn: '免提：麦克风已打开',
@@ -788,6 +792,19 @@ export const zh: Strings = {
     llmInUse: (name) => `${name}（使用中）`,
     llmNone: '未安装任何模型。',
     llmManage: '打开助手设置',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: '如果助手已配置，您可以让它显示模型。',
+    brainsTitle: '助手的大脑',
+    brainsLead:
+      '助手可以用来思考的语言模型：在此电脑上找到的程序、已配置的提供商和本地模型。',
+    brainsNone: '尚未配置任何一个。',
+    brainState: {
+      'in-use': '使用中',
+      ready: '就绪',
+      installed: '已安装',
+      'needs-sign-in': '需要登录',
+    },
   },
 
   assistant: {

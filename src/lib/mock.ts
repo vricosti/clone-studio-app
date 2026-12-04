@@ -3626,6 +3626,15 @@ const hfStop = async (): Promise<HandsFreeStatus> => {
 };
 
 const assistantCommands: Record<string, (args: Record<string, unknown>) => unknown> = {
+  list_brains: async () => {
+    await sleep(60);
+    return [
+      {provider: 'claude-cli', name: 'Claude Code', model: 'Claude Opus 5.5', state: 'in-use', current: true},
+      {provider: 'codex-cli', name: 'Codex', model: null, state: 'ready', current: false},
+      {provider: 'agy-cli', name: 'Antigravity CLI', model: null, state: 'installed', current: false},
+    ];
+  },
+
   list_llm_models: async () => {
     await sleep(60);
     return listLlmModels();

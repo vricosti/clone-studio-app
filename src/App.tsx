@@ -29,7 +29,7 @@ import {IgnoredLine} from './components/IgnoredLine';
 import {DeviceFallbackNotice} from './components/DeviceFallbackNotice';
 import {Modal} from './components/Modal';
 import {Notice} from './components/Notice';
-import {Rail, type Destination} from './components/Rail';
+import {Rail, type Destination, type ModelsSection} from './components/Rail';
 import {StepIndicator} from './components/StepIndicator';
 import {ArtifactsScreen} from './screens/ArtifactsScreen';
 import {AssistantScreen, type ViewRequest} from './screens/assistant/AssistantScreen';
@@ -100,6 +100,7 @@ export default function App() {
   const [view, setView] = useState<View>({name: 'loading'});
   useUiLanguageReload();
   const [destination, setDestination] = useState<Destination>('voices');
+  const [modelsSection, setModelsSection] = useState<ModelsSection>('tts');
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(NOT_BUSY);
@@ -284,6 +285,16 @@ export default function App() {
     if (d !== destination) guard(() => setDestination(d));
   };
 
+  /** A category of the Models destination, from its entries on the rail. */
+  const navigateModels = (section: ModelsSection) => {
+    if (destination === 'models') setModelsSection(section);
+    else
+      guard(() => {
+        setModelsSection(section);
+        setDestination('models');
+      });
+  };
+
   /** The microphone is taken: nothing may play or cover the Stop button. */
   const recording = Object.values(busy).includes('recording');
 
@@ -404,6 +415,8 @@ export default function App() {
     <div className="app app-shell">
       <Rail
         current={destination}
+        modelsSection={modelsSection}
+        onModelsSection={navigateModels}
         pendingRequests={clones.pending.length}
         handsFree={handsFree.status}
         onNavigate={navigate}
@@ -481,6 +494,7 @@ export default function App() {
           <ModelsScreen
             // The settings dialog runs its own microphone monitor.
             active={destination === 'models' && !settingsOpen}
+            section={modelsSection}
             models={models}
             sttModels={sttModels}
             lastModelId={state.settings.lastModelId}

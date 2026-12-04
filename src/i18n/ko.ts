@@ -75,6 +75,10 @@ export const ko: Strings = {
     models: '모델',
     assistant: '어시스턴트',
     artifacts: '아티팩트',
+    /** The categories of Models, entries under it. */
+    modelsTts: '음성 합성',
+    modelsStt: '음성 인식',
+    modelsBrain: '두뇌',
     pendingRequests: (n) => `대기 중인 복제 요청 ${n}건`,
     audioSettings: '오디오 설정',
     handsFreeOn: '핸즈프리: 마이크가 켜져 있습니다',
@@ -834,6 +838,19 @@ export const ko: Strings = {
     llmInUse: (name) => `${name}(사용 중)`,
     llmNone: '설치된 모델이 없습니다.',
     llmManage: '어시스턴트 설정 열기',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: '어시스턴트가 설정되어 있으면 모델을 보여 달라고 요청할 수 있습니다.',
+    brainsTitle: '어시스턴트의 두뇌',
+    brainsLead:
+      '어시스턴트가 생각하는 데 쓸 수 있는 언어 모델: 이 컴퓨터에서 찾은 프로그램, 설정된 제공업체, 로컬 모델.',
+    brainsNone: '아직 설정된 것이 없습니다.',
+    brainState: {
+      'in-use': '사용 중',
+      ready: '준비됨',
+      installed: '설치됨',
+      'needs-sign-in': '로그인 필요',
+    },
   },
 
   assistant: {

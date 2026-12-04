@@ -4,6 +4,9 @@ import {strings} from '../i18n';
 
 export type Destination = 'voices' | 'generate' | 'models' | 'assistant' | 'artifacts';
 
+/** The categories of the Models destination, each an entry under it. */
+export type ModelsSection = 'tts' | 'stt' | 'brain';
+
 const t = strings.nav;
 
 const ITEMS: {id: Destination; icon: IconName; label: string}[] = [
@@ -14,10 +17,18 @@ const ITEMS: {id: Destination; icon: IconName; label: string}[] = [
   {id: 'artifacts', icon: 'artifacts', label: t.artifacts},
 ];
 
+/** What a model does for the assistant: speaking, hearing, thinking. */
+const MODEL_SECTIONS: {id: ModelsSection; icon: IconName; label: string}[] = [
+  {id: 'tts', icon: 'mouth', label: t.modelsTts},
+  {id: 'stt', icon: 'ear', label: t.modelsStt},
+  {id: 'brain', icon: 'brain', label: t.modelsBrain},
+];
+
 function RailButton({
   icon,
   label,
   current,
+  sub,
   badge,
   live,
   onClick,
@@ -25,6 +36,8 @@ function RailButton({
   icon: IconName;
   label: string;
   current?: boolean;
+  /** An entry under a destination: smaller, indented. */
+  sub?: boolean;
   /** Something waits for the user there: a count and its description. */
   badge?: {count: number; label: string};
   /** The microphone is open there (or paused): a dot and its description. */
@@ -38,13 +51,13 @@ function RailButton({
   return (
     <button
       type="button"
-      className={current ? 'rail-item is-current' : 'rail-item'}
+      className={`rail-item${sub ? ' rail-subitem' : ''}${current ? ' is-current' : ''}`}
       aria-current={current ? 'page' : undefined}
       aria-label={extra ? name : undefined}
       title={name}
       onClick={onClick}>
       <span className="rail-icon">
-        <Icon name={icon} size={22} />
+        <Icon name={icon} size={sub ? 18 : 22} />
         {badge && (
           <span className="rail-badge tabular" aria-hidden="true">
             {badge.count}
@@ -64,17 +77,22 @@ function RailButton({
  */
 export function Rail({
   current,
+  modelsSection,
   pendingRequests,
   handsFree,
   onNavigate,
+  onModelsSection,
   onAudioSettings,
 }: {
   current: Destination;
+  /** The category shown by the Models destination. */
+  modelsSection: ModelsSection;
   /** Clone requests from agents waiting for an answer. */
   pendingRequests: number;
   /** Hands-free conversation: shown on the Assistant entry while not off. */
   handsFree: HandsFreeStatus;
   onNavigate: (d: Destination) => void;
+  onModelsSection: (s: ModelsSection) => void;
   onAudioSettings: () => void;
 }) {
   return (
@@ -113,6 +131,21 @@ export function Rail({
               }
               onClick={() => onNavigate(item.id)}
             />
+            {item.id === 'models' && (
+              <ul className="rail-sublist" aria-label={item.label}>
+                {MODEL_SECTIONS.map((section) => (
+                  <li key={section.id}>
+                    <RailButton
+                      sub
+                      icon={section.icon}
+                      label={section.label}
+                      current={current === 'models' && modelsSection === section.id}
+                      onClick={() => onModelsSection(section.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>

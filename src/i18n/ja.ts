@@ -92,6 +92,10 @@ export const ja: Strings = {
     models: 'モデル',
     assistant: 'アシスタント',
     artifacts: 'アーティファクト',
+    /** The categories of Models, entries under it. */
+    modelsTts: '音声合成',
+    modelsStt: '音声認識',
+    modelsBrain: '頭脳',
     pendingRequests: (n) => `クローンリクエストが${n}件待機中`,
     audioSettings: 'オーディオ設定',
     handsFreeOn: 'ハンズフリー：マイクがオンです',
@@ -853,6 +857,19 @@ export const ja: Strings = {
     llmInUse: (name) => `${name}（使用中）`,
     llmNone: 'インストールされていません。',
     llmManage: 'アシスタントの設定を開く',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: 'アシスタントが設定済みなら、モデルを表示するよう頼めます。',
+    brainsTitle: 'アシスタントの頭脳',
+    brainsLead:
+      'アシスタントが考えるために使える言語モデル：このコンピューターで見つかったプログラム、設定済みのプロバイダー、ローカルモデル。',
+    brainsNone: 'まだ設定されていません。',
+    brainState: {
+      'in-use': '使用中',
+      ready: '準備完了',
+      installed: 'インストール済み',
+      'needs-sign-in': 'サインインが必要',
+    },
   },
 
   assistant: {

@@ -60,6 +60,10 @@ export const nl: Strings = {
     pendingRequests: (n) =>
       n === 1 ? '1 kloonverzoek wacht' : `${n} kloonverzoeken wachten`,
     artifacts: 'Artefacten',
+    /** The categories of Models, entries under it. */
+    modelsTts: 'Spraaksynthese',
+    modelsStt: 'Spraakherkenning',
+    modelsBrain: 'Brein',
     audioSettings: 'Audio-instellingen',
     handsFreeOn: 'Handsfree: de microfoon is open',
     handsFreePaused: 'Handsfree gepauzeerd',
@@ -936,6 +940,19 @@ export const nl: Strings = {
     llmInUse: (name) => `${name} (in gebruik)`,
     llmNone: 'Geen geïnstalleerd.',
     llmManage: 'Instellingen van de assistent openen',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: 'Als de assistent is ingesteld, kunt u hem vragen de modellen te tonen.',
+    brainsTitle: 'Breinen van de assistent',
+    brainsLead:
+      'De taalmodellen waarmee de assistent kan denken: programma’s die op deze computer zijn gevonden, ingestelde aanbieders en het lokale model.',
+    brainsNone: 'Er is er nog geen ingesteld.',
+    brainState: {
+      'in-use': 'In gebruik',
+      ready: 'Gereed',
+      installed: 'Geïnstalleerd',
+      'needs-sign-in': 'Aanmelden vereist',
+    },
   },
 
   assistant: {

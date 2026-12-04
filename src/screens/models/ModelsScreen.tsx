@@ -5,6 +5,7 @@ import {
   getSpeakerModel,
   installIsolationModel,
   installSpeakerModel,
+  listBrains,
   listIsolationModels,
   listLlmModels,
   listSttModels,
@@ -13,6 +14,7 @@ import {
   onModelProgress,
   selectSttModel,
   setDefaultTtsModel,
+  type BrainLine,
   type CleaningCapability,
   type IsolationModelInfo,
   type LlmModelInfo,
@@ -27,6 +29,7 @@ import {errorMessage} from '../../lib/format';
 import {assistantPreset, currentModelId} from '../../lib/models';
 import {useBackendEvent, type BusyReason} from '../../lib/hooks';
 import {Icon} from '../../components/Icon';
+import type {ModelsSection} from '../../components/Rail';
 import {isInstalling, useInstallationStatus} from '../../components/InstallationProgress';
 import {Notice} from '../../components/Notice';
 import {Screen} from '../../components/Screen';
@@ -48,14 +51,25 @@ const FOREIGN_STALE_MS = 5000;
 
 const runs = (i: {phase: string} | null) => i !== null && i.phase !== 'error';
 
+/** The title of each category: the rail's own words. */
+const SECTION_TITLES: Record<ModelsSection, string> = {
+  tts: strings.nav.modelsTts,
+  stt: strings.nav.modelsStt,
+  brain: strings.nav.modelsBrain,
+};
+
 /**
- * The Models destination: the speech-to-text model in use and the others,
- * a comparison of them on a take recorded here, and the voice models with
- * the one "New voice" proposes. Model lists are shared with the rest of the
+ * The Models destination, one category at a time (the rail's entries under
+ * it): speech synthesis (the voice models with the one "New voice" proposes,
+ * and what prepares a recording to clone), speech recognition (the
+ * speech-to-text model in use and the others, a comparison of them on a take
+ * recorded here, and the model that recognises who speaks), and the brain
+ * (what the assistant can think with). Model lists are shared with the rest of the
  * app through the parent, so an install here shows in "New voice" and back.
  */
 export function ModelsScreen({
   active,
+  section,
   models,
   sttModels,
   lastModelId,
@@ -71,6 +85,8 @@ export function ModelsScreen({
 }: {
   /** False while the destination is hidden. */
   active: boolean;
+  /** The category shown. */
+  section: ModelsSection;
   models: ModelInfo[];
   sttModels: SttModelInfo[];
   /** `settings.lastModelId`. */
@@ -95,6 +111,8 @@ export function ModelsScreen({
   const [savingDefault, setSavingDefault] = useState<ModelId | null>(null);
   const [comparing, setComparing] = useState(false);
   const [llmModels, setLlmModels] = useState<LlmModelInfo[] | null>(null);
+  /** Null while asked, or when the list could not be read. */
+  const [brains, setBrains] = useState<BrainLine[] | null>(null);
   /** A voice model download started elsewhere ("New voice"), seen by its events. */
   const [foreign, setForeign] = useState<ModelInstall | null>(null);
   const foreignTimer = useRef<number | null>(null);
@@ -172,6 +190,11 @@ export function ModelsScreen({
         if (!cancelled) setLlmModels(list);
       })
       .catch((e) => console.error('listLlmModels failed', e));
+    listBrains()
+      .then((list) => {
+        if (!cancelled) setBrains(list);
+      })
+      .catch((e) => console.error('listBrains failed', e));
     getCleaningCapability()
       .then((c) => {
         if (!cancelled) setCleaning(c);
@@ -246,7 +269,11 @@ export function ModelsScreen({
   };
 
   return (
-    <Screen title={t.title} lead={t.lead}>
+    <Screen title={`${t.title} · ${SECTION_TITLES[section]}`} lead={t.lead}>
+      <div className="models-ask" role="note">
+        <Icon name="assistant" size={18} />
+        <span>{t.askAssistant}</span>
+      </div>
       {loadError && (
         <Notice tone="error" title={t.listError}>
           {loadError}
@@ -258,7 +285,7 @@ export function ModelsScreen({
         </Notice>
       )}
 
-      <section className="models-section" aria-labelledby={`${id}-stt`}>
+      <section className="models-section" aria-labelledby={`${id}-stt`} hidden={section !== 'stt'}>
         <h2 id={`${id}-stt`} className="section-title">
           {t.sttTitle}
         </h2>
@@ -286,7 +313,7 @@ export function ModelsScreen({
         onComparing={setComparing}
       />
 
-      <section className="models-section" aria-labelledby={`${id}-tts`}>
+      <section className="models-section" aria-labelledby={`${id}-tts`} hidden={section !== 'tts'}>
         <h2 id={`${id}-tts`} className="section-title">
           {t.ttsTitle}
         </h2>
@@ -313,7 +340,7 @@ export function ModelsScreen({
         />
       </section>
 
-      {cleaning && cleaning.cleaners.length > 0 && (
+      {section === 'tts' && cleaning && cleaning.cleaners.length > 0 && (
         <section className="models-section" aria-labelledby={`${id}-clean`}>
           <h2 id={`${id}-clean`} className="section-title">
             {t.cleanTitle}
@@ -334,7 +361,7 @@ export function ModelsScreen({
         </section>
       )}
 
-      {isolation && isolation.length > 0 && (
+      {section === 'tts' && isolation && isolation.length > 0 && (
         <section className="models-section" aria-labelledby={`${id}-isolation`}>
           <h2 id={`${id}-isolation`} className="section-title">
             {t.isolationTitle}
@@ -355,7 +382,7 @@ export function ModelsScreen({
         </section>
       )}
 
-      {speaker && (
+      {section === 'stt' && speaker && (
         <section className="models-section" aria-labelledby={`${id}-speaker`}>
           <h2 id={`${id}-speaker`} className="section-title">
             {t.speakerTitle}
@@ -376,7 +403,28 @@ export function ModelsScreen({
         </section>
       )}
 
-      <section className="models-section" aria-labelledby={`${id}-llm`}>
+      <section className="models-section" aria-labelledby={`${id}-brains`} hidden={section !== 'brain'}>
+        <h2 id={`${id}-brains`} className="section-title">
+          {t.brainsTitle}
+        </h2>
+        <p className="section-lead muted">{t.brainsLead}</p>
+        {brains &&
+          (brains.length === 0 ? (
+            <p>{t.brainsNone}</p>
+          ) : (
+            <ul className="brain-lines">
+              {brains.map((b) => (
+                <li key={b.provider} className="brain-line" data-state={b.state}>
+                  <span className="brain-line-name">{b.name}</span>
+                  {b.model && <span className="brain-line-model muted">{b.model}</span>}
+                  <span className="tag">{t.brainState[b.state]}</span>
+                </li>
+              ))}
+            </ul>
+          ))}
+      </section>
+
+      <section className="models-section" aria-labelledby={`${id}-llm`} hidden={section !== 'brain'}>
         <h2 id={`${id}-llm`} className="section-title">
           {t.llmTitle}
         </h2>

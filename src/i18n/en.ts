@@ -70,6 +70,10 @@ export const en = {
     models: 'Models',
     assistant: 'Assistant',
     artifacts: 'Artifacts',
+    /** The categories of Models, entries under it. */
+    modelsTts: 'Speech synthesis',
+    modelsStt: 'Speech recognition',
+    modelsBrain: 'Brain',
     /** Badge on the Assistant entry: clone requests waiting for the user. */
     pendingRequests: (n: number) =>
       n === 1 ? '1 clone request waiting' : `${n} clone requests waiting`,
@@ -944,6 +948,19 @@ export const en = {
     llmInUse: (name: string) => `${name} (in use)`,
     llmNone: 'None installed.',
     llmManage: 'Open the assistant settings',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: 'If the assistant is set up, you can ask it to show the models.',
+    brainsTitle: 'The assistant’s brains',
+    brainsLead:
+      'The language models the assistant can think with: programs found on this computer, providers that are set up, and the local model.',
+    brainsNone: 'None is set up yet.',
+    brainState: {
+      'in-use': 'In use',
+      ready: 'Ready',
+      installed: 'Installed',
+      'needs-sign-in': 'Sign-in needed',
+    },
   },
 
   assistant: {

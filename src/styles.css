@@ -345,6 +345,25 @@ p {
   text-align: center;
 }
 
+/* The entries under a destination (the categories of Models). */
+.rail-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  padding-inline-start: 14px;
+  list-style: none;
+}
+
+.rail-subitem {
+  min-height: 34px;
+  padding: 5px 10px;
+  gap: 10px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
 /* Narrow windows: icons only. The labels stay for assistive technologies
    and the buttons carry a tooltip. */
 @media (max-width: 760px) {
@@ -360,6 +379,9 @@ p {
     justify-content: center;
     width: 44px;
     padding: 0;
+  }
+  .rail-sublist {
+    padding-inline-start: 0;
   }
   .rail .rail-label {
     position: absolute;
@@ -2476,8 +2498,69 @@ progress.bar-thin::-webkit-progress-value {
   gap: 10px;
 }
 
-.screen-body > .models-section + .models-section {
+/* One category shows at a time: the sections of the others are hidden, and
+   only a section after a visible one is spaced from it. */
+.models-section[hidden] {
+  display: none;
+}
+
+.screen-body > .models-section:not([hidden]) ~ .models-section:not([hidden]) {
   margin-top: 32px;
+}
+
+/* What the assistant can do here, said once at the top: a red frame so it is
+   seen before the lists. */
+.models-ask {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-small);
+  background: var(--danger-soft);
+  font-size: 0.92rem;
+}
+
+.models-ask .icon {
+  flex: none;
+  color: var(--danger);
+}
+
+.brain-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brain-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.brain-line-name {
+  font-weight: 600;
+}
+
+.brain-line .tag {
+  margin-inline-start: auto;
+}
+
+.brain-line[data-state='in-use'] {
+  border-color: var(--accent);
+}
+
+.brain-line[data-state='in-use'] .tag {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .section-title {

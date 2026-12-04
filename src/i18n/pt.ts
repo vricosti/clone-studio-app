@@ -64,6 +64,10 @@ export const pt: Strings = {
     pendingRequests: (n) =>
       n === 1 ? '1 pedido de clonagem aguardando' : `${n} pedidos de clonagem aguardando`,
     artifacts: 'Artefatos',
+    /** The categories of Models, entries under it. */
+    modelsTts: 'Síntese de voz',
+    modelsStt: 'Reconhecimento de voz',
+    modelsBrain: 'Cérebro',
     audioSettings: 'Configurações de áudio',
     handsFreeOn: 'Mãos livres: o microfone está aberto',
     handsFreePaused: 'Mãos livres em pausa',
@@ -939,6 +943,19 @@ export const pt: Strings = {
     llmInUse: (name) => `${name} (em uso)`,
     llmNone: 'Nenhum instalado.',
     llmManage: 'Abrir as configurações do assistente',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: 'Se o assistente estiver configurado, pode pedir-lhe que mostre os modelos.',
+    brainsTitle: 'Cérebros do assistente',
+    brainsLead:
+      'Os modelos de linguagem com que o assistente pode pensar: programas encontrados neste computador, fornecedores configurados e o modelo local.',
+    brainsNone: 'Nenhum está configurado ainda.',
+    brainState: {
+      'in-use': 'Em uso',
+      ready: 'Pronto',
+      installed: 'Instalado',
+      'needs-sign-in': 'Falta iniciar sessão',
+    },
   },
 
   assistant: {

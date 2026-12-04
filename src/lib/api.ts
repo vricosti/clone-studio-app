@@ -2794,6 +2794,36 @@ export interface AssistantProviders {
   providers: ProviderSettings[];
 }
 
+/**
+ * How a brain stands: `in-use` (it answers now), `ready` (set up: a key or a
+ * sign-in, and a model), `installed` (a vendor's program found on this
+ * computer, not set up as the assistant's brain) or `needs-sign-in` (the
+ * program is there, its sign-in is missing).
+ */
+export type BrainLineState = 'in-use' | 'ready' | 'installed' | 'needs-sign-in';
+
+/** One brain the assistant can think with, or a program found for one. */
+export interface BrainLine {
+  /** `local`, `anthropic`, `claude-cli`, `codex-cli`, `agy-cli`... */
+  provider: string;
+  /** The provider's or the program's name, as written. */
+  name: string;
+  /** The model it would use, when known. */
+  model: string | null;
+  state: BrainLineState;
+  /** The brain answering now. */
+  current: boolean;
+}
+
+/**
+ * The brains that are usable or found on this computer, the one in use
+ * first: providers that are set up, the vendors' programs found, the local
+ * model when one is installed. Nothing for a provider with no key or a
+ * program that is missing. Information only: a brain is chosen in the
+ * assistant's settings or on the stage.
+ */
+export const listBrains = () => invoke<BrainLine[]>('list_brains');
+
 export const getAssistantProviders = (includeInactive = true) =>
   invoke<AssistantProviders>('get_assistant_providers', {includeInactive});
 

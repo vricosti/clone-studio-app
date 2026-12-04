@@ -80,6 +80,10 @@ export const ar: Strings = {
     models: 'النماذج',
     assistant: 'المساعد',
     artifacts: 'الملفات المحفوظة',
+    /** The categories of Models, entries under it. */
+    modelsTts: 'تركيب الكلام',
+    modelsStt: 'التعرّف على الكلام',
+    modelsBrain: 'الدماغ',
     pendingRequests: (n) =>
       plural('ar', n, {
         zero: 'لا توجد طلبات استنساخ في الانتظار',
@@ -905,6 +909,19 @@ export const ar: Strings = {
     llmInUse: (name) => `${name} (قيد الاستخدام)`,
     llmNone: 'لا يوجد أي نموذج مثبّت.',
     llmManage: 'فتح إعدادات المساعد',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: 'إذا كان المساعد مُعدًّا، يمكنك أن تطلب منه عرض النماذج.',
+    brainsTitle: 'أدمغة المساعد',
+    brainsLead:
+      'نماذج اللغة التي يستطيع المساعد التفكير بها: البرامج الموجودة على هذا الحاسوب، والمزوّدون المُعدّون، والنموذج المحلي.',
+    brainsNone: 'لم يُعدَّ أيٌّ منها بعد.',
+    brainState: {
+      'in-use': 'قيد الاستخدام',
+      ready: 'جاهز',
+      installed: 'مثبّت',
+      'needs-sign-in': 'يلزم تسجيل الدخول',
+    },
   },
 
   assistant: {

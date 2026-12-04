@@ -97,6 +97,10 @@ export const he: Strings = {
     models: 'מודלים',
     assistant: 'עוזר',
     artifacts: 'תוצרים',
+    /** The categories of Models, entries under it. */
+    modelsTts: 'סינתזת דיבור',
+    modelsStt: 'זיהוי דיבור',
+    modelsBrain: 'מוח',
     pendingRequests: (n) =>
       plural('he', n, {
         one: 'בקשת שיבוט אחת ממתינה',
@@ -866,6 +870,19 @@ export const he: Strings = {
     llmInUse: (name) => `${name} (בשימוש)`,
     llmNone: 'אין מודל מותקן.',
     llmManage: 'לפתוח את הגדרות העוזר',
+
+    /** The tip at the top of the screen, and the brains of the Brain category. */
+    askAssistant: 'אם העוזר מוגדר, אפשר לבקש ממנו להציג את המודלים.',
+    brainsTitle: 'המוחות של העוזר',
+    brainsLead:
+      'מודלי השפה שבעזרתם העוזר יכול לחשוב: תוכנות שנמצאו במחשב הזה, ספקים מוגדרים והמודל המקומי.',
+    brainsNone: 'אף אחד עדיין לא מוגדר.',
+    brainState: {
+      'in-use': 'בשימוש',
+      ready: 'מוכן',
+      installed: 'מותקן',
+      'needs-sign-in': 'נדרשת התחברות',
+    },
   },
 
   assistant: {
