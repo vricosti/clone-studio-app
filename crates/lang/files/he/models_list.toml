@@ -1,0 +1,28 @@
+# Machine-written (Hebrew): awaits review by a native speaker.
+# The models list (models_list): its sections and their filters. Its other
+# texts are not translated yet: English is used for them.
+
+[texts]
+section_voice = "סינתזת דיבור"
+section_speech_to_text = "זיהוי דיבור"
+section_language = "מוח"
+section_cleaner = "ניקוי שמע"
+section_voice_detector = "זיהוי קול"
+filter_all = "כל המודלים"
+count_installed.one = "1 מותקן"
+count_installed.two = "2 מותקנים"
+count_installed.other = "{{n}} מותקנים"
+count_available.one = "1 להתקנה"
+count_available.two = "2 להתקנה"
+count_available.other = "{{n}} להתקנה"
+count_ready.one = "מוח אחד"
+count_ready.two = "שני מוחות"
+count_ready.other = "{{n}} מוחות"
+brains_title = "המוחות של העוזר"
+local_installed = "מודלים מקומיים מותקנים"
+nothing_installed_local = "לא מותקן מודל מקומי."
+
+[lexicon]
+show = ["הצג", "תראה לי", "הצג רק", "תראה לי רק", "הראה רק"]
+language = ["llm", "llms", "מודלי שפה", "מודלי השפה"]
+brain = ["מוח", "המוח", "מוחות", "המוחות"]

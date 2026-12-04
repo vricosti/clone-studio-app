@@ -149,6 +149,7 @@ impl StageHost {
                         uses: Some(Arc::new(crate::voice_model::AppModelUse {
                             app: app.clone(),
                         })),
+                        brains: Some(Arc::new(crate::brains::AppBrains(app.clone()))),
                     }),
                 }),
                 Arc::new(cs_server::workflows::voices_list::Def {

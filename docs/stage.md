@@ -433,6 +433,21 @@ What changed since the first version of this document, for the page:
     may seek too: it moves only the clip that player already plays, no
     new capability. The sound moves sample-exactly with an 8 ms fade out
     and in (cs-audio), its end judged again from the new place.
+47. **Section panels** (2026-12-04, the user's request: the available
+    models shown "by section", with a modern animated look, and "only the
+    speech recognition models" or "only the LLMs" said to narrow them).
+    `card` takes three optional props: `look: 'plain' | 'hud'`, `icon`
+    (one of the icons, drawn before the title, decoration only) and `meta`
+    (a short text at the end of the header, read after the title). A
+    `hud` card is a section panel: a thin outline glowing in the accent
+    colour, bracketed corners, the icon in a ring, the count in a pill; it
+    rises in with one light sweep across it, panels that follow start a
+    little later each, and its `list` rows appear one after the other
+    (capped). CSS only, colours from the theme's tokens (light and dark);
+    no motion under `prefers-reduced-motion`. Its title, focus order and
+    roles are a plain card's. New icons: `mouth` (speech synthesis), `ear`
+    (speech recognition), `brain` (the assistant's brain). A model's scene
+    may use them too: the props are display only.
 
 ## Why
 
@@ -585,7 +600,7 @@ validated (the model gets the list of errors), never rendered.
 
 Layout and text
 - `stack` : `direction: 'column' | 'row'`, `gap: 'sm'|'md'|'lg'`, `align: 'start'|'center'|'end'|'stretch'|'between'`. Children.
-- `card` : `title?`, `tone?: 'neutral'|'info'|'warning'|'danger'`, `dismissible?`. Children.
+- `card` : `title?`, `tone?: 'neutral'|'info'|'warning'|'danger'`, `dismissible?`, `look?: 'plain'|'hud'` (`hud`: a section panel, change 47), `icon?` (one of the icons, before the title), `meta?` (short text at the end of the header, 80 characters). Children.
 - `heading` : `text`, `level: 1|2|3`.
 - `text` : `text`, `tone?: 'normal'|'muted'`, `size?: 'sm'|'md'|'lg'`, `mono?` (fixed-width), `clamp?` (lines shown before "Show all"), `copy?` (the page's own "Copy" button, copying exactly the text: a command to paste in a terminal). Plain text only, no markup.
 - `divider`.
@@ -1180,14 +1195,15 @@ pour votre langue…"), even when the language has only one voice.
 
 ### `models_list`
 
-"Montre-moi les modèles de reconnaissance vocale", "show me the voice models" (matched in code,
-`models_list.show` then a family's words), or the model's `workflow_start models_list {family?,
+"Montre-moi les modèles de reconnaissance vocale", "show me the voice models", "n'affiche que les
+LLM", "show only the speech recognition models" (matched in code, `models_list.show`, its "only"
+forms included, then a family's words), or the model's `workflow_start models_list {family?,
 query?}`. One step, `models-list`: "Installés" (`list#act-installed`, normal density: the one in use
 first with its `current` mark; every other installed voice or speech-to-text model has a Use action,
 "Utiliser <modèle>", icon `check`, sent as `use-<n>`, `n` its index in that list), then "À installer · N modèles" (`list#act-available`, or one list per group,
 `act-available-made-for` / `-general` / `-other`, each under its heading "Spécialisés en français",
 "Généralistes et multilingues", "Langue français non prise en charge", when there is more than one
-group): name, the family when every family is listed, what a voice model does, licence, download
+group): name, what a voice model does, licence, download
 size, "trop lourd pour cet ordinateur" with the full warning as the item's subtitle; an Install
 action, icon `download` ("Installer quand même…" when too large), on voice and speech-to-text
 models only, sent as `install-<n>`), a muted line for the families installed elsewhere. Options: "Tout afficher" (`show_all`, while a query narrows the
@@ -1219,8 +1235,39 @@ with at most 3 letters and 40 % of it lost at its start or end, "xtral" for "vox
 any misspelling). *The model's Use*: the step's `actions` list each installed row's `use-<n>` with its
 label; the model's press of a speech-to-text Use (`Workflow::model_press`) files the "use it" request
 of `request_model_install` (bytes 0, `use_it`) whose trusted card the user confirms, and ends the
-list; it never switches the model itself. Fixtures: `server/models_list/models_list.json`,
-`models_list_groups.json`, `models_list_too_large.json`, `models_list_installed.json`.
+list; it never switches the model itself.
+
+*Sections* (change 47). The step's body is one `card` per family, `look: 'hud'`, id
+`section-<family>` (`voice`, `speech_to_text`, `language`, `cleaner`, `voice_detector`), its title
+"Synthèse vocale", "Reconnaissance vocale", "Cerveau", "Nettoyage audio", "Détection de la voix",
+its `icon` `mouth`, `ear`, `brain`, `sparkle`, `wave`, its `meta` a short count ("1 installé · 12 à
+installer"; the brain section starts with "3 cerveaux"). Each holds what the step used to hold for
+its family: "Installés" and its list, then "À installer" and its list or language groups, then the
+"installed elsewhere" line for the families the list cannot install. One family asked (or chosen):
+only its section, and the nodes inside keep the ids above (`act-installed`, `act-available`…). Every
+family: the sections that have a row, in the order above, and every id inside takes the family's key
+(`act-installed-voice`, `act-available-speech_to_text-general`, `installed-title-language`…). Item
+ids stay the row's index (`use-<n>`, `install-<n>` unchanged); the rows are ordered by section first,
+so spoken ordinals count in the order shown. The brain section, before the local models ("Modèles
+locaux installés", empty: "Aucun modèle local n’est installé."), lists "Les cerveaux de
+l’assistant" (`list#brains`, `brains-language` when every family is shown): each provider ready
+(key or sign-in present) and each vendor program found on this computer, once
+(`cs_server::brains::lines`), the one in use first with its `current` mark; its meta the model
+and a state word ("En cours", "Prêt", "Installé sur cet ordinateur", "Installé ; connexion à
+faire"); no action (switching is `choose_brain`'s), and its labels are not given to the model.
+Options: one chip per filter not shown, "Tous les modèles" (`family-all`, icon `model`), "Synthèse
+vocale" (`family-voice`, `mouth`), "Reconnaissance vocale" (`family-speech_to_text`, `ear`),
+"Cerveau" (`family-language`, `brain`), then "Tout afficher" and "Fermer". Said while the list is
+open, after Use and Install: a family's words anywhere in the utterance show only its section
+("n'affiche que les modèles de reconnaissance vocale", "seulement les LLM", "juste les cerveaux",
+"show only the brains"; lexicon `models_list.voice` … `voice_detector`, `language` now with "les
+LLM"/"LLMs", and `brain`, read only here so it never opens the list nor the brain chooser), the
+longest phrase winning; "tous les modèles" / "all the models" (`show` then `every`, the whole
+utterance) shows every family; a family already shown goes on as a request. The model relays a
+family as `values {family}`. Fixtures: `server/models_list/models_list.json`,
+`models_list_groups.json`, `models_list_too_large.json`, `models_list_installed.json`,
+`models_list_sections.json` (every family, with brains), `models_list_voice.json` (one family
+chosen).
 
 ### `isolate_voices`
 

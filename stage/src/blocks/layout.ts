@@ -22,7 +22,10 @@ export function card(node: CardNode, ctx: BlockContext): Block<CardNode> {
   const titleId = domId('card');
   const title = h('h2', {class: 'b-card-title', id: titleId});
   const close = h('button', {type: 'button', class: 'b-card-close', 'aria-label': t().close}, icon('close', 22));
-  const head = h('div', {class: 'b-card-head'}, title, close);
+  // Decoration only: the title names the section, the count is read after it.
+  const glyph = h('span', {class: 'b-card-icon', 'aria-hidden': 'true', hidden: true});
+  const meta = h('span', {class: 'b-card-meta', hidden: true});
+  const head = h('div', {class: 'b-card-head'}, glyph, title, meta, close);
   const body = h('div', {class: 'b-card-body'});
   const el = h('section', {class: 'b-card'}, head, body);
   let current = node;
@@ -31,9 +34,17 @@ export function card(node: CardNode, ctx: BlockContext): Block<CardNode> {
     current = n;
     const p = n.props ?? {};
     const tone = oneOf(p.tone, ['neutral', 'info', 'warning', 'danger'] as const, 'neutral');
-    el.className = `b-card tone-${tone}`;
+    const look = oneOf(p.look, ['plain', 'hud'] as const, 'plain');
+    el.className = `b-card tone-${tone} look-${look}`;
     setText(title, str(p.title));
     show(title, !!p.title);
+    if (glyph.dataset.icon !== str(p.icon)) {
+      glyph.dataset.icon = str(p.icon);
+      glyph.replaceChildren((hasIcon(p.icon) ? icon(p.icon, 26) : null) ?? '');
+    }
+    show(glyph, hasIcon(p.icon) && !!p.title);
+    setText(meta, str(p.meta));
+    show(meta, !!p.meta && !!p.title);
     show(close, !!p.dismissible);
     show(head, !!p.title || !!p.dismissible);
     setAttr(el, 'aria-labelledby', p.title ? titleId : null);

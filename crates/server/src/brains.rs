@@ -342,6 +342,94 @@ pub struct CliManualOs {
     pub commands: Vec<(String, String)>,
 }
 
+// ---------------------------------------------------------------- lines
+
+/// Where a brain shown as a line stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BrainLineState {
+    /// The brain answering now.
+    InUse,
+    /// Set up (key or sign-in present, a model): the user may switch to it.
+    Ready,
+    /// A vendor's program found on this computer and usable, not set up as
+    /// a brain yet.
+    Installed,
+    /// A vendor's program found on this computer that needs its sign-in.
+    NeedsSignIn,
+}
+
+/// One brain as a list shows it (the stage's models list, the desktop's
+/// screen): information only, never a way to switch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BrainLine {
+    /// `local`, `anthropic`, `claude-cli`, `agy-cli`...
+    pub provider: String,
+    pub name: String,
+    /// The model it uses, as said ("Claude Sonnet"), when one is set.
+    pub model: Option<String>,
+    pub state: BrainLineState,
+    pub current: bool,
+}
+
+/// The program a CLI provider runs, as the setup cards name it.
+fn program_name(provider: &str) -> Option<&'static str> {
+    crate::workflows::choose_brain::CLIS
+        .iter()
+        .find(|(id, ..)| *id == provider)
+        .map(|(.., tool)| *tool)
+}
+
+/// The brains worth a line: every provider that is ready (the one in use
+/// marked), then the vendors' programs found on this computer that are not
+/// already a line (usable: installed; signed out: to sign in). Nothing for
+/// a provider with no key, a program missing or one that cannot run. The
+/// one in use first ([`crate::current`]), the rest in the report's order.
+pub fn lines(report: &BrainsReport, clis: &[(String, CliPresence)]) -> Vec<BrainLine> {
+    let mut out: Vec<BrainLine> = report
+        .brains
+        .iter()
+        .filter(|b| b.ready())
+        .map(|b| BrainLine {
+            provider: b.provider.clone(),
+            name: b.name.clone(),
+            model: (!b.model.is_empty()).then(|| model_label(b, &b.model)),
+            state: if b.current {
+                BrainLineState::InUse
+            } else {
+                BrainLineState::Ready
+            },
+            current: b.current,
+        })
+        .collect();
+    for (id, presence) in clis {
+        if out.iter().any(|l| &l.provider == id) {
+            continue;
+        }
+        let state = match presence {
+            CliPresence::Usable => BrainLineState::Installed,
+            CliPresence::NeedsSignIn => BrainLineState::NeedsSignIn,
+            CliPresence::Missing | CliPresence::Unusable(_) => continue,
+        };
+        let name = report
+            .get(id)
+            .map(|b| b.name.clone())
+            .or_else(|| program_name(id).map(String::from))
+            .unwrap_or_else(|| id.clone());
+        out.push(BrainLine {
+            provider: id.clone(),
+            name,
+            model: None,
+            state,
+            current: false,
+        });
+    }
+    crate::current::ordered(
+        out,
+        &[(crate::current::Role::InUse, &|l: &BrainLine| l.current)],
+    )
+}
+
 // ---------------------------------------------------------------- words
 
 /// "Claude Opus par Claude Code", "Gemma 4 12B sur cet ordinateur": a
@@ -695,6 +783,66 @@ pub(crate) mod tests {
         assert_eq!(models, ["opus", "sonnet", "haiku", "fable"]);
         // Again: nothing moves.
         assert_eq!(r.clone().current_first(), r);
+    }
+
+    #[test]
+    fn lines_show_the_usable_brains_and_the_programs_found_once() {
+        let mut r = report();
+        // Claude Code is current but listed after the others in the report.
+        let clis = vec![
+            ("claude-cli".to_string(), CliPresence::Usable),
+            ("codex-cli".to_string(), CliPresence::Usable),
+            ("agy-cli".to_string(), CliPresence::Usable),
+            ("opencode-cli".to_string(), CliPresence::NeedsSignIn),
+            ("grok-cli".to_string(), CliPresence::Missing),
+        ];
+        let l = lines(&r, &clis);
+        let got: Vec<(&str, BrainLineState, bool)> = l
+            .iter()
+            .map(|l| (l.provider.as_str(), l.state, l.current))
+            .collect();
+        use BrainLineState::*;
+        assert_eq!(
+            got,
+            [
+                ("claude-cli", InUse, true),
+                ("local", Ready, false),
+                ("openai", Ready, false),
+                ("google", Ready, false),
+                ("codex-cli", Ready, false),
+                ("agy-cli", Installed, false),
+                ("opencode-cli", NeedsSignIn, false),
+            ]
+        );
+        // The key not set: no line; a program only found: its own name.
+        assert!(!l.iter().any(|l| l.provider == "anthropic"));
+        assert_eq!(l[5].name, "Antigravity CLI");
+        assert_eq!(l[0].model.as_deref(), Some("Claude Sonnet"));
+        assert_eq!(l[1].model.as_deref(), Some("Gemma 4 12B"));
+        // A program signed out that is also a brain entry: one line, the
+        // entry's name, to sign in.
+        r.brains
+            .iter_mut()
+            .find(|b| b.provider == "codex-cli")
+            .unwrap()
+            .state = "not_signed_in".into();
+        let clis = vec![("codex-cli".to_string(), CliPresence::NeedsSignIn)];
+        let l = lines(&r, &clis);
+        let codex: Vec<&BrainLine> = l.iter().filter(|l| l.provider == "codex-cli").collect();
+        assert_eq!(codex.len(), 1);
+        assert_eq!(codex[0].state, NeedsSignIn);
+        assert_eq!(codex[0].name, "Codex (CLI)");
+        // Serialised for the desktop screen.
+        assert_eq!(
+            serde_json::to_value(NeedsSignIn).unwrap(),
+            serde_json::json!("needs-sign-in")
+        );
+        // Nothing set up, nothing found: no line.
+        let mut none = report();
+        for b in &mut none.brains {
+            b.state = "needs_key".into();
+        }
+        assert!(lines(&none, &[("grok-cli".into(), CliPresence::Missing)]).is_empty());
     }
 
     fn one(text: &str) -> Option<(String, Option<String>)> {

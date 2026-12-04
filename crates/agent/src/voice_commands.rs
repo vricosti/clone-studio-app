@@ -1717,6 +1717,20 @@ mod tests {
                 "which speech recognition models can I install",
                 Some("speech_to_text"),
             ),
+            // "Only" forms of the verb, and the LLMs as the language models.
+            (
+                "N'affiche que les modèles de reconnaissance vocale",
+                Some("speech_to_text"),
+            ),
+            ("affiche seulement les modèles de voix", Some("voice")),
+            ("Montre-moi uniquement les LLM", Some("language")),
+            (
+                "show only the speech recognition models",
+                Some("speech_to_text"),
+            ),
+            ("just show me the LLMs", Some("language")),
+            ("only show the voice models", Some("voice")),
+            ("the LLMs?", Some("language")),
         ] {
             assert_eq!(
                 window_command(said, &n),
@@ -1726,6 +1740,15 @@ mod tests {
         }
         // "Models" alone, without a verb, is not a request for the list.
         assert_eq!(window_command("models", &n), None);
+        // The brain words filter an open list only: said with no list,
+        // they are not a request for the models list (the brains' own
+        // commands read them).
+        for said in ["montre les cerveaux", "show only the brains", "le cerveau"] {
+            assert!(
+                !matches!(window_command(said, &n), Some(WindowCommand::ShowModels(_))),
+                "{said}"
+            );
+        }
         // "Annule tout": everything, the page included.
         for said in [
             "Annule tout",

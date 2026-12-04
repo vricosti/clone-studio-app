@@ -65,7 +65,7 @@ pub mod web_source;
 pub mod workflows;
 
 pub use brains::{
-    BrainChoice, BrainEntry, BrainModel, BrainsHost, BrainsReport, CliCheck, CliInstall,
+    BrainChoice, BrainEntry, BrainLine, BrainLineState, BrainModel, BrainsHost, BrainsReport, CliCheck, CliInstall,
     CliInstallPlan, CliManual, CliManualOs, CliPresence, CliSignIn, CliStale, OnLine, SwitchOrigin,
     SwitchOutcome,
 };
