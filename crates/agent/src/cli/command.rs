@@ -609,6 +609,41 @@ pub fn environment(
     env
 }
 
+/// The environment of a vendor's program that is not one of the brains
+/// (its sign-in, its signed-in state): the same rebuilt one as
+/// [`environment`] without what belongs to a turn (no token, no
+/// configuration-folder variable of a brain, no test API).
+pub fn plain_environment(
+    program: &Path,
+    home: &Path,
+    get: &dyn Fn(&str) -> Option<OsString>,
+) -> Vec<(OsString, OsString)> {
+    let mut path = Vec::new();
+    if let Some(dir) = program.parent() {
+        path.push(dir.to_path_buf());
+    }
+    path.extend(system_dirs(get));
+    let mut env: Vec<(OsString, OsString)> = vec![
+        ("HOME".into(), home.as_os_str().to_owned()),
+        (
+            "PATH".into(),
+            std::env::join_paths(path).unwrap_or_else(|_| "/usr/bin:/bin".into()),
+        ),
+        ("NO_COLOR".into(), "1".into()),
+        ("TERM".into(), "dumb".into()),
+    ];
+    if cfg!(windows) {
+        env.push(("USERPROFILE".into(), home.as_os_str().to_owned()));
+    }
+    let windows: &[&str] = if cfg!(windows) { &WINDOWS_PASSED } else { &[] };
+    for k in PASSED.iter().chain(windows).copied() {
+        if let Some(v) = get(k) {
+            env.push((k.into(), v));
+        }
+    }
+    env
+}
+
 /// Debug builds only: `CLONE_STUDIO_CLI_TEST_API=http://127.0.0.1:<port>`
 /// points the CLI at a local fake API (the app's self-tests,
 /// `CLONE_STUDIO_SELFTEST=turn` and `=turn-codex`), so a real turn of the

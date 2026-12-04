@@ -146,6 +146,51 @@ pub fn methods(vendor: Vendor) -> Vec<Method> {
     }
 }
 
+/// How the app asks a program that is not one of its brains whether it is
+/// signed in: a command that answers without a prompt and without opening
+/// anything. (A brain's state is read by `discover`.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusCheck {
+    pub args: &'static [&'static str],
+    /// What the program prints when signed out (its own words, matched
+    /// without case): a failure without it says nothing about the sign-in.
+    pub signed_out: &'static str,
+}
+
+/// What a [`StatusCheck`] said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignedIn {
+    Yes,
+    No,
+    /// The command failed for another reason (no network, a new version's
+    /// other words): nothing is concluded.
+    Unknown,
+}
+
+impl StatusCheck {
+    /// `None`: a brain (read elsewhere) or a program with no such command.
+    pub fn of(vendor: Vendor) -> Option<Self> {
+        match vendor {
+            // `agy usage --json`, 1.5.24: a JSON quota and exit 0 when
+            // signed in; exit 1 and this sentence when signed out.
+            Vendor::Agy => Some(Self {
+                args: &["usage", "--json"],
+                signed_out: "please sign in",
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn read(&self, exit: Option<i32>, stdout: &str, stderr: &str) -> SignedIn {
+        let says_out = |s: &str| s.to_ascii_lowercase().contains(self.signed_out);
+        match exit {
+            Some(0) => SignedIn::Yes,
+            Some(_) if says_out(stderr) || says_out(stdout) => SignedIn::No,
+            _ => SignedIn::Unknown,
+        }
+    }
+}
+
 /// The method `id` of `vendor`.
 pub fn method(vendor: Vendor, id: &str) -> Option<Method> {
     methods(vendor).into_iter().find(|m| m.id == id)
@@ -593,6 +638,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The answers recorded from the program, signed in and signed out;
+    /// any other failure concludes nothing.
+    #[test]
+    fn the_status_command_says_signed_in_out_or_nothing() {
+        let c = StatusCheck::of(Vendor::Agy).unwrap();
+        assert_eq!(c.args, ["usage", "--json"]);
+        assert_eq!(
+            c.read(Some(0), r#"{"status":"SUCCESS","response":"..."}"#, ""),
+            SignedIn::Yes
+        );
+        assert_eq!(
+            c.read(
+                Some(1),
+                "",
+                "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.\n"
+            ),
+            SignedIn::No
+        );
+        assert_eq!(
+            c.read(Some(1), "", "Error: network unreachable\n"),
+            SignedIn::Unknown
+        );
+        assert_eq!(c.read(Some(2), "", "unknown subcommand"), SignedIn::Unknown);
+        assert_eq!(c.read(None, "", ""), SignedIn::Unknown);
+        // The brains' state is read by discovery, not here.
+        assert_eq!(StatusCheck::of(Vendor::Claude), None);
+        assert_eq!(StatusCheck::of(Vendor::Codex), None);
+        assert_eq!(StatusCheck::of(Vendor::Grok), None);
     }
 
     #[test]

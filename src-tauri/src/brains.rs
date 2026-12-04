@@ -615,12 +615,27 @@ impl BrainsHost for AppBrains {
                 // as such on the cards the workflow goes back to, so that
                 // the choice never looks made (status `installed`: nothing
                 // was selected, the assistant's provider is unchanged).
-                let msg = tr!(
-                    lang,
-                    app_brains::CLI_NOT_A_BRAIN_YET,
-                    name = name,
-                    version = version.trim()
-                );
+                // With its signed-in state when the program has a command
+                // that says it.
+                use cs_agent::cli::signin::SignedIn;
+                let msg = match crate::cli_install::signed_in(&self.0, choice).await {
+                    Some(SignedIn::Yes) => {
+                        tr!(lang, app_brains::CLI_SIGNED_IN_NOT_A_BRAIN_YET, name = name)
+                    }
+                    Some(SignedIn::No) => {
+                        tr!(
+                            lang,
+                            app_brains::CLI_SIGNED_OUT_NOT_A_BRAIN_YET,
+                            name = name
+                        )
+                    }
+                    Some(SignedIn::Unknown) | None => tr!(
+                        lang,
+                        app_brains::CLI_NOT_A_BRAIN_YET,
+                        name = name,
+                        version = version.trim()
+                    ),
+                };
                 return Ok(SwitchOutcome {
                     provider: choice.provider.clone(),
                     provider_name: name.into(),

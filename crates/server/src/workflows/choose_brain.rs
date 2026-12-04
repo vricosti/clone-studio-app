@@ -1462,7 +1462,15 @@ impl Workflow for Chooser {
             if matches!(self.setup_state, Setup::SigningIn(..)) {
                 self.host.sign_in_stop();
             }
-            self.show_list(None);
+            // Left without signing in: where that leaves the program,
+            // when the host has something to say about it.
+            let notice = match &self.setup_state {
+                Setup::Methods(_, s) | Setup::SignIn(_, s) | Setup::SigningIn(_, s) => {
+                    s.left.clone()
+                }
+                _ => None,
+            };
+            self.show_list(notice);
             return true;
         }
         if self.offset == 0 {
@@ -1941,6 +1949,7 @@ mod tests {
             name: "Codex".into(),
             command: "codex login".into(),
             methods: Vec::new(),
+            left: None,
         })
     }
 

@@ -237,13 +237,34 @@ pub async fn check(app: &AppHandle, choice: &BrainChoice) -> ApiResult<CliCheck>
         return Ok(CliCheck::Ready);
     };
     let stale = match presence(app, &choice.provider, true).await {
-        CliPresence::Usable => return Ok(CliCheck::Ready),
+        CliPresence::Usable => {
+            // A program that is not a brain, with a command that says
+            // whether it is signed in: signed out leads to its sign-in
+            // (the precondition of anything the app does with it later).
+            // An answer that concludes nothing is not a reason to ask.
+            if vendor.kind().is_none() && signed_in(app, choice).await == Some(signin::SignedIn::No)
+            {
+                let l = lang(app).await;
+                return Ok(CliCheck::SignIn(CliSignIn {
+                    name: vendor.name().into(),
+                    command: vendor.program().into(),
+                    methods: shown_methods(vendor, l),
+                    left: Some(cs_lang::tr!(
+                        l,
+                        app_brains::CLI_SIGNED_OUT_NOT_A_BRAIN_YET,
+                        name = vendor.name()
+                    )),
+                }));
+            }
+            return Ok(CliCheck::Ready);
+        }
         CliPresence::NeedsSignIn => {
             return Ok(match vendor.sign_in_command() {
                 Some(cmd) => CliCheck::SignIn(CliSignIn {
                     name: vendor.name().into(),
                     command: cmd.into(),
                     methods: shown_methods(vendor, lang(app).await),
+                    left: None,
                 }),
                 None => CliCheck::Ready,
             });
@@ -445,7 +466,11 @@ pub async fn open_sign_in(
             way: signin::Way::Terminal(args),
             ..
         }) => args.to_vec(),
-        _ => kind.login_command().split(' ').skip(1).collect(),
+        // No method named: a brain's sign-in command, else the bare
+        // program (its own first screen).
+        _ => kind
+            .map(|k| k.login_command().split(' ').skip(1).collect())
+            .unwrap_or_default(),
     };
     install::open_terminal(&program, &args).map_err(|e| ApiError::failed(e.to_string()))
 }
@@ -492,8 +517,11 @@ pub async fn sign_in_start(app: &AppHandle, choice: &BrainChoice, method: &str) 
     };
     let (kind, program) = program_of(app, choice).await?;
     let home = home()?;
-    let env =
-        cs_agent::cli::command::environment(kind, &program, &home, &|k| std::env::var_os(k), None);
+    let get = |k: &str| std::env::var_os(k);
+    let env = match kind {
+        Some(kind) => cs_agent::cli::command::environment(kind, &program, &home, &get, None),
+        None => cs_agent::cli::command::plain_environment(&program, &home, &get),
+    };
     let spawn = cs_agent::cli::process::Spawn {
         program,
         args: spec.args.iter().map(Into::into).collect(),
@@ -573,15 +601,51 @@ pub fn sign_in_stop(app: &AppHandle) {
     }
 }
 
-/// The CLI brain of `choice` and the copy of its program discovery chose.
+/// Whether the program of `choice` is signed in, for a vendor that is not
+/// a brain and whose table has a command that says so without a prompt
+/// (`None` otherwise, or when the program is not found or does not
+/// answer in time).
+pub async fn signed_in(app: &AppHandle, choice: &BrainChoice) -> Option<signin::SignedIn> {
+    let vendor = Vendor::for_choice(&choice.provider)?;
+    let check = signin::StatusCheck::of(vendor)?;
+    let (_, program) = program_of(app, choice).await.ok()?;
+    let home = home().ok()?;
+    let spawn = cs_agent::cli::process::Spawn {
+        env: cs_agent::cli::command::plain_environment(&program, &home, &|k| std::env::var_os(k)),
+        program,
+        args: check.args.iter().map(Into::into).collect(),
+        cwd: home,
+        stdin: None,
+    };
+    let (exit, stdout, stderr) =
+        cs_agent::cli::process::output(&spawn, Duration::from_secs(20), 64 * 1024)
+            .await
+            .ok()?;
+    let state = check.read(exit, &stdout, &stderr);
+    // The state only: the output names the account's quota.
+    log::info!("cli sign-in: {} signed in: {state:?}", vendor.name());
+    Some(state)
+}
+
+/// The program of `choice` as found on this computer, with its brain kind
+/// when it is one: the copy discovery chose for a brain, the vendor's
+/// first copy otherwise.
 async fn program_of(
     app: &AppHandle,
     choice: &BrainChoice,
-) -> ApiResult<(cs_agent::cli::CliKind, PathBuf)> {
-    let provider = kind_of(&choice.provider)
+) -> ApiResult<(Option<cs_agent::cli::CliKind>, PathBuf)> {
+    let vendor = Vendor::for_choice(&choice.provider)
         .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
-    let kind = cs_agent::cli::CliKind::from_provider(provider)
-        .ok_or_else(|| ApiError::invalid(cs_lang::mt!(cli_install::app::NOT_A_CLI)))?;
+    let Some(kind) = vendor.kind() else {
+        let program = vendor.locate(&home()?, None).await.ok_or_else(|| {
+            ApiError::unavailable(cs_lang::mt!(
+                cli_install::app::NOT_FOUND,
+                name = vendor.name()
+            ))
+        })?;
+        return Ok((None, program));
+    };
+    let provider = kind.provider();
     let path = configured(app, &choice.provider).await;
     // The copy discovery chose (the usable one), not merely the first found.
     let st = app
@@ -599,7 +663,7 @@ async fn program_of(
                 ))
             })?,
     };
-    Ok((kind, program))
+    Ok((Some(kind), program))
 }
 
 /// A terminal on the user's shell, for the commands they run themselves.

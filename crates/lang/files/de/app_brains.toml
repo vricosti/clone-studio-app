@@ -17,3 +17,5 @@ insufficient_memory = "Nicht genug Arbeitsspeicher. Benötigt {{needed}}, verfü
 program_not_at_path = "Konfiguriertes Programm nicht gefunden: {{path}}"
 not_installed = "{{name}} ist nicht installiert."
 cli_not_a_brain_yet = "{{name}} ist installiert ({{version}}), aber Clone Studio kann es noch nicht als Gehirn des Assistenten verwenden. Wählen Sie ein anderes."
+cli_signed_in_not_a_brain_yet = "{{name}} ist angemeldet, aber Clone Studio kann es noch nicht als Gehirn des Assistenten verwenden. Wählen Sie ein anderes."
+cli_signed_out_not_a_brain_yet = "{{name}} ist installiert, aber nicht angemeldet, und Clone Studio kann es noch nicht als Gehirn des Assistenten verwenden. Wählen Sie ein anderes."

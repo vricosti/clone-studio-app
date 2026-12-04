@@ -303,6 +303,10 @@ pub struct CliSignIn {
     /// The sign-in methods the vendor's program offers, in its order, from
     /// the host's table. Empty: only the command above, in a terminal.
     pub methods: Vec<CliSignInMethod>,
+    /// Shown on the provider cards when the user leaves the sign-in
+    /// without signing in: where that leaves the program (`None`: nothing
+    /// to add; a program that is not a brain says so here).
+    pub left: Option<String>,
 }
 
 /// One sign-in method of a vendor's program.

@@ -17,3 +17,5 @@ insufficient_memory = "Memória insuficiente. São necessários {{needed}}, {{fr
 program_not_at_path = "Executável configurado não encontrado: {{path}}"
 not_installed = "{{name}} não está instalado."
 cli_not_a_brain_yet = "{{name}} está instalado ({{version}}), mas o Clone Studio ainda não o consegue usar como cérebro do assistente. Escolha outro."
+cli_signed_in_not_a_brain_yet = "{{name}} tem sessão iniciada, mas o Clone Studio ainda não o consegue usar como cérebro do assistente. Escolha outro."
+cli_signed_out_not_a_brain_yet = "{{name}} está instalado mas sem sessão iniciada, e o Clone Studio ainda não o consegue usar como cérebro do assistente. Escolha outro."

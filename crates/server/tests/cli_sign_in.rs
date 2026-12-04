@@ -37,7 +37,12 @@ struct Host {
     switched: Mutex<Vec<String>>,
     /// The code signs the user in.
     code_signs_in: bool,
+    /// The program's status command concluded nothing.
+    status_unknown: bool,
 }
+
+const NOT_SIGNED_IN: &str =
+    "Antigravity CLI is installed but not signed in, and cannot be the brain yet.";
 
 fn methods() -> Vec<CliSignInMethod> {
     let m = |id: &str, label: &str, way| CliSignInMethod {
@@ -87,20 +92,62 @@ impl BrainsHost for Host {
                 say_now: "Grok CLI is installed, but cannot be the brain yet.".into(),
             });
         }
+        if c.provider == "agy-cli" {
+            // Not a brain either, but its signed-in state is known (or
+            // not): the outcome says it, and nothing is selected.
+            let say = if self.status_unknown {
+                "Antigravity CLI is installed, but cannot be the brain yet."
+            } else if *self.signed_in.lock().unwrap() {
+                "Antigravity CLI is signed in, but cannot be the brain yet."
+            } else {
+                NOT_SIGNED_IN
+            };
+            return Ok(SwitchOutcome {
+                status: "installed".into(),
+                provider: c.provider.clone(),
+                provider_name: "Antigravity CLI".into(),
+                model: String::new(),
+                effort: None,
+                say_now: say.into(),
+            });
+        }
         self.switch(c, SwitchOrigin::Direct).await
     }
     fn open_settings(&self) {
         *self.settings.lock().unwrap() += 1;
     }
     async fn cli_check(&self, c: &BrainChoice) -> ApiResult<CliCheck> {
-        if c.provider != "codex-cli" || *self.signed_in.lock().unwrap() {
-            return Ok(CliCheck::Ready);
+        let signed_out = !*self.signed_in.lock().unwrap();
+        match c.provider.as_str() {
+            "codex-cli" if signed_out => Ok(CliCheck::SignIn(CliSignIn {
+                name: "Codex".into(),
+                command: "codex login".into(),
+                methods: methods(),
+                left: None,
+            })),
+            // A status that concludes nothing is not a reason to ask.
+            "agy-cli" if signed_out && !self.status_unknown => {
+                let m = |id: &str, label: &str, way| CliSignInMethod {
+                    id: id.into(),
+                    label: label.into(),
+                    way,
+                };
+                Ok(CliCheck::SignIn(CliSignIn {
+                    name: "Antigravity CLI".into(),
+                    command: "agy".into(),
+                    methods: vec![
+                        m("google", "Google OAuth", CliSignInWay::Here),
+                        m(
+                            "cloud",
+                            "Use a Google Cloud project",
+                            CliSignInWay::Terminal("agy".into()),
+                        ),
+                    ],
+                    left: Some(NOT_SIGNED_IN.into()),
+                }))
+            }
+            _ => Ok(CliCheck::Ready),
         }
-        Ok(CliCheck::SignIn(CliSignIn {
-            name: "Codex".into(),
-            command: "codex login".into(),
-            methods: methods(),
-        }))
     }
     async fn open_sign_in_method(&self, _: &BrainChoice, method: &str) -> ApiResult<()> {
         self.terminals.lock().unwrap().push(method.into());
@@ -441,5 +488,76 @@ async fn a_program_that_is_not_a_brain_is_never_a_made_choice() {
         "{}",
         e.scene()
     );
+    assert!(e.host.switched.lock().unwrap().is_empty());
+}
+
+/// A program that is not a brain but has a sign-in: signed out, the same
+/// sign-in steps; signed in, the cards say so and nothing is selected.
+#[tokio::test]
+async fn a_program_that_is_not_a_brain_is_signed_in_from_the_stage() {
+    let e = env(Host {
+        script: Mutex::new(CliSignInView {
+            code: None,
+            wants_code: true,
+            ..device_script()
+        }),
+        code_signs_in: true,
+        ..Default::default()
+    });
+    e.start().await;
+    e.pick("agy-cli", "sign-in-method").await;
+    let scene = e.scene();
+    assert!(scene.contains("Google OAuth"), "{scene}");
+    assert!(scene.contains("Use a Google Cloud project"), "{scene}");
+
+    // Left without signing in: the cards say where that leaves it.
+    e.event("back", EventName::Press, json!(null)).await;
+    e.until("setup-provider").await;
+    assert!(e.scene().contains(NOT_SIGNED_IN), "{}", e.scene());
+
+    // The host-run sign-in, then the code its page gives.
+    e.pick("agy-cli", "sign-in-method").await;
+    e.pick("google", "sign-in-live").await;
+    assert_eq!(*e.host.started.lock().unwrap(), ["google"]);
+    e.event("answer", EventName::Submit, json!({"code": PAGE_CODE}))
+        .await;
+    e.until("setup-provider").await;
+    assert_eq!(*e.host.codes.lock().unwrap(), [PAGE_CODE]);
+    let kept = e.kept().await;
+    assert!(!kept.contains(PAGE_CODE), "{kept}");
+    assert!(
+        kept.contains("Antigravity CLI is signed in, but cannot be the brain yet."),
+        "{kept}"
+    );
+    // Signed in, yet nothing selected, and the workflow still asks.
+    assert!(e.host.switched.lock().unwrap().is_empty());
+    assert!(*e.host.stops.lock().unwrap() >= 1, "its program stopped");
+
+    // Picked again, already signed in: straight to the same outcome.
+    e.event("answer", EventName::Select, json!("agy-cli")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(e.step().await.as_deref(), Some("setup-provider"));
+    assert!(e.scene().contains("is signed in"), "{}", e.scene());
+    assert_eq!(e.host.started.lock().unwrap().len(), 1, "no second sign-in");
+}
+
+/// A status command that concludes nothing: no sign-in is asked, the
+/// plain outcome.
+#[tokio::test]
+async fn an_unknown_signed_in_state_asks_nothing() {
+    let e = env(Host {
+        status_unknown: true,
+        ..Default::default()
+    });
+    e.start().await;
+    e.event("answer", EventName::Select, json!("agy-cli")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(e.step().await.as_deref(), Some("setup-provider"));
+    let scene = e.scene();
+    assert!(
+        scene.contains("Antigravity CLI is installed, but cannot be the brain yet."),
+        "{scene}"
+    );
+    assert!(e.host.started.lock().unwrap().is_empty());
     assert!(e.host.switched.lock().unwrap().is_empty());
 }
