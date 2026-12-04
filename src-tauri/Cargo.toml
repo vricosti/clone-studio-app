@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Clone Studio: clone your voice locally and make it speak"
 authors = []
 edition = "2024"
+license = "AGPL-3.0-only OR LicenseRef-CloneStudio-Commercial"
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name, which

@@ -132,6 +132,16 @@ See `AGENTS.md` for the architecture and the rules, `docs/user-flow.md` for the 
 
 ## Licences
 
+Clone Studio's own code is dual-licensed: the **GNU Affero General Public
+License version 3** (`LICENSE`), or a **commercial licence** for those who
+cannot meet its conditions (a closed product or hosted service built on it):
+see `COMMERCIAL.md`. Each source file says so in its header
+(`SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-CloneStudio-Commercial`).
+Versions published before this change were under the MIT licence.
+
+Neither licence covers what the app downloads or runs beside it, which keeps
+its own licence:
+
 OmniVoice's code is Apache-2.0 but its model weights, which the app
 downloads, are **CC-BY-NC**: no commercial use of the app with them. Upstream
 also forbids cloning a voice without its owner's authorisation, hence the
