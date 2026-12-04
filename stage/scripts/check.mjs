@@ -44,6 +44,26 @@ const test = (name, fn) => {
 
 const node = (type, id, props, children) => ({id, type, ...(props ? {props} : {}), ...(children ? {children} : {})});
 
+test('brain badge validates metadata, renders plain text, and clears', () => {
+  const brain = {provider: 'codex-cli', name: 'Codex', model: 'GPT-5.5 Codex'};
+  assert.deepEqual(S.checkServerMessage({type: 'brain', brain}), {type: 'brain', brain});
+  assert.deepEqual(S.checkServerMessage({type: 'brain', brain: null}), {type: 'brain', brain: null});
+  assert.equal(S.checkServerMessage({type: 'brain', brain: {provider: 'local'}}), null);
+  const view = new S.BrainView();
+  view.set(brain);
+  assert.equal(view.label.textContent, 'Codex · GPT-5.5 Codex');
+  assert.equal(view.el.getAttribute('aria-hidden'), 'true');
+  assert.equal(view.label.getAttribute('role'), null);
+  view.set({...brain, model: '<script>example</script>'});
+  assert.ok(view.el.textContent.includes('<script>example</script>'));
+  view.set(null);
+  assert.equal(view.el.hidden, true);
+  assert.equal(view.label.textContent, '');
+  assert.equal(S.brainIcon('local'), 'chip');
+  assert.equal(S.brainIcon('custom'), 'endpoint');
+  assert.equal(S.brainIcon('google'), 'gemini');
+});
+
 // ------------------------------------------------------------ patches
 
 const base = () =>

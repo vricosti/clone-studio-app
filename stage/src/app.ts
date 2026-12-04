@@ -264,6 +264,9 @@ export class StageApp {
 
   onMessage(m: ServerMessage) {
     switch (m.type) {
+      case 'brain':
+        this.presence.setBrain(m.brain);
+        break;
       case 'welcome':
         this.volume.hidden = true;
         if (m.sessionId !== this.sessionId) {

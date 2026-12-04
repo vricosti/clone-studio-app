@@ -654,6 +654,7 @@ interface InstallationMsg {
 }
 
 export type ServerMessage =
+  | {type: 'brain'; brain: BrainBadge | null}
   | {type: 'outputVolume'; percent: number | null}
   | {type: 'activeVoice'; name: string | null}
   | {type: 'nav'; back: boolean; forward: boolean}
@@ -669,6 +670,13 @@ export type ServerMessage =
   | IgnoredMsg
   | FocusMsg
   | ByeMsg;
+
+/** Host display metadata, never part of a scene or a client command. */
+export interface BrainBadge {
+  provider: string;
+  name: string;
+  model: string;
+}
 
 // ------------------------------------------------------------ page to server
 
@@ -754,6 +762,9 @@ export function parseServerMessage(text: string): ServerMessage | null {
 export function checkServerMessage(v: unknown): ServerMessage | null {
   if (!isObj(v) || !isStr(v.type)) return null;
   switch (v.type) {
+    case 'brain':
+      return v.brain === null || (isObj(v.brain) && isStr(v.brain.provider) && isStr(v.brain.name) && isStr(v.brain.model))
+        ? v as unknown as Extract<ServerMessage, {type: 'brain'}> : null;
     case 'welcome':
       return isNum(v.protocol) && isStr(v.sessionId) ? (v as unknown as WelcomeMsg) : null;
     case 'scene':

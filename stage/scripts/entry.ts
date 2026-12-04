@@ -8,6 +8,7 @@ export {PresenceControl, pressOfState, pressedState, REARM_MS} from '../src/pres
 export {setLocale} from '../src/i18n';
 export {Renderer} from '../src/render';
 export {visualOf} from '../src/presence/view';
+export {BrainView, brainIcon} from '../src/presence/brain';
 export {clampRange, playerClock, playerTimes, seekFromPointer, seekByKey} from '../src/blocks/media';
 export {backoffMs} from '../src/connection';
 export {sizeMessage} from '../src/size';

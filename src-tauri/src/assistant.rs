@@ -4056,6 +4056,7 @@ pub(crate) async fn fetch_models(
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .insert(kind, (models.clone(), at));
+                crate::stage::refresh_brain(app);
                 ModelListDto {
                     models,
                     suggested,
@@ -4114,6 +4115,7 @@ pub(crate) async fn fetch_models(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(kind, (models.clone(), at));
+            crate::stage::refresh_brain(app);
             ModelListDto {
                 models,
                 suggested,

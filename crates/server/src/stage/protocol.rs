@@ -223,6 +223,10 @@ pub enum Tone {
     rename_all_fields = "camelCase"
 )]
 pub enum ServerMsg {
+    /// Display only; never included in scene or model context.
+    Brain {
+        brain: Option<BrainBadge>,
+    },
     Welcome {
         protocol: u32,
         session_id: String,
@@ -326,6 +330,29 @@ pub enum ServerMsg {
     Bye {
         reason: String,
     },
+}
+
+/// Only public display labels from the host's current brain report.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BrainBadge {
+    pub provider: String,
+    pub name: String,
+    pub model: String,
+}
+
+impl BrainBadge {
+    pub fn from_report(report: &crate::brains::BrainsReport) -> Option<Self> {
+        let b = report.current()?;
+        // A selected but unconfigured provider is not an answering brain.
+        if !b.ready() && !matches!(b.state.as_str(), "quota_exhausted" | "does_not_fit") {
+            return None;
+        }
+        Some(Self {
+            provider: b.provider.clone(),
+            name: b.name.clone(),
+            model: crate::brains::model_label(b, &b.model),
+        })
+    }
 }
 
 /// The node id the page presses for the action an `ignored` line offers
