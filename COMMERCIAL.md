@@ -51,7 +51,7 @@ the licence.
 ## Contributions
 
 A contribution is accepted only with an agreement that lets the copyright
-holder license it under both licences (a contributor licence agreement). A
+holder license it under both licences: see `CLA.md` and `CONTRIBUTING.md`. A
 sign-off alone is not enough.
 
 ## Contact
