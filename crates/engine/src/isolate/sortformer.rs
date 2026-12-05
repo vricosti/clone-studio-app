@@ -84,6 +84,7 @@ pub struct Turn {
 /// Runs Sortformer on 16 kHz mono samples. Blocking (loads the model,
 /// runs, frees it): call it from a blocking thread.
 pub fn diarise(models_root: &Path, pcm_16k: &[f32]) -> Result<Vec<Turn>> {
+    crate::stt::native::ensure_runtime_ready()?;
     let p = path(models_root);
     let err = |e: transcribe_cpp::Error| EngineError::Isolation(format!("Sortformer: {e}"));
     let model = transcribe_cpp::Model::load(&p).map_err(err)?;

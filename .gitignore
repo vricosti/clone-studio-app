@@ -33,3 +33,6 @@ __pycache__/
 # The ZONOS3-Mini runtime built by scripts/build-zonos-runtime.ps1 (bundled, not committed)
 src-tauri/resources/zonos3-mini/*/*
 !src-tauri/resources/zonos3-mini/*/.gitkeep
+
+# Staged transcribe.cpp shared libraries and dynamic backend modules (copied by src-tauri/build.rs)
+src-tauri/resources/transcribe-libs/

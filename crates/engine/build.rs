@@ -26,28 +26,56 @@
 **
 ****************************************************************************/
 
-//! Windows with the `vulkan` feature: where `vulkan-1.lib` is.
+//! Build script for `cs-engine`.
 //!
-//! transcribe-cpp-sys 0.4.2 builds ggml's Vulkan backend against the SDK
-//! (`VULKAN_SDK`) but asks the linker for `vulkan-1` by name only (its link
-//! manifest lists it among the system libraries), and MSVC's `link.exe`
-//! does not look in the SDK: every binary failed with LNK1181. The SDK's
-//! `Lib` folder is added to the search path here, which Cargo passes on to
-//! every binary that links this crate.
+//! 1. Forwards `transcribe-cpp`'s runtime and dynamic-backend module paths
+//!    (`DEP_TRANSCRIBE_CPP_*`) as `DEP_CS_ENGINE_TRANSCRIBE_*` so `src-tauri`
+//!    can bundle the shared libraries in `dynamic-backends` builds (Vulkan /
+//!    CUDA on Windows and Linux). In static builds (CPU-only, macOS Metal) the
+//!    runtime keys are unset and nothing is bundled.
+//! 2. On Unix shared builds, adds `DEP_TRANSCRIBE_CPP_LIB_DIR` to the rpath
+//!    for `cs-engine`'s own tests and examples (`rustc-link-arg` does not
+//!    propagate from `transcribe-cpp`).
+//! 3. On Windows with the `vulkan` feature, adds `%VULKAN_SDK%\Lib` to the
+//!    linker search path in case a static Vulkan link asks for `vulkan-1.lib`.
+
+use std::env;
+use std::path::Path;
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=VULKAN_SDK");
-    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
-    if !windows || std::env::var_os("CARGO_FEATURE_VULKAN").is_none() {
-        return;
-    }
-    match std::env::var_os("VULKAN_SDK") {
-        Some(sdk) => {
-            let lib = std::path::Path::new(&sdk).join("Lib");
-            println!("cargo:rustc-link-search=native={}", lib.display());
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+
+    for (src, dst) in [
+        ("DEP_TRANSCRIBE_CPP_RUNTIME_DIR", "transcribe_runtime_dir"),
+        ("DEP_TRANSCRIBE_CPP_MODULE_DIR", "transcribe_module_dir"),
+        ("DEP_TRANSCRIBE_CPP_LIB_DIR", "transcribe_lib_dir"),
+    ] {
+        println!("cargo:rerun-if-env-changed={src}");
+        if let Some(val) = env::var_os(src) {
+            println!("cargo:{dst}={}", Path::new(&val).display());
         }
-        None => println!(
-            "cargo:warning=feature vulkan without VULKAN_SDK: vulkan-1.lib will not be found"
-        ),
+    }
+
+    if target_os != "windows"
+        && env::var_os("DEP_TRANSCRIBE_CPP_RUNTIME_DIR").is_some()
+        && let Some(lib_dir) = env::var_os("DEP_TRANSCRIBE_CPP_LIB_DIR")
+    {
+        println!(
+            "cargo:rustc-link-arg=-Wl,-rpath,{}",
+            Path::new(&lib_dir).display()
+        );
+    }
+
+    println!("cargo:rerun-if-env-changed=VULKAN_SDK");
+    if target_os == "windows" && env::var_os("CARGO_FEATURE_VULKAN").is_some() {
+        match env::var_os("VULKAN_SDK") {
+            Some(sdk) => {
+                let lib = Path::new(&sdk).join("Lib");
+                println!("cargo:rustc-link-search=native={}", lib.display());
+            }
+            None => println!(
+                "cargo:warning=feature vulkan without VULKAN_SDK: vulkan-1.lib will not be found"
+            ),
+        }
     }
 }

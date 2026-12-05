@@ -141,6 +141,7 @@ async fn main() {
 /// as flips.)
 fn direct(root: &std::path::Path, probe: &str, clips: &[(String, String, Vec<f32>)]) {
     use transcribe_cpp::{Backend, KvType, Model, ModelOptions, RunOptions, SessionOptions};
+    cs_engine::stt::native::ensure_runtime_ready().expect("init transcribe backends");
     let (mut backend, mut kv) = (Backend::Auto, KvType::Auto);
     for kvp in probe.split(',') {
         match kvp {

@@ -2,6 +2,7 @@
 name = "cs-engine"
 version = "0.1.0"
 edition = "2024"
+links = "cs_engine"
 license = "AGPL-3.0-only OR LicenseRef-CloneStudio-Commercial"
 description = "Clone Studio engine: model downloads, Python env, OmniVoice sidecar, ZONOS3-Mini server, speech-to-text"
 
@@ -85,9 +86,13 @@ realfft = "3.5.1"
 [features]
 # GPU backends for speech-to-text, forwarded to transcribe-cpp. Enable at most
 # one. Without any, transcription runs on the CPU.
+# Vulkan and CUDA enable `dynamic-backends` (shared libtranscribe + loadable
+# backend modules): the app binary never hard-links vulkan-1.dll / libvulkan.so.1
+# or CUDA at startup, so machines without a GPU driver still launch and fall
+# back to the CPU backend. macOS keeps a static Metal build.
 metal = ["transcribe-cpp/metal"]
-cuda = ["transcribe-cpp/cuda"]
-vulkan = ["transcribe-cpp/vulkan"]
+cuda = ["transcribe-cpp/cuda", "transcribe-cpp/dynamic-backends"]
+vulkan = ["transcribe-cpp/vulkan", "transcribe-cpp/dynamic-backends"]
 # The cleaner test double (`clean::test_double`), for other crates' tests.
 # Never enabled in a build users get.
 test-cleaner = []
