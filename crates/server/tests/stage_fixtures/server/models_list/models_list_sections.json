@@ -568,7 +568,7 @@
             "id": "brains-title-language",
             "props": {
               "size": "sm",
-              "text": "Les cerveaux de l’assistant"
+              "text": "Les modèles d’intelligence de l’assistant"
             },
             "trusted": true,
             "type": "text"
@@ -664,8 +664,8 @@
         "props": {
           "icon": "brain",
           "look": "hud",
-          "meta": "3 cerveaux · 2 à installer",
-          "title": "Cerveau"
+          "meta": "3 intelligences · 2 à installer",
+          "title": "Intelligence"
         },
         "trusted": true,
         "type": "card"
@@ -753,7 +753,7 @@
             {
               "icon": "brain",
               "id": "family-language",
-              "label": "Cerveau"
+              "label": "Intelligence"
             },
             {
               "icon": "close",

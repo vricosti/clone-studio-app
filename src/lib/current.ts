@@ -58,6 +58,37 @@ export function currentFirst<T>(items: readonly T[], rules: readonly Rule<T>[]):
     .map((x) => x.m);
 }
 
+/** One group of a list shown by logical group, in display order. */
+export interface Group<G, T> {
+  group: G;
+  /** The group of the one in use: it holds a current item, or is in use itself. */
+  current: boolean;
+  items: Marked<T>[];
+}
+
+/**
+ * A list shown by logical group (cs-server's `grouped_current_first`): the
+ * group of the one in use first, the other groups in their given order;
+ * inside each group {@link currentFirst}. `inUse` tells a group that is
+ * current by itself, whatever its items.
+ */
+export function groupedCurrentFirst<G, T>(
+  groups: readonly (readonly [G, readonly T[]])[],
+  inUse: (group: G) => boolean,
+  rules: readonly Rule<T>[],
+): Group<G, T>[] {
+  return groups
+    .map(([group, items], i) => {
+      const ranks = items.map((item) => rules.findIndex(([, holds]) => holds(item))).filter((r) => r >= 0);
+      const own = inUse(group);
+      const best = ranks.length ? Math.min(...ranks) : -1;
+      const rank = own ? 0 : best < 0 ? rules.length + 1 : best + 1;
+      return {rank, i, g: {group, current: own || best >= 0, items: currentFirst(items, rules)}};
+    })
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.g);
+}
+
 /** {@link currentFirst} without the marks. */
 export function ordered<T>(items: readonly T[], rules: readonly Rule<T>[]): T[] {
   return currentFirst(items, rules).map((m) => m.item);

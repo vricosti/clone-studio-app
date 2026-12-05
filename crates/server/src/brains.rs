@@ -146,14 +146,30 @@ impl BrainsReport {
     /// The brain answering now first, and in every provider its model in
     /// use first; the rest in the settings' order (`crate::current`).
     pub fn current_first(mut self) -> Self {
-        use crate::current::{Role, ordered};
-        for b in &mut self.brains {
-            b.models = ordered(
-                std::mem::take(&mut b.models),
-                &[(Role::InUse, &|m: &BrainModel| m.current)],
-            );
-        }
-        self.brains = ordered(self.brains, &[(Role::InUse, &|b: &BrainEntry| b.current)]);
+        use crate::current::{Role, grouped_current_first};
+        // A grouped list: the providers are the groups, their models the
+        // items. Only the provider answering now makes a group current (a
+        // model marked in another provider is that provider's own choice).
+        let groups: Vec<(BrainEntry, Vec<BrainModel>)> = self
+            .brains
+            .into_iter()
+            .map(|mut b| {
+                let models = std::mem::take(&mut b.models);
+                (b, models)
+            })
+            .collect();
+        let shown = grouped_current_first(groups, |b| b.current, &[]);
+        self.brains = shown
+            .into_iter()
+            .map(|g| {
+                let mut b = g.group;
+                b.models = crate::current::ordered(
+                    g.items.into_iter().map(|m| m.item).collect(),
+                    &[(Role::InUse, &|m: &BrainModel| m.current)],
+                );
+                b
+            })
+            .collect();
         self
     }
 
@@ -723,6 +739,17 @@ pub struct BrainLine {
     pub model: Option<String>,
     pub state: BrainLineState,
     pub current: bool,
+    /// The provider's models, as sub-items: the one it uses first
+    /// ([`crate::current`]). Empty when none is known.
+    pub models: Vec<BrainLineModel>,
+}
+
+/// A model of a [`BrainLine`]: its name alone, under its provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BrainLineModel {
+    pub name: String,
+    /// The model answering now (its provider is the one in use).
+    pub current: bool,
 }
 
 /// The program a CLI provider runs, as the setup cards name it.
@@ -754,6 +781,18 @@ pub fn lines(report: &BrainsReport, clis: &[(String, CliPresence)]) -> Vec<Brain
                 BrainLineState::Ready
             },
             current: b.current,
+            models: crate::current::ordered(
+                b.models.iter().collect(),
+                &[(crate::current::Role::InUse, &|m: &&BrainModel| {
+                    m.id == b.model
+                })],
+            )
+            .into_iter()
+            .map(|m| BrainLineModel {
+                name: model_label(b, &m.id),
+                current: b.current && m.id == b.model,
+            })
+            .collect(),
         })
         .collect();
     for (id, presence) in clis {
@@ -777,6 +816,7 @@ pub fn lines(report: &BrainsReport, clis: &[(String, CliPresence)]) -> Vec<Brain
             model: None,
             state,
             current: false,
+            models: Vec::new(),
         });
     }
     crate::current::ordered(
@@ -915,8 +955,28 @@ pub fn summary(r: &BrainsReport) -> String {
 /// Names a provider goes by, folded (lower case, no accents): the
 /// assistant's language's and English's (`brains.toml`).
 pub fn provider_names(lang: Lang, provider: &str) -> Vec<String> {
+    match provider_concept(provider) {
+        Some(c) => cs_lang::lexicon(lang).forms(c).to_vec(),
+        None => Vec::new(),
+    }
+}
+
+/// The providers that have names in the lexicon (`brains.toml`,
+/// `providers`), as the listing names them.
+pub const NAMED_PROVIDERS: [&str; 8] = [
+    "local",
+    "anthropic",
+    "openai",
+    "google",
+    "custom",
+    "claude-cli",
+    "codex-cli",
+    "agy-cli",
+];
+
+fn provider_concept(provider: &str) -> Option<cs_lang::Concept> {
     use cs_lang::lex::brains::providers as p;
-    let c = match provider {
+    Some(match provider {
         "local" => p::LOCAL,
         "anthropic" => p::ANTHROPIC,
         "openai" => p::OPENAI,
@@ -925,9 +985,119 @@ pub fn provider_names(lang: Lang, provider: &str) -> Vec<String> {
         "claude-cli" => p::CLAUDE_CLI,
         "codex-cli" => p::CODEX_CLI,
         "agy-cli" => p::AGY_CLI,
-        _ => return Vec::new(),
-    };
-    cs_lang::lexicon(lang).forms(c).to_vec()
+        _ => return None,
+    })
+}
+
+/// The concept of `concepts` whose form is the longest in `text` (the
+/// earliest when two are as long), with its id.
+fn longest_said(
+    lang: Lang,
+    text: &str,
+    concepts: impl Iterator<Item = (&'static str, cs_lang::Concept)>,
+) -> Option<&'static str> {
+    longest_span(lang, text, concepts).map(|(id, ..)| id)
+}
+
+/// [`longest_said`] with where the form is: its first word and how many
+/// words it takes, among the text's words.
+fn longest_span(
+    lang: Lang,
+    text: &str,
+    concepts: impl Iterator<Item = (&'static str, cs_lang::Concept)>,
+) -> Option<(&'static str, usize, usize)> {
+    let lex = cs_lang::lexicon(lang);
+    let toks = cs_lang::tokens(text);
+    let words: Vec<&str> = toks.iter().map(|t| t.folded.as_str()).collect();
+    let mut best: Option<(&'static str, usize, usize)> = None;
+    for (id, c) in concepts {
+        for i in 0..words.len() {
+            if let Some(n) = lex.starts_at(c, &words, i)
+                && best.is_none_or(|(_, m, at)| n > m || (n == m && i < at))
+            {
+                best = Some((id, n, i));
+            }
+        }
+    }
+    best.map(|(id, n, at)| (id, at, n))
+}
+
+/// The provider an utterance names and the utterance without that name
+/// (its other words, folded): what a request about one provider is
+/// matched on, whatever the provider.
+pub fn provider_and_rest(lang: Lang, text: &str) -> Option<(&'static str, String)> {
+    let (id, at, n) = longest_span(
+        lang,
+        text,
+        NAMED_PROVIDERS
+            .into_iter()
+            .filter_map(|id| Some((id, provider_concept(id)?))),
+    )?;
+    let toks = cs_lang::tokens(text);
+    let rest: Vec<&str> = toks
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i < at || *i >= at + n)
+        .map(|(_, t)| t.folded.as_str())
+        .collect();
+    Some((id, rest.join(" ")))
+}
+
+/// The provider a value names: its id, or one of its names as said
+/// ("Claude Code", "the local model").
+pub fn provider_of(lang: Lang, s: &str) -> Option<&'static str> {
+    let s = cs_lang::trim_heard(s);
+    if let Some(p) = NAMED_PROVIDERS.iter().find(|p| p.eq_ignore_ascii_case(s)) {
+        return Some(p);
+    }
+    let folded = cs_lang::fold(s);
+    let lex = cs_lang::lexicon(lang);
+    let folded = lex
+        .strip_start(cs_lang::lex::brains::ARTICLES, &folded)
+        .unwrap_or(folded);
+    NAMED_PROVIDERS
+        .iter()
+        .copied()
+        .find(|p| provider_names(lang, p).contains(&folded))
+}
+
+/// The provider an utterance names, anywhere in it ("show me the models
+/// of <provider>"): the longest of the lexicon's provider names wins, so
+/// a program's name is not read as the API provider of the same brand.
+pub fn provider_said(lang: Lang, text: &str) -> Option<&'static str> {
+    longest_said(
+        lang,
+        text,
+        NAMED_PROVIDERS
+            .into_iter()
+            .filter_map(|id| Some((id, provider_concept(id)?))),
+    )
+}
+
+/// The effort levels that have words in the lexicon (`brains.toml`,
+/// `efforts`). Which of them a model takes is the model's own declaration
+/// ([`BrainModel::efforts`]).
+pub const EFFORT_LEVELS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// The effort level a value is: a level's id, as providers name them
+/// (lower-case letters). Whether the model takes it is checked where it
+/// is applied.
+pub fn effort_of(s: &str) -> Option<&str> {
+    let s = s.trim();
+    (!s.is_empty() && s.len() <= 16 && s.bytes().all(|b| b.is_ascii_lowercase())).then_some(s)
+}
+
+/// The effort level an utterance names ("with a high effort"), by the
+/// lexicon's words.
+pub fn effort_said(lang: Lang, text: &str) -> Option<&'static str> {
+    use cs_lang::lex::brains::efforts as e;
+    longest_said(
+        lang,
+        text,
+        EFFORT_LEVELS
+            .into_iter()
+            .zip([e::MINIMAL, e::LOW, e::MEDIUM, e::HIGH, e::XHIGH, e::MAX]),
+    )
 }
 
 /// Names a model goes by: its id, its display name, its family ("opus",

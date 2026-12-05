@@ -50,6 +50,7 @@ list_brains = [
     "welke modellen kun je gebruiken", "toon de modellen", "toon modellen", "toon de breinen", "toon de intelligentiemodellen",
     "toon beschikbare modellen",
 ]
+list_brains_of = ["toon de modellen van", "toon me de modellen van", "laat de modellen van zien", "toon de intelligentiemodellen van"]
 current_brain = ["welk model gebruik je", "welk model gebruikt u"]
 switch = ["schakel over naar", "ga naar", "gebruik", "wissel naar"]
 

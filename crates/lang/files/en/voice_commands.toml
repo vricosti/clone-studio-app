@@ -73,6 +73,9 @@ list_brains = [
     "which models can you use", "show models", "show the models", "list brains", "list intelligence models", "show intelligence models", "show the intelligence models",
     "show available models",
 ]
+# The list of one provider's models: the request without the provider's
+# name (its names are `brains.toml`'s), whatever the provider.
+list_brains_of = ["show me the models of", "show the models of", "show me the intelligence models of", "show the intelligence models of", "list the models of", "show me 's models", "show me 's intelligence models", "show 's models", "show 's intelligence models", "show me the models", "show the models", "show models", "show me the intelligence models", "show the intelligence models", "which models does have", "what models does have"]
 current_brain = ["what model are you using", "which model are you using"]
 # Followed by a brain's name: switch to it.
 switch = ["switch to", "use"]

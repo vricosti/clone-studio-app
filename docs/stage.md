@@ -1010,6 +1010,49 @@ What changed since the first version of this document, for the page:
     look. Not verified: the tooltip as WebView2 and WebKit show it (two
     lines), a screen reader's reading of the control's name, the running
     app after a real change of effort.
+62. **A `choice` by group: one section per provider, its models under it**
+    (2026-12-04 and 2026-12-05, the user's requests: the list of the
+    assistant's models was one flat set of "Provider · Model" cards; it is
+    one section per provider, with the provider's mark, name and state as
+    the heading and its models as the cards under it, as the provider's own
+    program lists them). Additive, `protocol` stays 1.
+    - **`choice.groups?`**: `[{id, title, icon?, meta?, current?}]`, at
+      most 20, in display order. `icon` is one of the stage's icons (a
+      provider's mark), `meta` one short line beside the title (the
+      group's state), `current: true` the group of the one in use (the
+      page shows the localised "in use" mark of lists).
+    - **`option.group?`**: the id of the group the option is shown under;
+      **`option.badge?`** (a short mark, 40 characters) and
+      **`option.current?`** (`true`, `"assistant"` or `"default"`, as a
+      `list` item has it). An option naming no known group is shown after
+      the groups. Without `groups` the block is the flat set it was.
+    - The page draws each group as a heading across the options' grid
+      (`.b-choice-group`, `role="heading"`), then its options; a heading is
+      not a control and emits nothing: the events are the options'
+      (`select`), unchanged, so a spoken ordinal, a click and a model's
+      answer keep choosing by option id.
+    - The order is the host's, never the page's: the group of the one in
+      use first, then the others in their declared order, and in each group
+      the one in use first (`cs_server::current::grouped_current_first`,
+      mirrored by `groupedCurrentFirst` in the window's `src/lib/current.ts`).
+    - Display only: like `icon` and `description`, a model's scene may set
+      these props (validated: lengths, ids, the icon's name); they give no
+      capability.
+    - Used by `choose_brain`'s list (`Step::groups`, `Opt::group`,
+      `Opt::badge`, `Opt::current`): a card is titled by its model alone;
+      its description holds only what is the model's own (a local model's
+      size, why it cannot be chosen); "recommended for conversation" is the
+      badge; a provider without a listed model keeps its section with one
+      card, its action.
+    Checked: `stage/scripts/check.mjs` (sections in the groups' order, an
+    empty group, an unknown group last, the marks, a click on an option, the
+    flat set without `groups`), cs-server `current` and `choose_brain`
+    tests, `npx tsc -p stage`. Looked at in headless Edge: the development
+    page's `brains` demo with invented data (five providers, one in use),
+    dark and light, 1100 px wide. Not verified: the running app's list with
+    the real providers; a list longer than one page (24 cards: a section
+    may then continue on the next page under no heading of its own);
+    right-to-left layout; a screen reader's reading of the headings.
 
 ## Why
 
@@ -1204,7 +1247,8 @@ Choosing and acting
   keeps the order it is given; the ready scenes of the tools come with the
   one in use first (`cs_server::current`, AGENTS.md "Lists: the one in use
   first, marked").
-- `choice` : `question?`, `options: [{id, label, description?, icon?, disabled?, reason?}]`,
+- `choice` : `question?`, `options: [{id, label, description?, icon?, disabled?, reason?, group?, badge?, current?}]`,
+  `groups?: [{id, title, icon?, meta?, current?}]` (change 62: one section per group),
   `multi?: boolean`, `layout: 'cards'|'chips'`, `value?`.
 - `terminal` (change 56, more) : `interactive?` (the host's own scenes only: the block takes the keyboard and emits `input`, see change 56 for the value's shapes), `link?` (at most 8 `{row, col, len}`: the cells of the link the host may open), `linkLabel?`. Drawn as a dark window whose title is `label`; `dir="ltr"`.
 - `button` : `label`, `tone: 'primary'|'secondary'|'danger'`, `disabled?`, `reason?`, `icon?` (`iconOnly` of change 55 was removed by change 56).
@@ -2068,8 +2112,12 @@ screens are retired once every workflow exists on the stage.
 ## Choosing the assistant’s brain
 
 “Montre les modèles” or “show the models” opens the trusted `choose_brain`
-workflow. Cards are grouped by provider and show the active model and what
-each unavailable provider needs. A click, a model name or “le deuxième”
+workflow. The list is one section per provider (change 62): the provider's
+mark, name and state as the heading, its models as the cards under it, the
+provider in use first and its model in use first, marked. A request that
+names a provider ("show me the models of <provider>", the provider read in
+code from the lexicon of provider names) shows that provider's section
+alone (the workflow's declared `provider` parameter). A click, a model name or “le deuxième”
 selects the corresponding card. Every card, in the setup and in the list of
 brains, carries its provider's icon (`cs_server::brains::icon`, change 53).
 “Passe sur Opus” and “utilise le modèle

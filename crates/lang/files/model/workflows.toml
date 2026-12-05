@@ -57,7 +57,7 @@ args = "No values."
 
 [texts.choose_brain]
 description = "Show the assistant’s brains by provider for selection by voice or click."
-args = "Optional setup=true shows one card per provider and guides the user through setup."
+args = "Optional provider: the one provider whose models to show, when the user named it (its id from the brains list); without it every provider is shown, each with its models. Optional setup=true shows one card per provider and guides the user through setup (its steps ask the model, then the reasoning effort when the model has levels). Optional effort: the level the user asked for, preselected at that step."
 choose = "Choose a brain."
 choose_displayed = "Choose a displayed provider."
 

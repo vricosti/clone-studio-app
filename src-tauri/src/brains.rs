@@ -700,6 +700,19 @@ impl BrainsHost for AppBrains {
                     .unwrap_or_else(|| entry.state.clone()),
             ));
         }
+        // A program just set up (found, signed in): its own model list is
+        // asked now, through its machine interface, so that the setup's
+        // model step and the lists show what this program offers. Best
+        // effort: a program that gives none leaves what the app declares.
+        if let Some(kind) = ProviderKind::ALL
+            .into_iter()
+            .find(|k| k.is_cli() && k.as_str() == choice.provider)
+        {
+            let list = assistant::fetch_models(&self.0, kind, true).await;
+            if let Some(e) = list.error {
+                log::info!("{}: no model list ({})", kind.as_str(), e.kind);
+            }
+        }
         let mut selected = choice.clone();
         if choice.provider == "local" && choice.model.is_none() {
             selected.model = entry
@@ -893,6 +906,11 @@ pub async fn command(
     }
     let host = AppBrains(app.clone());
     let (report, lang) = host.report(None).await;
+    // One provider's models: the workflow's declared `provider` parameter.
+    let mut args = serde_json::Map::new();
+    if let HostCommand::ListOf(provider) = &cmd {
+        args.insert("provider".into(), provider.clone().into());
+    }
     match cmd {
         HostCommand::Current => return Some(brains::current_line(lang, &report)),
         HostCommand::Switch(target) => match brains::match_target(lang, &target, &report)? {
@@ -904,7 +922,7 @@ pub async fn command(
             }
             Target::Ambiguous => {}
         },
-        HostCommand::List => {}
+        HostCommand::List | HostCommand::ListOf(_) => {}
         HostCommand::AssistantVoice(_)
         | HostCommand::Configure
         | HostCommand::SourceEditing
@@ -927,11 +945,7 @@ pub async fn command(
     let wf = &app.state::<stage::StageHost>().workflows;
     Some(
         match wf
-            .start(
-                "choose_brain",
-                &Default::default(),
-                cs_server::workflows::Origin::Voice,
-            )
+            .start("choose_brain", &args, cs_server::workflows::Origin::Voice)
             .await
         {
             Ok(o) => o.say.unwrap_or_default(),

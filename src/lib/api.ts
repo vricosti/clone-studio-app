@@ -2792,6 +2792,20 @@ export interface BrainLine {
   state: BrainLineState;
   /** The brain answering now. */
   current: boolean;
+  /**
+   * The models this provider offers, as it lists them (a program's own
+   * list once it was set up), the one it uses first. Empty when none is
+   * known: the provider keeps its line.
+   */
+  models: BrainLineModel[];
+}
+
+/** A model of a {@link BrainLine}: a sub-item of its provider. */
+export interface BrainLineModel {
+  /** The model's name alone, as the provider writes it. */
+  name: string;
+  /** The model answering now (its provider is the one in use). */
+  current: boolean;
 }
 
 /**

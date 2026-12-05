@@ -85,6 +85,7 @@ mod presence;
 mod press;
 mod process;
 mod projects;
+mod provider_models;
 #[cfg(debug_assertions)]
 mod selftest;
 #[cfg(all(debug_assertions, windows))]

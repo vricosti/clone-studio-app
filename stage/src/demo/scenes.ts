@@ -1241,7 +1241,38 @@ const paste: Demo = (ctl) => {
   ctl.after(6000, () => ctl.paste({kind: 'image', blob: new Blob([svg], {type: 'image/svg+xml'}), type: 'image/png'}));
 };
 
+/** The assistant's models by provider: the provider in use first, its model in use first. */
+const brains: Demo = (ctl) => {
+  const groups = [
+    {id: 'agy-cli', title: 'Antigravity', icon: 'antigravity', meta: 'Ready', current: true},
+    {id: 'claude-cli', title: 'Claude Code', icon: 'claude', meta: 'Ready'},
+    {id: 'codex-cli', title: 'Codex', icon: 'chatgpt', meta: 'Sign-in needed · its models are listed once it is set up'},
+    {id: 'local', title: 'Local model', icon: 'chip', meta: 'Ready'},
+    {id: 'custom', title: 'Custom endpoint', icon: 'endpoint', meta: 'Needs an address'},
+  ];
+  const options = [
+    {id: 'brain0', label: 'Gemini 4 Neon', group: 'agy-cli', current: true},
+    {id: 'brain1', label: 'Gemini 4 Carbon', group: 'agy-cli', badge: 'Recommended for conversation'},
+    {id: 'brain2', label: 'Gemini 4 Hydrogen', group: 'agy-cli'},
+    {id: 'brain3', label: 'Orchestrator', group: 'agy-cli'},
+    {id: 'brain4', label: 'Claude Opus 5.5', group: 'claude-cli'},
+    {id: 'brain5', label: 'Claude Sonnet 5.5', group: 'claude-cli'},
+    {id: 'brain6', label: 'The program’s default model', group: 'codex-cli'},
+    {id: 'brain7', label: 'Gemma 4 12B', group: 'local', description: '7.3 GB'},
+    {id: 'brain8', label: 'Qwen 3.5 9B', group: 'local', description: '5.6 GB · does not fit in memory here'},
+    {id: 'brain9', label: 'Use Custom endpoint', group: 'custom'},
+  ];
+  ctl.scene(
+    n('stack', 'root', {}, [
+      n('heading', 'h', {text: 'Intelligence provider'}),
+      n('choice', 'answer', {layout: 'cards', groups, options}),
+    ]),
+  );
+  ctl.presence('waiting');
+};
+
 export const DEMOS: Record<string, Demo> = {
+  brains,
   paste,
   backend,
   index,

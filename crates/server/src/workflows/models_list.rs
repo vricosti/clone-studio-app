@@ -789,16 +789,28 @@ impl ModelsList {
                         tr!(lang, choose_brain::INSTALLED_SIGN_IN_NEEDED)
                     }
                 };
+                // The provider is the line; its models are under it, the
+                // one it uses first (`brains::lines`). With no list known,
+                // the model it would use stays beside its state.
                 let meta = match &b.model {
-                    Some(m) => format!("{m} · {state}"),
-                    None => state,
+                    Some(m) if b.models.is_empty() => format!("{m} · {state}"),
+                    _ => state,
                 };
                 let mut item = json!({
                     "id": b.provider.chars().take(60).collect::<String>(),
                     "title": b.name.chars().take(200).collect::<String>(),
                     "icon": b.icon,
-                    "meta": meta,
+                    "meta": meta.chars().take(120).collect::<String>(),
                 });
+                if !b.models.is_empty() {
+                    let names: Vec<&str> = b.models.iter().map(|m| m.name.as_str()).collect();
+                    item["subtitle"] = names
+                        .join(" · ")
+                        .chars()
+                        .take(300)
+                        .collect::<String>()
+                        .into();
+                }
                 if b.current {
                     mark_item(&mut item, &[Role::InUse]);
                 }

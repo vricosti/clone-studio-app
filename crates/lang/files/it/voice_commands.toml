@@ -46,6 +46,7 @@ list_brains = [
     "quali modelli puoi usare", "mostra i modelli", "fammi vedere i modelli", "elenca i cervelli", "elenca i modelli di intelligenza", "mostra i modelli di intelligenza",
     "mostra i modelli disponibili",
 ]
+list_brains_of = ["mostrami i modelli di", "mostra i modelli di", "fammi vedere i modelli di", "mostrami i modelli di intelligenza di", "mostra i modelli di intelligenza di"]
 current_brain = ["quale modello usi", "che modello stai usando", "quale modello stai usando"]
 switch = ["passa a", "usa", "cambia a"]
 

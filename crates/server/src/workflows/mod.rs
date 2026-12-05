@@ -123,6 +123,25 @@ pub struct Opt {
     pub aliases: Vec<String>,
     /// One of the page's icons (`scene::ICONS`).
     pub icon: Option<&'static str>,
+    /// The group it is shown under ([`Step::groups`], by its id).
+    pub group: Option<String>,
+    /// A short mark beside its label ("recommended").
+    pub badge: Option<String>,
+    /// The one in use (`crate::current`): the page marks it.
+    pub current: Option<crate::current::Role>,
+}
+
+/// A group of a `Choice` step's options: a section with its heading (the
+/// provider of the models under it, with its mark and its state).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OptGroup {
+    pub id: String,
+    pub title: String,
+    pub icon: Option<&'static str>,
+    /// One short line beside the title (its state: ready, needs a key).
+    pub meta: Option<String>,
+    /// The group of the one in use.
+    pub current: bool,
 }
 
 impl Opt {
@@ -134,7 +153,25 @@ impl Opt {
             disabled: None,
             aliases: Vec::new(),
             icon: None,
+            group: None,
+            badge: None,
+            current: None,
         }
+    }
+
+    pub fn group(mut self, id: impl Into<String>) -> Self {
+        self.group = Some(id.into());
+        self
+    }
+
+    pub fn badge(mut self, text: impl Into<String>) -> Self {
+        self.badge = Some(text.into());
+        self
+    }
+
+    pub fn current(mut self, role: crate::current::Role) -> Self {
+        self.current = Some(role);
+        self
     }
 
     pub fn icon(mut self, icon: &'static str) -> Self {
@@ -343,6 +380,10 @@ pub struct Step {
     /// (`Input::Action("multi-<ids>")`); a pick by voice or by the model
     /// stays one option.
     pub multi: Option<Vec<String>>,
+    /// A `Choice` step whose options are shown by group, in this order
+    /// (already [`crate::current::grouped_current_first`]'s): each option
+    /// names its group ([`Opt::group`]).
+    pub groups: Vec<OptGroup>,
     /// The ids of its text fields (a form's, or `text` for a `Text` step)
     /// that show a Paste button: a click reads the clipboard into that
     /// field only (the page's clipboard API, else the host's own read,
@@ -389,6 +430,7 @@ impl Step {
             name_field: false,
             record_now: false,
             multi: None,
+            groups: Vec::new(),
             paste: Vec::new(),
             mirror: false,
             by_user: false,
@@ -1137,6 +1179,15 @@ fn options_json(options: &[Opt]) -> Value {
                     m.insert("disabled".into(), true.into());
                     m.insert("reason".into(), r.clone().into());
                 }
+                if let Some(g) = &o.group {
+                    m.insert("group".into(), g.clone().into());
+                }
+                if let Some(b) = &o.badge {
+                    m.insert("badge".into(), b.clone().into());
+                }
+                if let Some(r) = o.current {
+                    m.insert("current".into(), r.scene_value());
+                }
                 Value::Object(m)
             })
             .collect(),
@@ -1195,6 +1246,35 @@ pub fn render(step: &Step, lang: cs_lang::Lang) -> Node {
         .prop("options", options_json(options))
         .prop("multi", true)
         .prop("value", json!(step.multi.clone().unwrap_or_default()))
+        .prop("layout", "cards"),
+        Expect::Choice { options } if !step.groups.is_empty() => Node {
+            kind: "choice".into(),
+            ..answer
+        }
+        .prop("options", options_json(options))
+        .prop(
+            "groups",
+            Value::Array(
+                step.groups
+                    .iter()
+                    .map(|g| {
+                        let mut m = Map::new();
+                        m.insert("id".into(), g.id.clone().into());
+                        m.insert("title".into(), g.title.clone().into());
+                        if let Some(i) = g.icon {
+                            m.insert("icon".into(), i.into());
+                        }
+                        if let Some(t) = &g.meta {
+                            m.insert("meta".into(), t.clone().into());
+                        }
+                        if g.current {
+                            m.insert("current".into(), true.into());
+                        }
+                        Value::Object(m)
+                    })
+                    .collect(),
+            ),
+        )
         .prop("layout", "cards"),
         Expect::Choice { options } => Node {
             kind: "choice".into(),

@@ -425,8 +425,18 @@ export function ModelsScreen({
                 <li key={b.provider} className="brain-line" data-state={b.state}>
                   <BrainIcon name={b.icon} />
                   <span className="brain-line-name">{b.name}</span>
-                  {b.model && <span className="brain-line-model muted">{b.model}</span>}
+                  {b.model && b.models.length === 0 && <span className="brain-line-model muted">{b.model}</span>}
                   <span className="tag">{t.brainState[b.state]}</span>
+                  {b.models.length > 0 && (
+                    <ul className="brain-line-models">
+                      {b.models.map((m) => (
+                        <li key={m.name} className="brain-line-sub" data-current={m.current || undefined}>
+                          <span>{m.name}</span>
+                          {m.current && <span className="tag">{t.brainState['in-use']}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>

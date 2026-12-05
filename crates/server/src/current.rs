@@ -189,6 +189,52 @@ pub fn grouped_by_name<T>(
         .collect()
 }
 
+/// One group of a list shown by logical group, in display order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group<G, T> {
+    pub group: G,
+    /// The group of the one in use: it holds a current item, or is in use
+    /// itself (a provider on its program's own default model).
+    pub current: bool,
+    pub items: Vec<Marked<T>>,
+}
+
+/// A list shown by logical group (the models of each provider, the voices
+/// of each language): the group of the one in use first, the other groups
+/// in their given order; inside each group [`current_first`]. `in_use`
+/// tells a group that is current by itself, whatever its items; a group
+/// holding an item of an earlier rule comes before one holding a later
+/// rule's. A stable sort: applying it again changes nothing.
+pub fn grouped_current_first<G, T>(
+    groups: Vec<(G, Vec<T>)>,
+    in_use: impl Fn(&G) -> bool,
+    rules: &[Rule<'_, T>],
+) -> Vec<Group<G, T>> {
+    let mut v: Vec<(usize, Group<G, T>)> = groups
+        .into_iter()
+        .map(|(group, items)| {
+            let best = items
+                .iter()
+                .filter_map(|i| rules.iter().position(|(_, holds)| holds(i)))
+                .min();
+            let own = in_use(&group);
+            let rank = if own {
+                0
+            } else {
+                best.map_or(rules.len() + 1, |r| r + 1)
+            };
+            let g = Group {
+                current: own || best.is_some(),
+                items: current_first(items, rules),
+                group,
+            };
+            (rank, g)
+        })
+        .collect();
+    v.sort_by_key(|(rank, _)| *rank);
+    v.into_iter().map(|(_, g)| g).collect()
+}
+
 /// [`current_first`] without the marks.
 pub fn ordered<T>(items: Vec<T>, rules: &[Rule<'_, T>]) -> Vec<T> {
     current_first(items, rules)
@@ -212,6 +258,51 @@ pub const ORDER_NOTE: &str =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grouped_lists_put_the_group_in_use_first_and_its_current_item_first() {
+        let groups = vec![
+            ("local", vec!["small", "large"]),
+            ("program", vec!["fast", "deep", "wide"]),
+            ("hosted", vec![]),
+            ("other", vec!["plain"]),
+        ];
+        let rules: &[Rule<'_, &str>] = &[
+            (Role::InUse, &|m: &&str| *m == "deep"),
+            (Role::Default, &|m: &&str| *m == "large"),
+        ];
+        let shown = grouped_current_first(groups.clone(), |_| false, rules);
+        let order: Vec<&str> = shown.iter().map(|g| g.group).collect();
+        // The group of the one in use, then the group of the default, then
+        // the others as given; an empty group keeps its place.
+        assert_eq!(order, ["program", "local", "hosted", "other"]);
+        fn items(g: &Group<&'static str, &'static str>) -> Vec<&'static str> {
+            g.items.iter().map(|m| m.item).collect()
+        }
+        assert_eq!(items(&shown[0]), ["deep", "fast", "wide"]);
+        assert!(shown[0].items[0].is(Role::InUse) && shown[0].current);
+        assert_eq!(items(&shown[1]), ["large", "small"]);
+        assert!(shown[1].current && !shown[2].current && !shown[3].current);
+        assert!(shown[2].items.is_empty());
+        // A group in use by itself (no item marked) still comes first.
+        let own = grouped_current_first(groups.clone(), |g| *g == "hosted", &[]);
+        assert_eq!(own[0].group, "hosted");
+        assert!(own[0].current);
+        assert_eq!(
+            own.iter().map(|g| g.group).collect::<Vec<_>>(),
+            ["hosted", "local", "program", "other"]
+        );
+        // Applying it again changes nothing.
+        let again = grouped_current_first(
+            shown
+                .iter()
+                .map(|g| (g.group, g.items.iter().map(|m| m.item).collect()))
+                .collect(),
+            |_| false,
+            rules,
+        );
+        assert_eq!(again, shown);
+    }
 
     fn ids(v: &[Marked<&str>]) -> Vec<String> {
         v.iter().map(|m| m.item.to_string()).collect()

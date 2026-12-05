@@ -427,9 +427,19 @@ async fn the_setup_steps_as_the_stage_shows_them() {
         values.insert("model".into(), "sonnet".into());
         e.event("answer", EventName::Submit, Value::Object(values))
             .await;
-        assert!(e.wf.status().await.is_none(), "done once the model is kept");
+        // The model declares effort levels: its level is asked next, the
+        // one in use preselected; Continue keeps it and ends the setup.
+        assert_eq!(e.step().await, "setup-effort");
+        fixtures.push(e.shot(lang, "6_effort"));
+        e.event("answer", EventName::Submit, Value::Object(Map::new()))
+            .await;
+        assert!(
+            e.wf.status().await.is_none(),
+            "done once the effort is kept"
+        );
         let switched = e.brains.switched.lock().unwrap();
         assert_eq!(switched.last().unwrap().model.as_deref(), Some("sonnet"));
+        assert_eq!(switched.last().unwrap().effort, None);
     }
     check_fixtures(fixtures);
 }

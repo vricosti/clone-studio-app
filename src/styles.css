@@ -2631,6 +2631,37 @@ progress.bar-thin::-webkit-progress-value {
   border-color: var(--accent);
 }
 
+/* A provider's models, under its line: the group and its items. */
+.brain-line-models {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brain-line-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+.brain-line-sub[data-current] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.brain-line .brain-line-sub .tag {
+  margin-inline-start: 0;
+}
+
 .brain-line[data-state='in-use'] .tag {
   border-color: var(--accent);
   color: var(--accent);

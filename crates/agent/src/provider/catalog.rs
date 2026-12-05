@@ -33,7 +33,7 @@
 //! the custom provider (OpenAI-compatible chat completions on any URL).
 
 use async_trait::async_trait;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -48,22 +48,27 @@ use super::{
 };
 
 /// `ProviderModel` in api.ts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderModel {
     pub id: String,
     /// As the provider names it, when it says.
+    #[serde(default)]
     pub display_name: Option<String>,
     /// Context window in tokens, when the provider says.
+    #[serde(default)]
     pub context_tokens: Option<u64>,
     /// Effort levels the provider says this model accepts (Anthropic's
     /// models endpoint does); `None` when unknown.
+    #[serde(default)]
     pub efforts: Option<Vec<String>>,
     /// One line about the model, in English (Claude Code's or Codex's own
     /// description), when there is one.
+    #[serde(default)]
     pub note: Option<String>,
     /// The key the UI translates `note` by (`fastest`, `earlier`...), when
     /// the note is the app's.
+    #[serde(default)]
     pub note_key: Option<String>,
 }
 

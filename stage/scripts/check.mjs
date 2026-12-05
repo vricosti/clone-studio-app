@@ -944,6 +944,47 @@ test('unknown and malformed nodes render nothing, never throw', () => {
   assert.ok(out.created >= 5);
 });
 
+test('a grouped choice shows one section per group, its options under it, the one in use marked', () => {
+  const {r, scene, events} = mount();
+  const groups = [
+    {id: 'agy-cli', title: 'Antigravity', icon: 'antigravity', meta: 'Ready', current: true},
+    {id: 'local', title: 'Local model', icon: 'chip', meta: 'Ready'},
+    {id: 'custom', title: 'Custom endpoint'},
+  ];
+  const options = [
+    {id: 'b0', label: 'Gemini 4 Neon', group: 'agy-cli', current: true},
+    {id: 'b2', label: 'Gemma 4 12B', group: 'local', description: '7.3 GB'},
+    {id: 'b1', label: 'Gemini 4 Carbon', group: 'agy-cli', badge: 'Recommended'},
+    {id: 'b3', label: 'Other', group: 'unknown'},
+  ];
+  r.render(node('choice', 'answer', {groups, options}));
+  const grid = scene.querySelector('.b-choice-options');
+  // Sections in the groups' order (the host's), each followed by its own
+  // options; an empty group keeps its heading; an unknown group comes last.
+  const rows = [...grid.children].map((el) =>
+    el.classList.contains('b-choice-group')
+      ? `#${el.querySelector('.b-choice-group-title').textContent}`
+      : el.querySelector('.b-option-label').textContent,
+  );
+  assert.deepEqual(rows, ['#Antigravity', 'Gemini 4 Neon', 'Gemini 4 Carbon', '#Local model', 'Gemma 4 12B', '#Custom endpoint', 'Other']);
+  const heads = scene.querySelectorAll('.b-choice-group');
+  assert.equal(heads[0].querySelector('.b-choice-group-icon').getAttribute('data-icon'), 'antigravity');
+  assert.equal(heads[0].querySelector('.b-choice-group-meta').textContent, 'Ready');
+  assert.equal(heads[0].querySelector('.b-list-current').hidden, false);
+  assert.equal(heads[1].querySelector('.b-list-current').hidden, true);
+  const buttons = scene.querySelectorAll('button.b-option');
+  assert.equal(buttons[0].querySelector('.b-list-current').hidden, false);
+  assert.equal(buttons[1].querySelector('.b-list-current').hidden, true);
+  assert.equal(buttons[1].querySelector('.b-badge').textContent, 'Recommended');
+  // A heading is not a choice: only an option answers.
+  heads[1].click?.();
+  buttons[2].click();
+  assert.deepEqual(events, [{id: 'answer', name: 'select', value: 'b2'}]);
+  // Without groups the same block is the flat set.
+  r.render(node('choice', 'answer', {options}));
+  assert.equal(scene.querySelectorAll('.b-choice-group').length, 0);
+});
+
 test('provider selection shows a vertical list of four icons and sends the selected CLI', () => {
   const {r, scene, events} = mount();
   const options = [

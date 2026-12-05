@@ -988,6 +988,11 @@ pub struct Assistant {
     running: Mutex<Option<Running>>,
     status: Mutex<AssistantStatus>,
     models: Mutex<HashMap<ProviderKind, (Vec<ProviderModel>, u64)>>,
+    /// Where the programs' lists are kept between runs
+    /// (`crate::provider_models`), and the lists read from there that this
+    /// session has not asked the program for yet.
+    models_file: std::path::PathBuf,
+    restored_models: Mutex<std::collections::HashSet<ProviderKind>>,
     quotas: Mutex<HashMap<ProviderKind, Option<u64>>>,
     next_turn: AtomicU64,
     /// Bumped by `newAssistantConversation`: a turn of an older epoch does
@@ -1041,7 +1046,11 @@ type PendingVoice = Arc<Mutex<Option<TurnStart>>>;
 
 impl Assistant {
     pub fn new(app: &AppHandle, data_dir: &Path, queue: &Arc<cs_server::CloneQueue>) -> Self {
+        let models_file = crate::provider_models::file(data_dir);
+        let kept = crate::provider_models::load(&models_file);
         Self {
+            restored_models: Mutex::new(kept.keys().copied().collect()),
+            models_file,
             tools: crate::local_api::app_tools(app, queue, true),
             speaker: Arc::new(AppSpeaker::new(
                 app,
@@ -1057,7 +1066,7 @@ impl Assistant {
                 since: now_ms(),
                 blocked: None,
             }),
-            models: Mutex::new(HashMap::new()),
+            models: Mutex::new(kept),
             quotas: Mutex::new(HashMap::new()),
             next_turn: AtomicU64::new(1),
             epoch: AtomicU64::new(0),
@@ -1154,6 +1163,28 @@ impl Assistant {
             .iter()
             .map(|(k, (ms, _))| (*k, ms.clone()))
             .collect()
+    }
+
+    /// A program gave its list: kept for this session and written for the
+    /// next ones.
+    async fn remember_cli_models(&self, kind: ProviderKind, models: Vec<ProviderModel>, at: u64) {
+        let text = {
+            let mut lists = self.models.lock().unwrap_or_else(|e| e.into_inner());
+            lists.insert(kind, (models, at));
+            crate::provider_models::text(&lists)
+        };
+        self.restored_models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&kind);
+        let path = self.models_file.clone();
+        // File I/O off the runtime's core threads. A list that cannot be
+        // written is asked again in the next session.
+        let written =
+            tokio::task::spawn_blocking(move || crate::provider_models::save(&path, &text)).await;
+        if !matches!(written, Ok(Ok(()))) {
+            log::warn!("the programs' model lists could not be written");
+        }
     }
 
     /// The key or URL of `kind` changed: its list is stale.
@@ -4105,11 +4136,18 @@ pub(crate) async fn fetch_models(
             error: None,
         };
     }
+    // A list read from the last run counts as shown, not as asked: the
+    // program is asked once per session all the same.
     let cached = assistant
         .models
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .contains_key(&kind);
+        .contains_key(&kind)
+        && !assistant
+            .restored_models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&kind);
     if kind.is_cli() && (refresh || !cached) {
         let path = state
             .settings
@@ -4124,10 +4162,8 @@ pub(crate) async fn fetch_models(
             Ok(models) => {
                 let at = now_ms();
                 assistant
-                    .models
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(kind, (models.clone(), at));
+                    .remember_cli_models(kind, models.clone(), at)
+                    .await;
                 crate::stage::refresh_brain(app);
                 ModelListDto {
                     models,

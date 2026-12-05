@@ -28,3 +28,13 @@ custom = ["custom", "custom endpoint"]
 claude_cli = ["claude code"]
 codex_cli = ["codex", "chatgpt codex", "chatgpt via codex", "chat gpt codex"]
 agy_cli = ["antigravity", "antigravity cli", "anti gravity", "agy"]
+
+# A reasoning effort level named in a request ("with a high effort"): with
+# the word for effort, so that "high" alone names nothing.
+[lexicon.efforts]
+minimal = ["minimal effort", "minimum effort"]
+low = ["low effort", "effort low"]
+medium = ["medium effort", "effort medium", "normal effort"]
+high = ["high effort", "effort high"]
+xhigh = ["extra high effort", "very high effort", "effort xhigh", "xhigh effort"]
+max = ["maximum effort", "max effort", "effort max"]

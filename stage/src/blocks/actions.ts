@@ -32,6 +32,7 @@ import {OPEN_ACTION} from '../protocol';
 import type {
   ButtonNode,
   ChoiceNode,
+  ChoiceGroup,
   ChoiceOption,
   ConfirmNode,
   ListAction,
@@ -378,24 +379,61 @@ export function choice(node: ChoiceNode, ctx: BlockContext): Block<ChoiceNode> {
   type OptEl = HTMLButtonElement & {
     icon: HTMLElement;
     label: HTMLElement;
+    badge: HTMLElement;
+    mark: HTMLElement;
     desc: HTMLElement;
     reason: HTMLElement;
     optId: string;
     off: boolean;
     iconName: string | undefined;
   };
+  type HeadEl = HTMLElement & {icon: HTMLElement; heading: HTMLElement; meta: HTMLElement; mark: HTMLElement; iconName: string | undefined};
+  /** A row of the options' grid: an option, or the heading of a group. */
+  type Row = ChoiceOption | {head: ChoiceGroup};
+  const isHead = (r: Row): r is {head: ChoiceGroup} => 'head' in r;
+  /** A heading's key: no option id holds a `#`. */
+  const headKey = (id: string) => `#${id}`;
 
-  const options = new Keyed<ChoiceOption, OptEl>(
+  const head = (): HeadEl => {
+    const el = h('div', {class: 'b-choice-group', role: 'heading', 'aria-level': '3'}) as HTMLElement as HeadEl;
+    el.iconName = '\u0000';
+    el.icon = h('span', {class: 'b-choice-group-icon', 'aria-hidden': 'true'});
+    el.heading = h('span', {class: 'b-choice-group-title'});
+    el.mark = h('span', {class: 'b-list-current'});
+    el.meta = h('span', {class: 'b-choice-group-meta'});
+    el.append(el.icon, el.heading, el.mark, el.meta);
+    return el;
+  };
+  const paintHead = (el: HeadEl, g: ChoiceGroup) => {
+    if (g.icon !== el.iconName) {
+      el.iconName = g.icon;
+      setAttr(el.icon, 'data-icon', g.icon ?? null);
+      const svg = icon(g.icon);
+      el.icon.replaceChildren(...(svg ? [svg] : []));
+      show(el.icon, !!svg);
+    }
+    setText(el.heading, str(g.title));
+    const mark = currentMark(g.current === true ? true : undefined);
+    setText(el.mark, mark);
+    show(el.mark, !!mark);
+    setText(el.meta, str(g.meta));
+    show(el.meta, !!g.meta);
+  };
+
+  const options = new Keyed<Row, OptEl | HeadEl>(
     opts,
     (o) => {
+      if (isHead(o)) return head();
       const b = h('button', {type: 'button', class: 'b-option'}) as OptEl;
       b.optId = o.id;
       b.iconName = '\u0000';
       b.icon = h('span', {class: 'b-option-icon', 'aria-hidden': 'true'});
       b.label = h('span', {class: 'b-option-label'});
+      b.badge = h('span', {class: 'b-badge'});
+      b.mark = h('span', {class: 'b-list-current'});
       b.desc = h('span', {class: 'b-option-desc'});
       b.reason = h('span', {class: 'b-option-reason'});
-      b.append(b.icon, h('span', {class: 'b-option-text'}, b.label, b.desc, b.reason));
+      b.append(b.icon, h('span', {class: 'b-option-text'}, h('span', {class: 'b-option-head'}, b.label, b.mark, b.badge), b.desc, b.reason));
       b.addEventListener('click', () => {
         if (b.off) return;
         const multi = !!current.props?.multi;
@@ -409,9 +447,16 @@ export function choice(node: ChoiceNode, ctx: BlockContext): Block<ChoiceNode> {
       });
       return b;
     },
-    (b, o) => {
+    (el, row) => {
+      if (isHead(row)) return paintHead(el as HeadEl, row.head);
+      const [b, o] = [el as OptEl, row];
       b.optId = o.id;
       b.off = !!o.disabled;
+      const mark = currentMark(o.current);
+      setText(b.mark, mark);
+      show(b.mark, !!mark);
+      setText(b.badge, str(o.badge));
+      show(b.badge, !!o.badge);
       if (o.icon !== b.iconName) {
         b.iconName = o.icon;
         setAttr(b.icon, 'data-icon', o.icon ?? null);
@@ -433,7 +478,7 @@ export function choice(node: ChoiceNode, ctx: BlockContext): Block<ChoiceNode> {
 
   const paint = () => {
     for (const o of arr<ChoiceOption>(current.props?.options)) {
-      const b = options.get(o.id);
+      const b = options.get(o.id) as OptEl | undefined;
       if (!b) continue;
       const on = selected.has(o.id);
       b.classList.toggle('is-selected', on);
@@ -454,7 +499,18 @@ export function choice(node: ChoiceNode, ctx: BlockContext): Block<ChoiceNode> {
       selected = new Set(asIds(p.value));
     }
     const list = arr<ChoiceOption>(p.options);
-    options.sync(list, (o) => str(o.id));
+    // By group, in the groups' order (the host's: the group of the one
+    // in use first); an option naming no known group comes after them.
+    const groups = arr<ChoiceGroup>(p.groups);
+    const known = new Set(groups.map((g) => g.id));
+    const rows: Row[] = groups.length
+      ? [
+          ...groups.flatMap((g): Row[] => [{head: g}, ...list.filter((o) => o.group === g.id)]),
+          ...list.filter((o) => !o.group || !known.has(o.group)),
+        ]
+      : list;
+    el.classList.toggle('is-grouped', groups.length > 0);
+    options.sync(rows, (r) => (isHead(r) ? headKey(str(r.head.id)) : str(r.id)));
     // Balanced rows: 4 as 2×2 (4 across when wide), 5 and 6 as 3+2 / 3+3.
     const count = list.length;
     opts.dataset.count = String(count);

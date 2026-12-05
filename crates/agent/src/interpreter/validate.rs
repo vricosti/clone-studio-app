@@ -693,6 +693,26 @@ fn typed(p: &ParamDecl, v: &Value, ctx: &Context, said: &Said, start: bool) -> O
                 .any(|n| said.loosely(n))
                 .then(|| id.into())
         }
+        // The provider whose models to show: its id or its name, one of
+        // whose names the user said.
+        Ty::Provider => {
+            let lang = cs_lang::Lang::from_code(&ctx.language);
+            let id = cs_server::brains::provider_of(lang, s)?;
+            cs_server::brains::provider_names(lang, id)
+                .iter()
+                .any(|n| said.loosely(n))
+                .then(|| id.into())
+        }
+        // A reasoning effort: a level's id, which the user's words name
+        // (the lexicon's, read in code: the same parser as the workflow's).
+        Ty::Effort => {
+            let lang = cs_lang::Lang::from_code(&ctx.language);
+            let level = cs_server::brains::effort_of(s)?;
+            said.texts
+                .iter()
+                .any(|t| cs_server::brains::effort_said(lang, t) == Some(level))
+                .then(|| level.into())
+        }
         Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
 }

@@ -112,6 +112,8 @@ enum P {
     Any(usize),
     Items,
     Options,
+    /// The sections a `choice` shows its options under.
+    Groups,
     Fields,
     Check,
     Turns,
@@ -296,6 +298,7 @@ const CATALOGUE: &[Spec] = &[
         props: &[
             ("question", P::Str(300), false),
             ("options", P::Options, true),
+            ("groups", P::Groups, false),
             ("multi", P::Bool, false),
             ("layout", P::Enum(&["cards", "chips", "list"]), false),
             ("value", P::Any(2000), false),
@@ -930,11 +933,26 @@ impl Checker<'_> {
                         ("icon", false),
                         ("disabled", false),
                         ("reason", false),
+                        ("group", false),
+                        ("badge", false),
+                        ("current", false),
                     ],
                 )?;
                 option_id(o)?;
                 text(&o["label"], 120)?;
                 opt_text(o, "description", 500)?;
+                // Display only: the section it is shown under (one of the
+                // block's `groups`; an unknown one is shown after them), a
+                // short mark, and the one in use as a `list` item has it.
+                opt_text(o, "group", 40)?;
+                opt_text(o, "badge", 40)?;
+                match o.get("current") {
+                    None | Some(Value::Bool(_)) => {}
+                    Some(Value::String(r)) if r == "assistant" || r == "default" => {}
+                    Some(_) => {
+                        return Err("current: true (in use), \"assistant\" or \"default\"".into());
+                    }
+                }
                 match o.get("icon").map(Value::as_str) {
                     None => {}
                     Some(Some(i)) if ICONS.contains(&i) => {}
@@ -942,6 +960,28 @@ impl Checker<'_> {
                 }
                 opt_text(o, "reason", 200)?;
                 opt_bool(o, "disabled")
+            })
+            .and_then(|_| unique_ids(v)),
+            P::Groups => objects(v, 20, |o| {
+                fields(
+                    o,
+                    &[
+                        ("id", true),
+                        ("title", true),
+                        ("icon", false),
+                        ("meta", false),
+                        ("current", false),
+                    ],
+                )?;
+                id_field(o)?;
+                text(&o["title"], 120)?;
+                match o.get("icon").map(Value::as_str) {
+                    None => {}
+                    Some(Some(i)) if ICONS.contains(&i) => {}
+                    _ => return Err(format!("icon is one of {}", ICONS.join(", "))),
+                }
+                opt_text(o, "meta", 200)?;
+                opt_bool(o, "current")
             })
             .and_then(|_| unique_ids(v)),
             P::Fields => {

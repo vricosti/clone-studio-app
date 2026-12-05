@@ -1,0 +1,41 @@
+{
+  "rev": 21,
+  "root": {
+    "children": [
+      {
+        "id": "answer",
+        "props": {
+          "fields": [
+            {
+              "help": "Un effort plus élevé répond plus tard. Continuer garde le niveau affiché.",
+              "id": "effort",
+              "kind": "select",
+              "label": "Effort de raisonnement",
+              "options": [
+                {
+                  "id": "low",
+                  "label": "low"
+                },
+                {
+                  "id": "high",
+                  "label": "high"
+                }
+              ]
+            }
+          ],
+          "submitLabel": "Continuer"
+        },
+        "trusted": true,
+        "type": "form"
+      }
+    ],
+    "id": "wf",
+    "props": {
+      "title": "Claude Sonnet 5.5 : effort de raisonnement"
+    },
+    "trusted": true,
+    "type": "card"
+  },
+  "title": "Claude Sonnet 5.5 : effort de raisonnement",
+  "type": "scene"
+}

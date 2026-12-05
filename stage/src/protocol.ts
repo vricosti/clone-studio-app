@@ -231,11 +231,31 @@ export interface ChoiceOption {
   icon?: string;
   disabled?: boolean;
   reason?: string;
+  /** The section it is shown under: the id of one of the block's `groups`. */
+  group?: string;
+  /** A short mark beside the label ("recommended"). */
+  badge?: string;
+  /** The one in use, as a `list` item has it. */
+  current?: boolean | 'assistant' | 'default';
+}
+
+/** A section of a `choice`: a heading over the options that name it. */
+export interface ChoiceGroup {
+  id: string;
+  title: string;
+  /** One of the stage's icons (a provider's mark). */
+  icon?: string;
+  /** One short line beside the title (its state). */
+  meta?: string;
+  /** The group of the one in use. */
+  current?: boolean;
 }
 
 export interface ChoiceProps {
   question?: string;
   options: ChoiceOption[];
+  /** In display order; without it the options are one flat set. */
+  groups?: ChoiceGroup[];
   multi?: boolean;
   layout?: 'cards' | 'chips' | 'list';
   value?: string | string[];

@@ -717,6 +717,8 @@ pub enum HostCommand {
     Configure,
     AssistantVoice(String),
     List,
+    /// The models of one provider, by its id (`cs_server::brains`).
+    ListOf(String),
     Switch(String),
 }
 
@@ -753,6 +755,14 @@ pub fn host_command(text: &str, name: &NameMatcher) -> Option<HostCommand> {
     }
     if let Some(voice) = after_form(&lex, host::USE_VOICE, &phrase) {
         return Some(HostCommand::AssistantVoice(voice.to_owned()));
+    }
+    // The list of one provider's models: the request without the
+    // provider's name is one of the forms, whatever the provider (its
+    // names are the lexicon's).
+    if let Some((provider, rest)) = cs_server::brains::provider_and_rest(lex.lang(), &phrase)
+        && lex.is(host::LIST_BRAINS_OF, &rest)
+    {
+        return Some(HostCommand::ListOf(provider.into()));
     }
     for (c, cmd) in [
         (host::LAUNCH_PREVIEW, HostCommand::LaunchPreview),
@@ -1550,6 +1560,30 @@ mod tests {
         ] {
             assert_eq!(host_command(s, &name), Some(HostCommand::List), "{s}");
         }
+        // One provider's models: the provider is read from the lexicon of
+        // provider names, the rest is the same request for any of them.
+        for (s, provider) in [
+            ("Show me Antigravity's intelligence models", "agy-cli"),
+            ("Show me the models of Claude Code", "claude-cli"),
+            ("show the Codex models", "codex-cli"),
+            (
+                "Montre-moi les modèles d'intelligence d'Antigravity",
+                "agy-cli",
+            ),
+            ("Jarvis, montre les modèles de Codex.", "codex-cli"),
+            ("Affiche les modèles du modèle local", "local"),
+        ] {
+            assert_eq!(
+                host_command(s, &name),
+                Some(HostCommand::ListOf(provider.into())),
+                "{s}"
+            );
+        }
+        // A provider named in another request is not a list.
+        assert_ne!(
+            host_command("Antigravity is slow today", &name),
+            Some(HostCommand::ListOf("agy-cli".into()))
+        );
         assert_eq!(
             host_command("utilise le modèle local", &name),
             Some(HostCommand::Switch("le modele local".into()))

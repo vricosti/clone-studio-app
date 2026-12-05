@@ -1424,6 +1424,64 @@ button.b-list-main { cursor: pointer; }
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* A choice shown by group (the models of each provider): a heading across
+   the grid, with the group's mark, its name and its state, then its
+   options; as many columns as fit, so a group of one stays one card wide. */
+.b-choice.is-grouped .b-choice-options {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 10px 12px;
+}
+.b-choice-group {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.b-choice-group:first-child {
+  margin-top: 0;
+}
+.b-choice-group-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text);
+}
+.b-choice-group-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.b-choice-group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.b-choice-group-meta {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.b-choice.is-grouped .b-option {
+  padding: 12px 14px;
+}
+.b-option-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
 .layout-list .b-option {
   align-items: center;
   padding: 10px 16px;

@@ -36,6 +36,7 @@
 //! for each OS, with Copy buttons, a terminal, the vendor's page and "Done,
 //! check". No branch ends the workflow without a step saying why and what
 //! to do next.
+use super::params::{Param, Source, Ty};
 use super::{Ctx, Expect, Field, Input, Next, Opt, Step, Workflow, WorkflowDef};
 use crate::brains::{
     self, BrainChoice, BrainsHost, BrainsReport, CliCheck, CliInstall, CliInstallPlan, CliPresence,
@@ -53,6 +54,18 @@ use std::sync::Arc;
 pub struct Def {
     pub brains: Arc<dyn BrainsHost>,
 }
+
+/// What the choice takes, declared: the provider whose models to show
+/// (named in the request, read in code from the lexicon of provider
+/// names), a model of it, and the reasoning effort (a level the model
+/// declares; its words are the lexicon's). The model and the effort are
+/// asked by the setup's own steps, each preselected on the provider's
+/// default: none is required, so a user who says nothing is never held.
+static PARAMS: &[Param] = &[
+    Param::new("provider", Ty::Provider, "brain").from(&[Source::Request, Source::Args]),
+    Param::new("model", Ty::Choice, "setup-model"),
+    Param::new("effort", Ty::Effort, "setup-effort").from(&[Source::Request, Source::Args]),
+];
 
 const PAGE_SIZE: usize = 24;
 
@@ -157,6 +170,10 @@ enum Setup {
     /// Set up on its recommended model: keep it or pick another. Holds the
     /// provider, the model in use and the result to finish with.
     Model(String, String, Value),
+    /// Its model chosen: the reasoning effort, for a model that declares
+    /// levels. Holds the provider, the model, the level in use and the
+    /// result to finish with.
+    Effort(String, String, String, Value),
 }
 
 /// The ids of the two choices every sign-in step without the program's
@@ -405,20 +422,26 @@ struct Chooser {
     /// The program's own screen could not be shown in this run: its
     /// sign-in goes by the vendor's methods from the table.
     no_terminal: bool,
+    /// The effort level asked with the start (the `effort` parameter):
+    /// preselected at the setup's effort step.
+    wanted_effort: Option<String>,
 }
 
 impl Chooser {
     #[cfg(test)]
     fn new(host: Arc<dyn BrainsHost>, report: BrainsReport, lang: Lang, setup: bool) -> Self {
-        Self::with_installed(host, report, lang, setup, &[])
+        Self::with_installed(host, report, lang, setup, &[], None)
     }
 
+    /// `only`: the one provider whose models are asked for (the `provider`
+    /// parameter); the list then shows its section alone.
     fn with_installed(
         host: Arc<dyn BrainsHost>,
         report: BrainsReport,
         lang: Lang,
         setup: bool,
         clis: &[(String, CliPresence)],
+        only: Option<&str>,
     ) -> Self {
         let mut options = Vec::new();
         let mut choices = Vec::new();
@@ -502,15 +525,40 @@ impl Chooser {
                 term: None,
                 term_status: new_term_status(),
                 no_terminal: false,
+                wanted_effort: None,
                 cards,
                 offset: 0,
                 lang,
             };
         }
-        // The brain in use first, and its model in use first
-        // (`crate::current`); spoken ordinals count in this order.
+        // One section per provider, its models under it: the provider in
+        // use first, and in each its model in use first (`crate::current`,
+        // the grouped rule); spoken ordinals count in this order.
         let shown = report.clone().current_first();
-        for b in &shown.brains {
+        let only = only.filter(|id| shown.get(id).is_some());
+        let mut groups = Vec::new();
+        for b in shown
+            .brains
+            .iter()
+            .filter(|b| only.is_none_or(|id| id == b.provider))
+        {
+            // The provider's state, once, on its heading. A program whose
+            // models were never listed says so: they come with its setup.
+            let ready = tr!(lang, choose_brain::READY);
+            let mut state = b.user_must.clone().unwrap_or(ready);
+            if b.provider.ends_with("-cli") && b.models_from == "configured" {
+                state = format!(
+                    "{state} · {}",
+                    tr!(lang, choose_brain::MODELS_NOT_KNOWN_YET)
+                );
+            }
+            groups.push(super::OptGroup {
+                id: b.provider.chars().take(40).collect(),
+                title: b.name.chars().take(120).collect(),
+                icon: Some(brains::icon(&b.provider)),
+                meta: Some(state.chars().take(200).collect()),
+                current: b.current && b.ready(),
+            });
             // Show an unconfigured provider once, with its remedy. Configured
             // providers show every cached model.
             let mut models: Vec<_> = b.models.iter().map(Some).collect();
@@ -525,37 +573,49 @@ impl Chooser {
                 let name = m
                     .and_then(|m| m.name.clone())
                     .unwrap_or_else(|| brains::spoken_model(model));
-                let mut label = if name.is_empty() {
-                    b.name.clone()
+                // The model's name alone: its provider is the heading. A
+                // provider without a model of its own offers itself (a
+                // program on its default model, one still to set up).
+                let label = if !name.is_empty() {
+                    name
+                } else if b.ready() && b.provider.ends_with("-cli") {
+                    tr!(lang, choose_brain::DEFAULT_MODEL)
                 } else {
-                    format!("{} · {name}", b.name)
+                    tr!(lang, choose_brain::USE_PROVIDER, name = b.name)
                 };
-                // A local model: its download size, as in Settings.
+                // What is the model's own: a local model's download size,
+                // as in Settings, and why it cannot be chosen now.
+                let mut facts = Vec::new();
                 if let Some(bytes) = m.and_then(|m| m.disk_bytes) {
-                    label.push_str(&format!(" · {}", gigabytes(bytes, lang)));
+                    facts.push(gigabytes(bytes, lang));
                 }
-                let reason = m
-                    .and_then(|m| m.unavailable.as_deref())
-                    .or(b.user_must.as_deref());
+                if let Some(why) = m.and_then(|m| m.unavailable.as_deref()) {
+                    facts.push(why.to_owned());
+                }
                 let current = b.current && b.ready() && model == b.model;
-                let ready = tr!(lang, choose_brain::READY);
-                let state = reason.unwrap_or(&ready);
-                let mut desc = if current {
-                    format!("{} · {state}", tr!(lang, choose_brain::IN_USE))
-                } else {
-                    state.to_owned()
-                };
-                if m.is_some_and(|m| m.recommended) {
-                    desc.push_str(&tr!(lang, choose_brain::RECOMMENDED_FOR_CONVERSATION_2));
+                let mut opt = Opt::new(
+                    &format!("brain{}", choices.len()),
+                    label.chars().take(120).collect::<String>(),
+                )
+                .group(b.provider.chars().take(40).collect::<String>())
+                // Said with its provider: a model's name may be another
+                // provider's too.
+                .aliases(&[&format!("{} {label}", b.name)]);
+                if !facts.is_empty() {
+                    opt = opt.describe(facts.join(" · "));
                 }
-                options.push(
-                    Opt::new(
-                        &format!("brain{}", choices.len()),
-                        label.chars().take(120).collect::<String>(),
-                    )
-                    .icon(brains::icon(&b.provider))
-                    .describe(desc),
-                );
+                if current {
+                    opt = opt.current(crate::current::Role::InUse);
+                }
+                if m.is_some_and(|m| m.recommended) {
+                    opt = opt.badge(
+                        tr!(lang, choose_brain::RECOMMENDED_FOR_CONVERSATION)
+                            .chars()
+                            .take(40)
+                            .collect::<String>(),
+                    );
+                }
+                options.push(opt);
                 choices.push(BrainChoice {
                     provider: b.provider.clone(),
                     model: m.map(|m| m.id.clone()),
@@ -563,13 +623,17 @@ impl Chooser {
                 });
             }
         }
-        let title = tr!(lang, choose_brain::ASSISTANT_BRAINS);
-        let step = Step::new(
+        let title = match only.and_then(|id| shown.get(id)) {
+            Some(b) => tr!(lang, choose_brain::PROVIDER_MODELS, name = b.name),
+            None => tr!(lang, choose_brain::ASSISTANT_BRAINS),
+        };
+        let mut step = Step::new(
             "brain",
             title,
             brains::current_line(lang, &report),
             Expect::Choice { options: vec![] },
         );
+        step.groups = groups;
         let mut chooser = Self {
             setup,
             setup_state: Setup::Idle,
@@ -583,6 +647,7 @@ impl Chooser {
             term: None,
             term_status: new_term_status(),
             no_terminal: false,
+            wanted_effort: None,
             cards: options,
             offset: 0,
             lang,
@@ -1572,7 +1637,7 @@ impl Chooser {
                     self.setup_state = Setup::Model(o.provider, current, done);
                     return Next::Show;
                 }
-                Next::Done(done)
+                self.ask_effort(o.provider, o.model, done).await
             }
             // A vendor's program that still cannot be set up: back to the
             // cards with why (choosing it again checks it again), never a
@@ -1671,6 +1736,59 @@ impl Chooser {
         );
         step.can_back = false;
         Some((step, current))
+    }
+
+    /// The model chosen in the setup: its reasoning effort, when it
+    /// declares levels (`BrainModel::efforts`, the provider's own
+    /// declaration); a model without the notion ends the setup here. The
+    /// level in use is preselected (the provider's default when none was
+    /// chosen), so Continue changes nothing.
+    async fn ask_effort(&mut self, provider: String, model: String, done: Value) -> Next {
+        let lang = self.lang;
+        let report = self.host.brains().await;
+        let Some(b) = report.get(&provider) else {
+            return Next::Done(done);
+        };
+        let id = if model.is_empty() { &b.model } else { &model };
+        let Some(m) = b.model(id).filter(|m| !m.efforts.is_empty()) else {
+            return Next::Done(done);
+        };
+        let known = |e: &Option<String>| e.clone().filter(|e| m.efforts.contains(e));
+        let current = known(&b.effort)
+            .or_else(|| known(&m.default_effort))
+            .or_else(|| known(&m.recommended_effort));
+        let wanted = known(&self.wanted_effort.take()).or_else(|| current.clone());
+        let options = m
+            .efforts
+            .iter()
+            .map(|e| {
+                let label = if m.default_effort.as_deref() == Some(e) {
+                    tr!(lang, choose_brain::EFFORT_DEFAULT, level = e)
+                } else {
+                    e.clone()
+                };
+                Opt::new(&crate::stage::scene::option_key(e), label)
+            })
+            .collect();
+        let mut field = super::Field::select("effort", tr!(lang, choose_brain::EFFORT), options)
+            .help(tr!(lang, choose_brain::EFFORT_HELP));
+        if let Some(w) = &wanted {
+            field = field.value(crate::stage::scene::option_key(w));
+        }
+        let name = m.name.clone().unwrap_or_else(|| brains::spoken_model(id));
+        let mut step = Step::new(
+            "setup-effort",
+            tr!(lang, choose_brain::EFFORT_TITLE, name = name),
+            tr!(lang, choose_brain::EFFORT_SAY),
+            Expect::Form {
+                fields: vec![field],
+                submit: tr!(lang, choose_brain::CONTINUE),
+            },
+        );
+        step.can_back = false;
+        self.step = step;
+        self.setup_state = Setup::Effort(provider, id.clone(), current.unwrap_or_default(), done);
+        Next::Show
     }
 
     /// One provider's setup, step by step (see [`Setup`]).
@@ -1915,7 +2033,7 @@ impl Chooser {
                     .and_then(crate::stage::scene::option_unkey)
                     .unwrap_or_else(|| current.clone());
                 if model == current {
-                    return Ok(Next::Done(done));
+                    return Ok(self.ask_effort(provider, model, done).await);
                 }
                 let choice = BrainChoice {
                     provider: provider.clone(),
@@ -1924,11 +2042,41 @@ impl Chooser {
                 };
                 match self.host.switch(&choice, SwitchOrigin::Direct).await {
                     Ok(o) => {
-                        done["model"] = o.model.into();
-                        Ok(Next::Done(done))
+                        done["model"] = o.model.clone().into();
+                        Ok(self.ask_effort(provider, o.model, done).await)
                     }
                     // Still on the recommended model: say why, keep the step.
-                    Err(e) => Err(e.message),
+                    Err(e) => {
+                        self.setup_state = Setup::Model(provider, current, done);
+                        Err(e.message)
+                    }
+                }
+            }
+            (Setup::Effort(provider, model, current, mut done), Input::Form(values)) => {
+                let effort = values
+                    .get("effort")
+                    .and_then(Value::as_str)
+                    .and_then(crate::stage::scene::option_unkey)
+                    .unwrap_or_else(|| current.clone());
+                // Nothing chosen, or the level in use: the default stays.
+                if effort.is_empty() || effort == current {
+                    return Ok(Next::Done(done));
+                }
+                let choice = BrainChoice {
+                    provider: provider.clone(),
+                    model: Some(model.clone()),
+                    effort: Some(effort),
+                };
+                match self.host.switch(&choice, SwitchOrigin::Direct).await {
+                    Ok(o) => {
+                        done["effort"] = o.effort.into();
+                        Ok(Next::Done(done))
+                    }
+                    // Still on the level in use: say why, keep the step.
+                    Err(e) => {
+                        self.setup_state = Setup::Effort(provider, model, current, done);
+                        Err(e.message)
+                    }
                 }
             }
             (Setup::Idle | Setup::Others, Input::Choice(id)) => {
@@ -2196,6 +2344,9 @@ impl WorkflowDef for Def {
     fn args_help(&self) -> String {
         mt!(workflows::choose_brain::ARGS)
     }
+    fn params(&self) -> &'static [Param] {
+        PARAMS
+    }
     async fn start(
         &self,
         ctx: &Ctx<'_>,
@@ -2210,13 +2361,26 @@ impl WorkflowDef for Def {
         } else {
             Vec::new()
         };
-        Ok(Box::new(Chooser::with_installed(
+        // The provider whose models are asked for ("show me the models of
+        // <provider>"): its id, or one of its names.
+        let only = args
+            .get("provider")
+            .and_then(Value::as_str)
+            .and_then(|s| brains::provider_of(ctx.lang, s));
+        let mut chooser = Chooser::with_installed(
             self.brains.clone(),
             report,
             ctx.lang,
             setup,
             &installed,
-        )))
+            only.filter(|_| !setup),
+        );
+        chooser.wanted_effort = args
+            .get("effort")
+            .and_then(Value::as_str)
+            .and_then(brains::effort_of)
+            .map(String::from);
+        Ok(Box::new(chooser))
     }
 }
 
@@ -2290,7 +2454,9 @@ mod tests {
         wf.start("choose_brain", &args, Origin::Voice)
             .await
             .unwrap();
-        assert!(wf.spoken("Codex").await.unwrap().view["done"] == true);
+        // Codex's model declares effort levels: the setup asks for one.
+        let codex = wf.spoken("Codex").await.unwrap();
+        assert_eq!(codex.view["step"]["id"], "setup-effort", "{}", codex.view);
         let choices = host.0.lock().unwrap();
         assert_eq!(choices[0].provider, "local");
         assert_eq!(choices[1].provider, "codex-cli");
@@ -2323,8 +2489,10 @@ mod tests {
         let Expect::Choice { options } = &chooser.step.expects else {
             panic!()
         };
-        // Each card carries its provider's icon (the one mapping).
-        assert_eq!(options[0].icon, Some("claude"));
+        // Each card names its provider's section, which carries the
+        // provider's icon (the one mapping).
+        assert_eq!(options[0].group.as_deref(), Some("claude-cli"));
+        assert_eq!(chooser.step.groups[0].icon, Some("claude"));
         let id = options[1].id.clone();
         chooser.answer(&ctx, Input::Choice(id)).await.unwrap();
         let choices = h.0.lock().unwrap();
@@ -2357,12 +2525,198 @@ mod tests {
             let marked: Vec<_> = chooser
                 .cards
                 .iter()
-                .filter(|o| o.description.as_deref().is_some_and(|d| d.contains(words)))
-                .map(|o| o.label.as_str())
+                .filter(|o| o.badge.as_deref() == Some(words))
+                .map(|o| (o.group.as_deref(), o.label.as_str()))
                 .collect();
             assert_eq!(marked.len(), 1, "{marked:?}");
-            assert!(marked[0].contains("Claude Code") && marked[0].contains("Haiku"));
+            assert_eq!(marked[0].0, Some("claude-cli"));
+            assert!(marked[0].1.contains("Haiku") && !marked[0].1.contains("Claude Code"));
         }
+    }
+
+    #[test]
+    fn the_list_is_one_section_per_provider_the_one_in_use_first() {
+        let c = Chooser::new(Arc::new(Host::default()), report(), Lang::English, false);
+        let groups: Vec<&str> = c.step.groups.iter().map(|g| g.id.as_str()).collect();
+        // The provider in use, then the others in the settings' order.
+        assert_eq!(
+            groups,
+            [
+                "claude-cli",
+                "local",
+                "anthropic",
+                "openai",
+                "google",
+                "codex-cli"
+            ]
+        );
+        assert!(c.step.groups[0].current);
+        assert_eq!(c.step.groups.iter().filter(|g| g.current).count(), 1);
+        assert!(c.step.groups.iter().all(|g| g.icon.is_some()));
+        // Its model in use first and marked; a card is titled by its model
+        // alone, under its provider's section.
+        assert_eq!(c.cards[0].group.as_deref(), Some("claude-cli"));
+        assert_eq!(c.cards[0].current, Some(crate::current::Role::InUse));
+        assert_eq!(c.cards.iter().filter(|o| o.current.is_some()).count(), 1);
+        assert!(c.cards.iter().all(|o| !o.label.contains("Claude Code")));
+        let local: Vec<&str> = c
+            .cards
+            .iter()
+            .filter(|o| o.group.as_deref() == Some("local"))
+            .map(|o| o.label.as_str())
+            .collect();
+        assert_eq!(local.len(), 2);
+        assert_eq!(local[0], "Gemma 4 12B");
+        // The page gets the sections with the options.
+        let scene = serde_json::to_value(super::super::render(&c.step, Lang::English)).unwrap();
+        let text = scene.to_string();
+        assert!(text.contains("\"groups\"") && text.contains("\"group\":\"claude-cli\""));
+    }
+
+    #[test]
+    fn a_provider_without_a_listed_model_keeps_its_section_and_its_action() {
+        let mut r = report();
+        let mut agy = crate::brains::tests::entry("agy-cli", "Antigravity", "ready", vec![]);
+        agy.models_from = "configured".into();
+        r.brains.push(agy);
+        let c = Chooser::new(Arc::new(Host::default()), r, Lang::English, false);
+        let g = c.step.groups.iter().find(|g| g.id == "agy-cli").unwrap();
+        // Its models were never listed: the section says so.
+        assert!(g.meta.as_deref().unwrap().contains("listed once"));
+        let mine: Vec<_> = c
+            .cards
+            .iter()
+            .filter(|o| o.group.as_deref() == Some("agy-cli"))
+            .collect();
+        assert_eq!(mine.len(), 1);
+        assert!(!mine[0].label.is_empty());
+    }
+
+    #[test]
+    fn a_provider_named_shows_its_own_models_only() {
+        let h: Arc<Host> = Arc::new(Host::default());
+        let c = Chooser::with_installed(
+            h.clone(),
+            report(),
+            Lang::French,
+            false,
+            &[],
+            Some("codex-cli"),
+        );
+        assert_eq!(c.step.groups.len(), 1);
+        assert_eq!(c.step.groups[0].id, "codex-cli");
+        assert!(c.step.title.contains("Codex"));
+        assert_eq!(c.cards.len(), 1);
+        assert_eq!(c.choices[0].provider, "codex-cli");
+        assert_eq!(c.choices[0].model.as_deref(), Some("gpt-6-luna"));
+        // A provider the listing does not hold: the whole list.
+        let all = Chooser::with_installed(h, report(), Lang::French, false, &[], Some("agy-cli"));
+        assert_eq!(all.step.groups.len(), 6);
+    }
+
+    #[tokio::test]
+    async fn the_setup_asks_the_effort_only_of_a_model_that_declares_levels() {
+        let (stage, host) = ctx_parts();
+        let ctx = Ctx {
+            stage: &stage,
+            host: &host,
+            lang: Lang::French,
+            stop: Default::default(),
+        };
+        let h = Arc::new(Host::default());
+        let mut c = Chooser::new(h.clone(), report(), Lang::French, true);
+        // No level declared: no step.
+        let next = c
+            .ask_effort("openai".into(), "gpt-5.4".into(), json!({"done": 1}))
+            .await;
+        assert!(matches!(next, Next::Done(_)));
+        // Levels declared: the step offers exactly those, the level asked
+        // with the start preselected when the model takes it.
+        c.wanted_effort = Some("high".into());
+        let next = c
+            .ask_effort("claude-cli".into(), "sonnet".into(), json!({}))
+            .await;
+        assert_eq!(next, Next::Show);
+        assert_eq!(c.step.id, "setup-effort");
+        let Expect::Form { fields, .. } = &c.step.expects else {
+            panic!()
+        };
+        let ids: Vec<&str> = fields[0].options.iter().map(|o| o.id.as_str()).collect();
+        assert_eq!(ids, ["low", "high"]);
+        assert_eq!(fields[0].value.as_deref(), Some("high"));
+        let mut m = Map::new();
+        m.insert("effort".into(), "high".into());
+        assert!(matches!(
+            c.answer(&ctx, Input::Form(m)).await.unwrap(),
+            Next::Done(_)
+        ));
+        let calls = h.0.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].provider, "claude-cli");
+        assert_eq!(calls[0].model.as_deref(), Some("sonnet"));
+        assert_eq!(calls[0].effort.as_deref(), Some("high"));
+        // A level the model does not declare is not preselected, and
+        // Continue with nothing chosen changes nothing.
+        c.wanted_effort = Some("max".into());
+        c.ask_effort("codex-cli".into(), "gpt-6-luna".into(), json!({}))
+            .await;
+        let Expect::Form { fields, .. } = &c.step.expects else {
+            panic!()
+        };
+        assert_eq!(fields[0].value, None);
+        assert!(matches!(
+            c.answer(&ctx, Input::Form(Map::new())).await.unwrap(),
+            Next::Done(_)
+        ));
+        assert_eq!(h.0.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_start_with_a_provider_lists_that_provider() {
+        let wf = Workflows::with(
+            Stage::new("en"),
+            Arc::new(FakeHost::default()),
+            vec![Arc::new(Def {
+                brains: Arc::new(Host::default()),
+            })],
+            IDLE_TIMEOUT,
+        );
+        let args = json!({"provider": "codex-cli"})
+            .as_object()
+            .unwrap()
+            .clone();
+        let start = wf
+            .start("choose_brain", &args, Origin::Voice)
+            .await
+            .unwrap();
+        let options = start.view["step"]["expects"]["options"].as_array().unwrap();
+        assert_eq!(options.len(), 1, "{}", start.view);
+    }
+
+    #[test]
+    fn the_choice_declares_its_provider_model_and_effort() {
+        let def = Def {
+            brains: Arc::new(Host::default()),
+        };
+        let keys: Vec<(&str, Ty)> = def.params().iter().map(|p| (p.key, p.ty)).collect();
+        assert_eq!(
+            keys,
+            [
+                ("provider", Ty::Provider),
+                ("model", Ty::Choice),
+                ("effort", Ty::Effort)
+            ]
+        );
+        assert!(def.params().iter().all(|p| !p.required && !p.user_only));
+    }
+
+    /// The setup's last step, for a model that declares effort levels:
+    /// Continue with nothing chosen keeps the default and ends the setup.
+    async fn past_effort(c: &mut Chooser, ctx: &Ctx<'_>, next: Next) -> Next {
+        if next == Next::Show && c.step.id == "setup-effort" {
+            return c.answer(ctx, Input::Form(Map::new())).await.unwrap();
+        }
+        next
     }
 
     fn ctx_parts() -> (Arc<Stage>, Arc<dyn super::super::WorkflowHost>) {
@@ -2386,8 +2740,14 @@ mod tests {
             ("grok-cli".to_string(), CliPresence::Usable),
             ("codex-cli".to_string(), CliPresence::NeedsSignIn),
         ];
-        let mut c =
-            Chooser::with_installed(Arc::new(Host::default()), r, Lang::French, true, &installed);
+        let mut c = Chooser::with_installed(
+            Arc::new(Host::default()),
+            r,
+            Lang::French,
+            true,
+            &installed,
+            None,
+        );
         let ids = |s: &Step| {
             let Expect::Choice { options } = &s.expects else {
                 panic!("{s:?}")
@@ -2479,7 +2839,7 @@ mod tests {
             let h = Arc::new(Recommends::default());
             let r = h.brains().await;
             let installed = [("claude-cli".to_string(), CliPresence::Usable)];
-            let mut c = Chooser::with_installed(h.clone(), r, Lang::French, true, &installed);
+            let mut c = Chooser::with_installed(h.clone(), r, Lang::French, true, &installed, None);
             c.answer(&ctx, Input::Choice("claude-cli".into()))
                 .await
                 .unwrap();
@@ -2498,7 +2858,8 @@ mod tests {
             assert!(fields[0].help.as_deref().unwrap().contains("plus lents"));
             let mut m = Map::new();
             m.insert("model".into(), pick.into());
-            let Next::Done(done) = c.answer(&ctx, Input::Form(m)).await.unwrap() else {
+            let next = c.answer(&ctx, Input::Form(m)).await.unwrap();
+            let Next::Done(done) = past_effort(&mut c, &ctx, next).await else {
                 panic!()
             };
             assert_eq!(done["model"], model);
@@ -2687,7 +3048,7 @@ mod tests {
     }
 
     async fn choose_codex(h: &Arc<Installer>, ctx: &Ctx<'_>, fr: bool) -> Chooser {
-        let mut c = Chooser::with_installed(h.clone(), empty(), lang_for(fr), true, &[]);
+        let mut c = Chooser::with_installed(h.clone(), empty(), lang_for(fr), true, &[], None);
         c.answer(ctx, Input::Choice("codex-cli".into()))
             .await
             .unwrap();
@@ -2726,6 +3087,7 @@ mod tests {
             Lang::English,
             true,
             &[("claude-cli".into(), CliPresence::Usable)],
+            None,
         );
         let Expect::Choice { options } = &c.step.expects else {
             panic!()
@@ -2793,7 +3155,8 @@ mod tests {
         assert_eq!(c.step().id, "sign-in");
         assert!(c.step().notice.is_some());
         c.answer(&ctx, Input::Choice("check".into())).await.unwrap();
-        let Next::Done(done) = c.progress(&ctx).await else {
+        let next = c.progress(&ctx).await;
+        let Next::Done(done) = past_effort(&mut c, &ctx, next).await else {
             panic!()
         };
         assert_eq!(done["status"], "switched");
@@ -2823,6 +3186,7 @@ mod tests {
                 ("codex-cli".into(), CliPresence::Unusable(stale())),
                 ("grok-cli".into(), CliPresence::Usable),
             ],
+            None,
         );
         let Expect::Choice { options } = &c.step.expects else {
             panic!()
@@ -2955,7 +3319,11 @@ mod tests {
         );
         // Ready.
         c.answer(&ctx, Input::Choice("check".into())).await.unwrap();
-        assert!(matches!(c.progress(&ctx).await, Next::Done(_)));
+        let next = c.progress(&ctx).await;
+        assert!(matches!(
+            past_effort(&mut c, &ctx, next).await,
+            Next::Done(_)
+        ));
         assert_eq!(h.configured.lock().unwrap().len(), 1);
         assert_eq!(*h.installs.lock().unwrap(), 0);
         // "Back" from the manual commands: the provider cards.
@@ -3175,7 +3543,11 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(matches!(c.progress(&ctx).await, Next::Done(_)));
+        let next = c.progress(&ctx).await;
+        assert!(matches!(
+            past_effort(&mut c, &ctx, next).await,
+            Next::Done(_)
+        ));
         assert_eq!(
             *h.install_methods.lock().unwrap(),
             vec![Some("Homebrew".to_string())]

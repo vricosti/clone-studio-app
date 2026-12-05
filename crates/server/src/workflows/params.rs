@@ -152,6 +152,13 @@ pub enum Ty {
     /// A project the user wants to work on, by its name
     /// (`crate::projects::name_said`).
     Project,
+    /// A provider of the assistant's models, by its id, named anywhere in
+    /// the request ("the models of <provider>";
+    /// `crate::brains::provider_said`).
+    Provider,
+    /// A reasoning effort level, by its id ("with a high effort";
+    /// `crate::brains::effort_said`). The model declares which it takes.
+    Effort,
 }
 
 impl Ty {
@@ -180,11 +187,13 @@ impl Ty {
             Self::Question => "question",
             Self::Goal => "goal",
             Self::Project => "project",
+            Self::Provider => "provider",
+            Self::Effort => "effort",
         }
     }
 
     /// Every type, for the readers that take one by its name.
-    pub const ALL: [Ty; 23] = [
+    pub const ALL: [Ty; 25] = [
         Self::Text,
         Self::VoiceName,
         Self::Person,
@@ -208,6 +217,8 @@ impl Ty {
         Self::Question,
         Self::Goal,
         Self::Project,
+        Self::Provider,
+        Self::Effort,
     ];
 
     /// The type of that name ([`Self::as_str`]).
@@ -416,6 +427,10 @@ pub fn parse(lang: Lang, ty: Ty, said: &str, known: Known<'_>) -> Option<Value> 
             .map(Value::from),
         Ty::Goal => crate::projects::goal_said(lang, said).map(Value::from),
         Ty::Project => crate::projects::name_said(lang, said).map(Value::from),
+        // "The models of <provider>": the provider named, by the lexicon.
+        Ty::Provider => crate::brains::provider_said(lang, said).map(Value::from),
+        // "With a high effort": the level named, by the lexicon.
+        Ty::Effort => crate::brains::effort_said(lang, said).map(Value::from),
         // Read with their step's own words (`edit_words`).
         Ty::Text | Ty::Choice | Ty::Flag | Ty::Seconds | Ty::Index => None,
     }
@@ -937,6 +952,60 @@ mod tests {
             size: Some(1),
             duration: None,
         }])));
+    }
+
+    #[test]
+    fn a_provider_and_an_effort_are_read_from_the_request_by_the_lexicon() {
+        let none = Known::default();
+        for (lang, said, provider) in [
+            (
+                Lang::English,
+                "show me the intelligence models of Antigravity",
+                Some("agy-cli"),
+            ),
+            (
+                Lang::French,
+                "montre-moi les modèles d'intelligence d'Antigravity",
+                Some("agy-cli"),
+            ),
+            // The longest name wins: the program, not the API of the brand.
+            (
+                Lang::English,
+                "the models of Claude Code",
+                Some("claude-cli"),
+            ),
+            (Lang::French, "les modèles de Codex", Some("codex-cli")),
+            (Lang::French, "les modèles du modèle local", Some("local")),
+            (Lang::English, "show me the models", None),
+        ] {
+            assert_eq!(
+                parse(lang, Ty::Provider, said, none),
+                provider.map(Value::from),
+                "{said}"
+            );
+        }
+        for (lang, said, effort) in [
+            (Lang::English, "use it with a high effort", Some("high")),
+            (Lang::English, "extra high effort please", Some("xhigh")),
+            (Lang::French, "avec un effort élevé", Some("high")),
+            (Lang::French, "un effort très élevé", Some("xhigh")),
+            (Lang::French, "effort faible", Some("low")),
+            // The level's word alone names nothing.
+            (Lang::English, "a high voice", None),
+        ] {
+            assert_eq!(
+                parse(lang, Ty::Effort, said, none),
+                effort.map(Value::from),
+                "{said}"
+            );
+        }
+        // Every level with words in the lexicon, in every language.
+        for lang in Lang::all() {
+            use cs_lang::lex::brains::efforts as e;
+            for c in [e::MINIMAL, e::LOW, e::MEDIUM, e::HIGH, e::XHIGH, e::MAX] {
+                assert!(!cs_lang::lexicon(lang).forms(c).is_empty(), "{lang:?}");
+            }
+        }
     }
 
     #[test]
