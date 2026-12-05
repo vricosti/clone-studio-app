@@ -68,6 +68,7 @@ Each is detailed, with its reason, in the decision file named.
 - **One speech-to-text runtime: transcribe.cpp for every family.** Never link a second ggml into the binary. (`speech-to-text.md`)
 - **Network bounds.** `web_fetch`, the page view and media links reach public addresses only; the local API and the stage are loopback only, each with its own token, `Host` and `Origin` checks. (`web-and-page.md`, `agents-and-local-api.md`)
 - **Lists put the one in use first, marked**, through the one shared implementation. (`stage-and-workflows.md`)
+- **Displayed items are grouped by logical group whenever one exists** (the models of a provider under that provider), the group of the one in use first, through the same shared implementation. (`stage-and-workflows.md`)
 - **Say what was not verified.** A decision entry states what was measured (how, on which machine) and ends with what was not tried; never write a claim nobody checked.
 
 ## Where the details are
