@@ -2032,7 +2032,12 @@ impl Chooser {
                     .and_then(Value::as_str)
                     .and_then(crate::stage::scene::option_unkey)
                     .unwrap_or_else(|| current.clone());
-                if model == current {
+                // The model shown selected is the configured one only when
+                // the provider has one: with none configured (the program's
+                // own default), confirming the selection records it, so
+                // that the choice is the one displayed and used afterwards.
+                let configured = done["model"].as_str().unwrap_or("") == model;
+                if model == current && configured {
                     return Ok(self.ask_effort(provider, model, done).await);
                 }
                 let choice = BrainChoice {
@@ -2870,6 +2875,64 @@ mod tests {
                 assert_eq!(calls[1].model.as_deref(), Some("opus"));
             }
         }
+    }
+
+    /// Set up with no model configured (the program's own default): the
+    /// host reports none.
+    #[derive(Default)]
+    struct NoneConfigured(std::sync::Mutex<Vec<BrainChoice>>);
+    #[async_trait]
+    impl BrainsHost for NoneConfigured {
+        async fn brains(&self) -> BrainsReport {
+            report()
+        }
+        async fn switch(&self, c: &BrainChoice, _: SwitchOrigin) -> ApiResult<SwitchOutcome> {
+            self.0.lock().unwrap().push(c.clone());
+            Ok(SwitchOutcome {
+                provider: c.provider.clone(),
+                provider_name: "Claude Code".into(),
+                model: c.model.clone().unwrap_or_default(),
+                effort: None,
+                status: "switched".into(),
+                say_now: String::new(),
+            })
+        }
+        fn open_settings(&self) {}
+    }
+
+    /// The model step shows a model selected even when none is configured:
+    /// confirming it records that model, so the choice displayed is kept.
+    #[tokio::test]
+    async fn confirming_the_selected_model_records_it_when_none_was_configured() {
+        let (stage, host) = ctx_parts();
+        let ctx = Ctx {
+            stage: &stage,
+            host: &host,
+            lang: cs_lang::Lang::French,
+            stop: Default::default(),
+        };
+        let h = Arc::new(NoneConfigured::default());
+        let r = h.brains().await;
+        let installed = [("claude-cli".to_string(), CliPresence::Usable)];
+        let mut c = Chooser::with_installed(h.clone(), r, Lang::French, true, &installed, None);
+        c.answer(&ctx, Input::Choice("claude-cli".into()))
+            .await
+            .unwrap();
+        assert_eq!(c.progress(&ctx).await, Next::Show);
+        assert_eq!(c.step.id, "setup-model");
+        let Expect::Form { fields, .. } = &c.step.expects else {
+            panic!("{:?}", c.step)
+        };
+        let shown = fields[0].value.clone().unwrap();
+        let mut m = Map::new();
+        m.insert("model".into(), shown.clone().into());
+        let next = c.answer(&ctx, Input::Form(m)).await.unwrap();
+        let Next::Done(done) = past_effort(&mut c, &ctx, next).await else {
+            panic!()
+        };
+        assert_eq!(done["model"], shown);
+        let calls = h.0.lock().unwrap();
+        assert_eq!(calls.last().unwrap().model.as_deref(), Some(shown.as_str()));
     }
 
     fn plan() -> CliInstallPlan {

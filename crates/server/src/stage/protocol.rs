@@ -385,7 +385,17 @@ impl BrainBadge {
             provider: b.provider.clone(),
             icon: crate::brains::icon(&b.provider),
             name: b.name.clone(),
-            model: crate::brains::model_label(b, &b.model),
+            // No model configured: the one the provider's own list marks
+            // as in use, so the line under the mark is not left empty.
+            model: match b.model.as_str() {
+                "" => b
+                    .models
+                    .iter()
+                    .find(|m| m.current)
+                    .map(|m| crate::brains::model_label(b, &m.id))
+                    .unwrap_or_default(),
+                id => crate::brains::model_label(b, id),
+            },
             effort: b.effort.clone().filter(|e| !e.is_empty()),
         })
     }
