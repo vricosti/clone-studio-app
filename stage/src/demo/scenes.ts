@@ -1251,10 +1251,10 @@ const brains: Demo = (ctl) => {
     {id: 'custom', title: 'Custom endpoint', icon: 'endpoint', meta: 'Needs an address'},
   ];
   const options = [
-    {id: 'brain0', label: 'Gemini 4 Neon', group: 'agy-cli', current: true},
+    {id: 'brain0', label: 'Gemini 4 Neon', group: 'agy-cli', current: true, badge: 'High'},
     {id: 'brain1', label: 'Gemini 4 Carbon', group: 'agy-cli', badge: 'Recommended for conversation'},
     {id: 'brain2', label: 'Gemini 4 Hydrogen', group: 'agy-cli'},
-    {id: 'brain3', label: 'Orchestrator', group: 'agy-cli'},
+    {id: 'brain3', label: 'Orchestrator (Carbon)', group: 'agy-cli'},
     {id: 'brain4', label: 'Claude Opus 5.5', group: 'claude-cli'},
     {id: 'brain5', label: 'Claude Sonnet 5.5', group: 'claude-cli'},
     {id: 'brain6', label: 'The program’s default model', group: 'codex-cli'},
@@ -1265,14 +1265,78 @@ const brains: Demo = (ctl) => {
   ctl.scene(
     n('stack', 'root', {}, [
       n('heading', 'h', {text: 'Intelligence provider'}),
+      // The level of the model in use: a change is the host's switch.
+      n('input', 'act-effort', {kind: 'steps', label: 'Reasoning effort · Gemini 4 Neon', value: 'high', options: effortLevels(false)}),
       n('choice', 'answer', {layout: 'cards', groups, options}),
     ]),
   );
+  ctl.onEvent((e) => ctl.toast(`${e.id} ${e.name} → ${JSON.stringify(e.value)}`, 'neutral'));
+  ctl.presence('waiting');
+};
+
+/** The effort levels with their words and lines, as the host sends them. */
+const effortLevels = (arabic: boolean) =>
+  arabic
+    ? [
+        {id: 'low', label: 'منخفض', description: 'استدلال قليل: إجابات سريعة.'},
+        {id: 'medium', label: 'متوسط', description: 'توازن بين الاستدلال والسرعة.'},
+        {id: 'high', label: 'مرتفع', description: 'استدلال أكثر: إجابات أبطأ.'},
+        {id: 'xhigh', label: 'مرتفع جدًا', description: 'استدلال أكثر بكثير: أبطأ من ذلك.'},
+      ]
+    : [
+        {id: 'low', label: 'Low', description: 'Little reasoning: fast answers.'},
+        {id: 'medium', label: 'Medium', description: 'Balanced reasoning and speed.'},
+        {id: 'high', label: 'High', description: 'More reasoning: slower answers.'},
+        {id: 'xhigh', label: 'Extra high', description: 'Much more reasoning: slower still.'},
+      ];
+
+/**
+ * The setup's model step: the provider's models one per line and, under
+ * them, the effort of the model selected (`&model=<id>&level=<id>` choose
+ * what is shown selected; `&ui=ar` for right to left).
+ */
+const brainModel: Demo = (ctl) => {
+  const q = new URLSearchParams(location.search);
+  const arabic = q.get('ui') === 'ar';
+  const model = q.get('model') ?? 'gemini-4-neon';
+  const level = q.get('level') ?? undefined;
+  const all = ['low', 'medium', 'high', 'xhigh'];
+  const by: Record<string, {options: string[]; value?: string}> = {
+    'gemini-4-neon': {options: all, value: 'high'},
+    'gemini-4-carbon': {options: all.slice(0, 3), value: 'medium'},
+    'gemini-4-hydrogen': {options: all, value: 'high'},
+    'claude-opus-5-5': {options: all.slice(0, 3), value: 'low'},
+    'claude-sonnet-5-5': {options: all.slice(0, 3), value: 'low'},
+  };
+  if (level && by[model]?.options.includes(level)) by[model].value = level;
+  ctl.scene(
+    n('card', 'wf', {title: arabic ? 'نموذج Antigravity' : 'Antigravity: model'}, [
+      n('form', 'answer', {
+        submitLabel: arabic ? 'متابعة' : 'Continue',
+        fields: [
+          {
+            id: 'model', kind: 'radio', label: arabic ? 'النموذج' : 'Model', value: model,
+            options: [
+              {id: 'gemini-4-neon', label: 'Gemini 4 Neon', current: true},
+              {id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', badge: arabic ? 'موصى به للمحادثة' : 'Recommended for conversation'},
+              {id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen'},
+              {id: 'gemini-pro-orchestrator', label: 'Orchestrator (Carbon)'},
+              {id: 'claude-opus-5-5', label: 'Claude Opus 5.5'},
+              {id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5'},
+            ],
+          },
+          {id: 'effort', kind: 'steps', label: arabic ? 'جهد الاستدلال' : 'Reasoning effort', value: by[model]?.value, options: effortLevels(arabic), follows: 'model', by},
+        ],
+      }),
+    ]),
+  );
+  ctl.onEvent((e) => ctl.toast(`${e.name} → ${JSON.stringify(e.value)}`, 'neutral'));
   ctl.presence('waiting');
 };
 
 export const DEMOS: Record<string, Demo> = {
   brains,
+  'brain-model': brainModel,
   paste,
   backend,
   index,

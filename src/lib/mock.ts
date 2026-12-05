@@ -2568,8 +2568,8 @@ const REMOTE_MODELS: Record<LlmProviderKind, ProviderModel[]> = {
     {id: 'gpt-6-luna', displayName: 'GPT-6-Luna', contextTokens: 272_000, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], note: null, noteKey: null},
   ],
   'agy-cli': [
-    {id: 'gemini-4-neon-low', displayName: 'Gemini 4 Neon (Low)', contextTokens: null, efforts: [], note: null, noteKey: null},
-    {id: 'gemini-4-neon-high', displayName: 'Gemini 4 Neon (High)', contextTokens: null, efforts: [], note: null, noteKey: null},
+    {id: 'gemini-4-neon', displayName: 'Gemini 4 Neon', contextTokens: null, efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high', note: null, noteKey: null},
+    {id: 'gemini-pro-orchestrator', displayName: 'Orchestrator (Carbon)', contextTokens: null, efforts: [], note: null, noteKey: null},
   ],
 };
 
@@ -3603,8 +3603,8 @@ const assistantCommands: Record<string, (args: Record<string, unknown>) => unkno
         state: 'in-use',
         current: true,
         models: [
-          {name: 'Claude Opus 5.5', current: true},
-          {name: 'Claude Sonnet 5.5', current: false},
+          {name: 'Claude Opus 5.5', current: true, effort: 'high'},
+          {name: 'Claude Sonnet 5.5', current: false, effort: null},
         ],
       },
       {provider: 'codex-cli', icon: 'chatgpt', name: 'Codex', model: null, state: 'ready', current: false, models: []},
@@ -4641,6 +4641,71 @@ const projectCommands: Record<string, (args: Record<string, unknown>) => unknown
     if (i >= 0) mockProjects.splice(i, 1);
     if (currentProject === id) currentProject = null;
     emit('projects://changed', null);
+  },
+  choose_project_repository: async ({id}) => {
+    await sleep(80);
+    const p = mockProjects.find((x) => x.id === id);
+    if (!p) return null;
+    p.folder = '/mock/repo';
+    emit('projects://changed', null);
+    return p.folder;
+  },
+  list_dev_tasks: async () => [],
+  start_dev_task: async ({projectId, title, provider, model}) => ({
+    id: 'mock-task-1',
+    projectId: String(projectId ?? ''),
+    title: String(title ?? 'Task'),
+    provider: String(provider ?? 'claude-cli'),
+    model: model ? String(model) : null,
+    branch: 'cs/mock-task',
+    status: {state: 'queued'},
+    updatedAt: Date.now(),
+  }),
+  reply_dev_task: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'running', phase: 'working'},
+    updatedAt: Date.now(),
+  }),
+  answer_dev_task_permission: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'running', phase: 'working'},
+    updatedAt: Date.now(),
+  }),
+  cancel_dev_task: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'failed', reason: 'cancelled'},
+    updatedAt: Date.now(),
+  }),
+  settle_dev_task: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'settled', outcome: {outcome: 'discarded'}},
+    updatedAt: Date.now(),
+  }),
+  test_telegram_channel: async () => {
+    await sleep(100);
+  },
+  test_discord_channel: async () => {
+    await sleep(100);
   },
 };
 const commands: Record<string, (args: Record<string, unknown>) => unknown> = {

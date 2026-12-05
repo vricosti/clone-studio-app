@@ -55,6 +55,7 @@ pub mod agent;
 pub mod answer_lang;
 pub mod ask;
 pub mod audio_commands;
+pub mod channels;
 pub mod cli;
 pub mod clip_guard;
 pub mod context;
@@ -76,6 +77,7 @@ pub mod timing;
 pub mod tools;
 pub mod voice_commands;
 pub mod web;
+pub mod worker;
 
 pub use agent::{
     Agent, AgentConfig, AgentEvent, AgentState, EventSink, SpeechPlan, ToolRecord, TurnError,

@@ -61,8 +61,10 @@
 pub mod audio_devices;
 pub mod audio_file;
 pub mod brains;
+pub mod channels;
 pub mod clone_queue;
 pub mod current;
+pub mod dev_tasks;
 pub mod editing;
 pub mod hooked;
 pub mod http;
@@ -94,6 +96,7 @@ pub mod voice_model;
 pub mod voice_names;
 pub mod web_source;
 pub mod workflows;
+pub mod worktree;
 
 pub use brains::{
     BrainChoice, BrainEntry, BrainLine, BrainLineState, BrainModel, BrainsHost, BrainsReport,

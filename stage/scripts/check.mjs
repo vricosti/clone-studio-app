@@ -1189,6 +1189,56 @@ test('select inputs take {id, label} options', () => {
   assert.deepEqual(events, [{id: 's', name: 'change', value: 'fr'}]);
 });
 
+test('steps: a slider of levels, moved by the keys; in a form it follows the model chosen', () => {
+  const levels = [
+    {id: 'low', label: 'Low', description: 'Fast.'},
+    {id: 'medium', label: 'Medium'},
+    {id: 'high', label: 'High', description: 'Slow.'},
+  ];
+  const {r, scene, events} = mount();
+  r.render(node('input', 'act-effort', {kind: 'steps', label: 'Effort', value: 'medium', options: levels}));
+  const track = scene.querySelector('.b-steps-track');
+  const state = (t) => ['aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map((a) => String(t.getAttribute(a)));
+  const key = (t, k) => t.dispatchEvent(Object.assign(new Event('keydown'), {key: k}));
+  assert.equal(track.getAttribute('role'), 'slider');
+  assert.deepEqual(state(track), ['1', '2', 'Medium']);
+  assert.deepEqual(scene.querySelectorAll('.b-steps-label').map((l) => l.textContent), ['Low', 'Medium', 'High']);
+  key(track, 'End');
+  assert.deepEqual(state(track), ['2', '2', 'High']);
+  assert.equal(scene.querySelector('.b-steps-hint').textContent, 'Slow.');
+  key(track, 'ArrowLeft');
+  key(track, 'Home');
+  key(track, 'ArrowLeft');
+  assert.deepEqual(events.map((e) => e.value), ['high', 'medium', 'low'], 'one change per move, none past the first level');
+  assert.ok(events.every((e) => e.id === 'act-effort' && e.name === 'change'));
+  assert.equal(scene.querySelectorAll('.b-steps-stop.is-on').length, 1);
+
+  const form = mount();
+  const st = new S.SceneStore();
+  const fields = (model) => [
+    {id: 'model', kind: 'radio', label: 'Model', value: model, options: [{id: 'a', label: 'A', current: true}, {id: 'b', label: 'B', badge: 'Recommended'}, {id: 'c', label: 'C'}]},
+    {id: 'effort', kind: 'steps', label: 'Effort', value: 'high', options: levels, follows: 'model', by: {a: {options: ['low', 'medium', 'high'], value: 'high'}, b: {options: ['low', 'medium'], value: 'low'}}},
+  ];
+  const submitted = () => {
+    form.scene.querySelector('form').dispatchEvent(new Event('submit'));
+    return form.events.at(-1).value;
+  };
+  st.onScene({type: 'scene', rev: 1, root: node('form', 'answer', {submitLabel: 'Continue', fields: fields('a')})});
+  form.r.render(st.root);
+  assert.deepEqual(form.scene.querySelectorAll('.b-radio-label').map((l) => l.textContent), ['A', 'B', 'C']);
+  assert.equal(form.scene.querySelector('.b-radio').getAttribute('role'), 'radiogroup');
+  assert.deepEqual(submitted(), {model: 'a', effort: 'high'});
+  // Another model: its own levels, the one shown for it.
+  st.onPatch({type: 'patch', rev: 2, ops: [{op: 'set', id: 'answer', props: {fields: fields('b')}}]});
+  form.r.render(st.root);
+  assert.deepEqual(state(form.scene.querySelector('.b-steps-track')), ['0', '1', 'Low']);
+  assert.deepEqual(submitted(), {model: 'b', effort: 'low'});
+  // A model without levels: no control, nothing sent for it.
+  st.onPatch({type: 'patch', rev: 3, ops: [{op: 'set', id: 'answer', props: {fields: fields('c')}}]});
+  form.r.render(st.root);
+  assert.deepEqual(submitted(), {model: 'c'});
+});
+
 // ------------------------------------------------------------ the presence as a control
 
 const control = () => {

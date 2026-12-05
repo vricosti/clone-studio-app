@@ -2,7 +2,8 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": {
-      "resources/zonos3-mini/x86_64-pc-windows-msvc/": "zonos3-mini/"
+      "resources/zonos3-mini/x86_64-pc-windows-msvc/": "zonos3-mini/",
+      "resources/transcribe-libs/": "."
     },
     "windows": {
       "webviewInstallMode": {

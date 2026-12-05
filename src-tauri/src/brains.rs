@@ -316,7 +316,7 @@ impl AppBrains {
             let mut models: Vec<_> = ids
                 .iter()
                 .map(|m| {
-                    let efforts = catalog::effort_options(kind, &m.id, m.efforts.as_deref());
+                    let efforts = catalog::effort_options_of(kind, &m.id, Some(m));
                     let local_info = local
                         .iter()
                         .find(|l| kind == ProviderKind::Local && l.id == m.id);

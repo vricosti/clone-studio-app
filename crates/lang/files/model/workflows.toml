@@ -239,3 +239,11 @@ args = "candidates: [{workflow, args}], the capabilities to choose among (two to
 [texts.history]
 description = "Shows the session's history on the stage: the recent actions (most recent first) with their outcome, the places among them shown again on a click. Start it when the user asks what they did or to see the history. Back and forward are done in code (the stage's arrows, \"retour\"); never improvise them."
 args = "Nothing."
+
+[texts.start_dev_task]
+description = "Starts an asynchronous background software development task in an isolated Git worktree on an already-approved project repository, using Claude Code, Codex or Antigravity CLI. Start it when the user asks to launch a coding task, implement a feature or fix a bug in the background while keeping the voice assistant free."
+args = "Optional project (name or id of an existing project with an approved repository), goal (what should be built or fixed), provider (claude-cli, codex-cli or agy-cli)."
+
+[texts.dev_inbox]
+description = "Shows the Dev Inbox of background software development tasks (needs input first, then done, then running) on the stage, letting the user inspect status and diff stats, answer blocking permission prompts, send follow-up replies, cancel a running task, or settle a finished branch (merge, keep branch, or discard). Start it when the user asks about the status of their dev tasks, wants to review a completed task, or wants to reply to a blocked coding agent."
+args = "Optional task (id or title of a specific task to inspect right away)."

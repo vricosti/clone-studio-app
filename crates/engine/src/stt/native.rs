@@ -38,7 +38,7 @@ use super::{SttEngine, SttFamily, WHISPER_SAMPLE_RATE};
 use crate::error::{EngineError, Result};
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Mutex, Once};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use transcribe_cpp::{
@@ -46,7 +46,29 @@ use transcribe_cpp::{
     SessionOptions, TimestampKind, WhisperRunOptions,
 };
 
-static LOG_HOOKS: Once = Once::new();
+static RUNTIME_INIT: OnceLock<std::result::Result<(), String>> = OnceLock::new();
+
+/// Initialises transcribe.cpp logging and dynamic backend modules once per
+/// process, before any thread enumerates devices or loads a model.
+///
+/// In static builds (macOS Metal, plain CPU) `init_backends_default` is a
+/// no-op. In `dynamic-backends` builds (Windows/Linux Vulkan or CUDA) no
+/// backend is compiled in until this scans the directory containing
+/// `transcribe.dll` / `libtranscribe.so`; a missing Vulkan loader or driver
+/// skips the GPU module cleanly and leaves the CPU backend active.
+pub fn ensure_runtime_ready() -> Result<()> {
+    RUNTIME_INIT
+        .get_or_init(|| {
+            // Route transcribe.cpp's and ggml's chatter to the `log` crate
+            // (target `transcribe_cpp`) instead of stderr before backend
+            // modules register.
+            transcribe_cpp::init_logging();
+            transcribe_cpp::init_backends_default()
+                .map_err(|e| format!("could not initialise speech-to-text backends: {e}"))
+        })
+        .clone()
+        .map_err(EngineError::Stt)
+}
 
 /// Shortest input given to Parakeet: 0.1 s (see `transcribe`).
 const PARAKEET_MIN_SAMPLES: usize = WHISPER_SAMPLE_RATE as usize / 10;
@@ -72,10 +94,7 @@ impl NativeModel {
     /// architecture `family` expects (a file of the wrong family would load
     /// and then be driven with the wrong options).
     pub fn load(path: &Path, family: SttFamily) -> Result<Self> {
-        // Route transcribe.cpp's and ggml's chatter to the `log` crate
-        // (target `transcribe_cpp`) instead of stderr. A process-wide
-        // setting the library wants set once, before the first load.
-        LOG_HOOKS.call_once(transcribe_cpp::init_logging);
+        ensure_runtime_ready()?;
         if !path.is_file() {
             return Err(EngineError::Stt(format!(
                 "could not load the model: {} is missing",
@@ -410,5 +429,24 @@ mod tests {
             eprintln!("{family:?}, 0.5 s of silence: {silence:?}");
             silence.unwrap();
         }
+    }
+
+    #[test]
+    fn runtime_initialises_with_cpu_floor() {
+        ensure_runtime_ready().expect("first init");
+        ensure_runtime_ready().expect("idempotent second init");
+        assert!(
+            transcribe_cpp::device_count() >= 1,
+            "no compute devices registered"
+        );
+        assert!(
+            transcribe_cpp::backend_available(transcribe_cpp::Backend::Cpu),
+            "CPU backend must always be available"
+        );
+        assert!(
+            transcribe_cpp::devices().iter().any(|d| d.kind == "cpu"),
+            "no cpu device in {:?}",
+            transcribe_cpp::devices()
+        );
     }
 }

@@ -9,12 +9,13 @@
             {
               "help": "Le modèle recommandé répond vite, avec un effort faible. Les modèles plus lents répondent plus tard.",
               "id": "model",
-              "kind": "select",
+              "kind": "radio",
               "label": "Modèle",
               "options": [
                 {
+                  "badge": "Recommandé pour la conversation",
                   "id": "haiku",
-                  "label": "Claude Haiku 5.5 · Recommandé pour la conversation"
+                  "label": "Claude Haiku 5.5"
                 },
                 {
                   "id": "sonnet",
@@ -26,6 +27,46 @@
                 }
               ],
               "value": "haiku"
+            },
+            {
+              "by": {
+                "haiku": {
+                  "options": [
+                    "low",
+                    "high"
+                  ],
+                  "value": "low"
+                },
+                "opus": {
+                  "options": [
+                    "low",
+                    "high"
+                  ]
+                },
+                "sonnet": {
+                  "options": [
+                    "low",
+                    "high"
+                  ]
+                }
+              },
+              "follows": "model",
+              "id": "effort",
+              "kind": "steps",
+              "label": "Effort de raisonnement",
+              "options": [
+                {
+                  "description": "Peu de raisonnement : des réponses rapides.",
+                  "id": "low",
+                  "label": "Faible"
+                },
+                {
+                  "description": "Plus de raisonnement : des réponses plus lentes.",
+                  "id": "high",
+                  "label": "Élevé"
+                }
+              ],
+              "value": "low"
             }
           ],
           "submitLabel": "Continuer"

@@ -99,6 +99,7 @@ impl std::fmt::Debug for SileroVad {
 impl SileroVad {
     /// Loads the model file on the CPU.
     pub fn load(path: &Path) -> Result<Self> {
+        crate::stt::native::ensure_runtime_ready()?;
         let fail = |e: &dyn std::fmt::Display| {
             EngineError::Stt(format!("could not load the speech detector: {e}"))
         };

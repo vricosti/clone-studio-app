@@ -523,12 +523,19 @@ pub(crate) fn brain_info_for(
         app.try_state::<Assistant>()
             .and_then(|a| a.model_name(kind, &cfg.model))
     };
+    let effort = cfg.effort.filter(|e| !e.is_empty() && e != "default");
+    // No level chosen: the one the provider's list gives as the model's
+    // default is the one in use.
+    let effort = match app.try_state::<Assistant>() {
+        Some(a) => a.effort_in_use(kind, &cfg.model, effort),
+        None => effort,
+    };
     cs_server::BrainInfo {
         provider: kind.as_str().into(),
         provider_name: kind.display_name().into(),
         model_name,
         model: cfg.model,
-        effort: cfg.effort.filter(|e| !e.is_empty() && e != "default"),
+        effort,
         runs_on,
         uses_local_memory: kind == ProviderKind::Local,
         cli: cli.map(|c| c.name().to_string()),
@@ -1413,13 +1420,29 @@ impl Assistant {
         self.release(app).await;
     }
 
-    fn cached_efforts(&self, kind: ProviderKind, model: &str) -> Option<Vec<String>> {
+    /// `model` as `kind` listed it this session, when it did.
+    fn cached_model(&self, kind: ProviderKind, model: &str) -> Option<ProviderModel> {
         self.models
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&kind)
             .and_then(|(ms, _)| ms.iter().find(|m| m.id == model))
-            .and_then(|m| m.efforts.clone())
+            .cloned()
+    }
+
+    /// The level `model` of `kind` runs at: the one chosen, else the
+    /// default its provider's list gives for it (none: the provider's
+    /// code decides).
+    pub(crate) fn effort_in_use(
+        &self,
+        kind: ProviderKind,
+        model: &str,
+        chosen: Option<String>,
+    ) -> Option<String> {
+        chosen.filter(|e| !e.is_empty()).or_else(|| {
+            self.cached_model(kind, model)
+                .and_then(|m| m.default_effort)
+        })
     }
 
     /// What `kind` listed this session, else what the app offers for it.
@@ -1445,15 +1468,11 @@ impl Assistant {
             .map(|&kind| {
                 let cfg = provider_config(s, kind, local_model);
                 let e = s.assistant_providers.get(kind);
-                let api_efforts = self.cached_efforts(kind, &cfg.model);
+                let listed = self.cached_model(kind, &cfg.model);
                 ProviderSettingsDto {
                     kind,
                     effort: cfg.effort.clone(),
-                    effort_options: catalog::effort_options(
-                        kind,
-                        &cfg.model,
-                        api_efforts.as_deref(),
-                    ),
+                    effort_options: catalog::effort_options_of(kind, &cfg.model, listed.as_ref()),
                     base_url: cfg.base_url.clone(),
                     api_key_set: e.api_key.as_deref().is_some_and(|k| !k.is_empty()),
                     api_key_hint: e.api_key.as_deref().filter(|k| !k.is_empty()).map(mask_key),
@@ -1857,7 +1876,8 @@ async fn run_agent_timed(
     t.timeline
         .set_brain(kind.as_str().to_string(), kind.is_cli());
     let local_model = state.engine.active_llm_model().id;
-    let cfg = provider_config(&settings, kind, local_model);
+    let mut cfg = provider_config(&settings, kind, local_model);
+    cfg.effort = assistant.effort_in_use(kind, &cfg.model, cfg.effort.take());
     emit(
         app,
         EV_EVENT,
@@ -4252,8 +4272,8 @@ pub async fn get_effort_options(
     kind: ProviderKind,
     model: String,
 ) -> Result<EffortOptions> {
-    let api = assistant.cached_efforts(kind, &model);
-    Ok(catalog::effort_options(kind, &model, api.as_deref()))
+    let listed = assistant.cached_model(kind, &model);
+    Ok(catalog::effort_options_of(kind, &model, listed.as_ref()))
 }
 
 #[tauri::command]

@@ -47,7 +47,7 @@ use cs_agent::cli::brain::CliBrain;
 use cs_agent::cli::discover::{self, CliStatus};
 use cs_agent::cli::{CliKind, models};
 use cs_agent::delegated::{McpAccess, TurnBridge, run_delegated_turn, start_private_mcp};
-use cs_agent::provider::catalog::{CLI_DEFAULT_EFFORT, ProviderModel};
+use cs_agent::provider::catalog::ProviderModel;
 use cs_agent::{
     AgentConfig, Conversation, EventSink, ProviderConfig, ProviderError, ProviderKind,
     ToolRegistry, TurnInput, TurnReport,
@@ -481,7 +481,7 @@ impl CliBrains {
         let effort = cfg
             .effort
             .clone()
-            .or_else(|| Some(CLI_DEFAULT_EFFORT.into()));
+            .or_else(|| models::default_effort(cli).map(String::from));
         let mcp = if workspace.is_some() {
             self.stop_mcp().await;
             McpAccess {

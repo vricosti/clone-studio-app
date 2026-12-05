@@ -45,6 +45,7 @@ mod designed;
 #[cfg(any(target_os = "macos", windows))]
 mod desktop;
 mod dev_driver;
+mod dev_tasks;
 mod developer;
 mod device_fallback;
 mod echo_hold;
@@ -283,9 +284,15 @@ pub fn run() {
             app.manage(brains::GuidedSetup::default());
             app.manage(cli_install::SignIns::default());
             app.manage(owner::Owner::default());
-            // Before the stage: the project workflow reaches the store.
+            // Before the stage: the project and dev-task workflows reach their stores.
             let project_store = cs_server::projects::ProjectStore::new(&data_dir);
             app.manage(projects::Projects(project_store.clone()));
+            let registry = app.state::<state::AppState>().engine.child_registry();
+            app.manage(dev_tasks::DevTasks::new(
+                app.handle(),
+                &data_dir,
+                registry.clone(),
+            ));
             app.manage(stage::StageHost::new(
                 app.handle(),
                 &data_dir,
@@ -295,7 +302,6 @@ pub fn run() {
             let assistant = assistant::Assistant::new(app.handle(), &data_dir, &api.queue);
             // The CLI providers' own tools instance (its `stop_speaking`
             // stops only what a CLI's `speak` started), same clone queue.
-            let registry = app.state::<state::AppState>().engine.child_registry();
             app.manage(cli_brain::CliBrains::new(
                 local_api::app_tools(app.handle(), &api.queue, true),
                 &data_dir,
@@ -314,6 +320,18 @@ pub fn run() {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     local_api::apply_settings(&handle).await;
+                });
+            }
+            if api_settings.telegram_enabled {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    dev_tasks::apply_telegram_settings(&handle).await;
+                });
+            }
+            if api_settings.discord_enabled {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    dev_tasks::apply_discord_settings(&handle).await;
                 });
             }
             // The assistant voice's model, and the greeting with it (or
@@ -338,6 +356,15 @@ pub fn run() {
             projects::list_projects,
             projects::resume_project,
             projects::remove_project,
+            projects::choose_project_repository,
+            dev_tasks::list_dev_tasks,
+            dev_tasks::start_dev_task,
+            dev_tasks::reply_dev_task,
+            dev_tasks::answer_dev_task_permission,
+            dev_tasks::cancel_dev_task,
+            dev_tasks::settle_dev_task,
+            dev_tasks::test_telegram_channel,
+            dev_tasks::test_discord_channel,
             developer::choose_developer_repository,
             developer::close_developer_workspace,
             developer::launch_developer_preview,

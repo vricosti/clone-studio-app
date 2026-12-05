@@ -432,6 +432,11 @@ export function ModelsScreen({
                       {b.models.map((m) => (
                         <li key={m.name} className="brain-line-sub" data-current={m.current || undefined}>
                           <span>{m.name}</span>
+                          {m.effort && (
+                            <span className="tag brain-line-effort">
+                              {(strings.brain.effortLevels as Record<string, string>)[m.effort] ?? m.effort}
+                            </span>
+                          )}
                           {m.current && <span className="tag">{t.brainState['in-use']}</span>}
                         </li>
                       ))}

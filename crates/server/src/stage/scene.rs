@@ -115,6 +115,9 @@ enum P {
     /// The sections a `choice` shows its options under.
     Groups,
     Fields,
+    /// `{<value>: {options: [ids], value?}}`: what a field offers for each
+    /// value of the field it follows.
+    Scopes,
     Check,
     Turns,
     /// The rows of a terminal, and how they are drawn: at most this many.
@@ -510,7 +513,9 @@ pub const HOST_ONLY_BLOCKS: [&str; 1] = ["files"];
 const INPUT_PROPS: &[(&str, P, bool)] = &[
     (
         "kind",
-        P::Enum(&["text", "number", "select", "toggle", "slider"]),
+        P::Enum(&[
+            "text", "number", "select", "toggle", "slider", "radio", "steps",
+        ]),
         true,
     ),
     ("label", P::Str(200), true),
@@ -521,6 +526,10 @@ const INPUT_PROPS: &[(&str, P, bool)] = &[
     ("max", P::Num(-1e9, 1e9), false),
     ("step", P::Num(0.0, 1e9), false),
     ("help", P::Str(500), false),
+    // A field of a form whose options depend on another field's value:
+    // that field's id, and for each of its values the options offered.
+    ("follows", P::Str(40), false),
+    ("by", P::Scopes, false),
     // A Paste button beside a text field (its label): the host's own
     // steps only, so a model's scene never makes the page read the
     // clipboard.
@@ -829,10 +838,18 @@ impl Checker<'_> {
             }
         }
         if spec.kind == "input"
-            && props.get("kind").and_then(Value::as_str) == Some("select")
+            && matches!(
+                props.get("kind").and_then(Value::as_str),
+                Some("select" | "radio" | "steps")
+            )
             && props.get("options").is_none()
         {
-            self.err(format!("{here}: a select input needs options"));
+            self.err(format!(
+                "{here}: a select, radio or steps input needs options"
+            ));
+        }
+        if spec.kind == "input" && props.contains_key("follows") != props.contains_key("by") {
+            self.err(format!("{here}: \"follows\" and \"by\" go together"));
         }
     }
 
@@ -1007,6 +1024,31 @@ impl Checker<'_> {
                     }
                 })?;
                 unique_ids(v)
+            }
+            P::Scopes => {
+                let by = v
+                    .as_object()
+                    .ok_or("expected {<value>: {options, value?}}")?;
+                if by.len() > 100 {
+                    return Err("at most 100 values".into());
+                }
+                for (when, scope) in by {
+                    if when.is_empty() || when.len() > 80 {
+                        return Err("a value of 1 to 80 characters".into());
+                    }
+                    let o = scope.as_object().ok_or("expected {options, value?}")?;
+                    fields(o, &[("options", true), ("value", false)])?;
+                    let ids = o["options"].as_array().ok_or("options: a list of ids")?;
+                    if ids.len() > 50 || ids.iter().any(|i| text(i, 80).is_err()) {
+                        return Err("options: at most 50 ids".into());
+                    }
+                    if let Some(x) = o.get("value")
+                        && !ids.contains(x)
+                    {
+                        return Err("value: one of the options".into());
+                    }
+                }
+                Ok(())
             }
             P::Check => {
                 let o = v.as_object().ok_or("expected {label}")?;
@@ -1798,7 +1840,7 @@ fn input_value(p: &Map<String, Value>, v: &Value) -> Result<(), String> {
             .is_boolean()
             .then_some(())
             .ok_or("expected true or false".into()),
-        "select" => {
+        "select" | "radio" | "steps" => {
             let s = v.as_str().ok_or("expected an option id")?;
             let known = p.get("options").and_then(Value::as_array).is_some_and(|a| {
                 a.iter()

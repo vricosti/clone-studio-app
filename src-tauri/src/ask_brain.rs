@@ -78,6 +78,9 @@ impl AskHost for AppAsk {
         {
             cfg.model = m.to_string();
         }
+        if let Some(a) = self.app.try_state::<crate::assistant::Assistant>() {
+            cfg.effort = a.effort_in_use(kind, &cfg.model, cfg.effort.take());
+        }
         let local: Arc<dyn cs_agent::provider::local::LocalLlm> = Arc::new(EngineLlm {
             engine: state.engine.clone(),
         });

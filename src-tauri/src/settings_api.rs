@@ -419,6 +419,8 @@ async fn run_effects(app: &AppHandle, effects: &[Effect]) {
                 }
             }
             Effect::WarmLlm => crate::llm_warm::schedule(app, crate::llm_warm::Why::BrainChosen),
+            Effect::Telegram => crate::dev_tasks::apply_telegram_settings(app).await,
+            Effect::Discord => crate::dev_tasks::apply_discord_settings(app).await,
         }
     }
 }
@@ -539,6 +541,16 @@ pub async fn run_action(app: &AppHandle, key: &str, actor: Actor) -> Result<Acti
         match crate::owner::delete_print(app).await {
             Ok(()) => (true, "Your voice print is deleted.".to_string(), None),
             Err(e) => (false, e.to_string(), Some("failed".into())),
+        }
+    } else if key == "channels.telegram.testConnection" {
+        match crate::dev_tasks::run_telegram_test(app).await {
+            Ok(msg) => (true, msg, None),
+            Err(e) => (false, e, Some("failed".into())),
+        }
+    } else if key == "channels.discord.testConnection" {
+        match crate::dev_tasks::run_discord_test(app).await {
+            Ok(msg) => (true, msg, None),
+            Err(e) => (false, e, Some("failed".into())),
         }
     } else if key == "init.replay" {
         match crate::owner::replay_init(app).await {

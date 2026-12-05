@@ -371,6 +371,42 @@ pub struct Settings {
     /// engine's downloader to huggingface.co only.
     #[serde(deserialize_with = "lenient_string")]
     pub huggingface_token: Option<String>,
+    /// `channels.telegram.enabled`: run the outbound Telegram Bot listener for
+    /// background dev task notifications and remote replies. User only.
+    #[serde(deserialize_with = "lenient_bool")]
+    pub telegram_enabled: bool,
+    /// `channels.telegram.botToken`: Telegram bot token from BotFather. Secret:
+    /// user only, never logged, masked in UI, never sent to models.
+    #[serde(deserialize_with = "lenient_string")]
+    pub telegram_bot_token: Option<String>,
+    /// `channels.telegram.allowedUserId`: pinned Telegram numeric user id
+    /// allowed to send instructions or approvals. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub telegram_allowed_user_id: Option<String>,
+    /// `channels.telegram.chatId`: Telegram chat id where task reports and
+    /// approval prompts are delivered. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub telegram_chat_id: Option<String>,
+    /// `channels.discord.enabled`: run the outbound Discord Bot Gateway listener
+    /// for background dev tasks. User only.
+    #[serde(deserialize_with = "lenient_bool")]
+    pub discord_enabled: bool,
+    /// `channels.discord.botToken`: Discord bot token. Secret: user only, never
+    /// logged, masked in UI, never sent to models.
+    #[serde(deserialize_with = "lenient_string")]
+    pub discord_bot_token: Option<String>,
+    /// `channels.discord.allowedUserId`: pinned Discord numeric user id allowed
+    /// to answer task prompts or send replies. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub discord_allowed_user_id: Option<String>,
+    /// `channels.discord.channelId`: Discord text channel id where task threads
+    /// and updates are posted. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub discord_channel_id: Option<String>,
+    /// `channels.voiceSummaries`: synthesize concise Ogg/Opus voice summaries
+    /// with the assistant's cloned voice on remote channel notifications. User only.
+    #[serde(deserialize_with = "lenient_bool_true")]
+    pub channels_voice_summaries: bool,
 }
 
 /// An unknown code (a file edited by hand, a language later removed) reads
@@ -510,6 +546,15 @@ impl Default for Settings {
             init: InitFlags::default(),
             ui_language: None,
             huggingface_token: None,
+            telegram_enabled: false,
+            telegram_bot_token: None,
+            telegram_allowed_user_id: None,
+            telegram_chat_id: None,
+            discord_enabled: false,
+            discord_bot_token: None,
+            discord_allowed_user_id: None,
+            discord_channel_id: None,
+            channels_voice_summaries: true,
         }
     }
 }
@@ -547,6 +592,17 @@ impl Settings {
                     "settings: omnivoiceFast {v} -> OmniVoice profile fast (the new default)"
                 );
             }
+        }
+        // A provider whose stored choice changed shape reads it as it is
+        // written now (its own rule, `catalog::stored_selection`); the
+        // same choice read again is unchanged, so no version guards it.
+        for kind in ProviderKind::ALL {
+            let e = self.assistant_providers.get_mut(kind);
+            (e.model, e.effort) = cs_agent::provider::catalog::stored_selection(
+                kind,
+                e.model.take(),
+                e.effort.take(),
+            );
         }
         self.legacy_omnivoice_fast = None;
         self.legacy_barge_in = None;
@@ -864,6 +920,34 @@ mod tests {
         s.init.brain = true;
         s.init.voice = true;
         s
+    }
+
+    #[test]
+    fn a_stored_model_id_holding_its_level_is_read_as_model_and_level() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        std::fs::write(
+            &path,
+            r#"{"settingsVersion": 5, "assistantProviders": {
+                "agyCli": {"model": "model-a-high"},
+                "codexCli": {"model": "model-b-high"}}}"#,
+        )
+        .unwrap();
+        let s = load(&path);
+        let agy = &s.assistant_providers.agy_cli;
+        assert_eq!(
+            (agy.model.as_deref(), agy.effort.as_deref()),
+            (Some("model-a"), Some("high"))
+        );
+        // Only the provider whose ids changed shape.
+        let codex = &s.assistant_providers.codex_cli;
+        assert_eq!(
+            (codex.model.as_deref(), codex.effort.as_deref()),
+            (Some("model-b-high"), None)
+        );
+        // Written and read again: unchanged.
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path), s);
     }
 
     #[test]

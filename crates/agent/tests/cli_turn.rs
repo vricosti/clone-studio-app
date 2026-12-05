@@ -346,7 +346,7 @@ impl Fx {
             model: Some(match kind {
                 CliKind::Claude => "sonnet".into(),
                 CliKind::Codex => "gpt-6-luna".into(),
-                CliKind::Agy => "gemini-4-neon-low".into(),
+                CliKind::Agy => "gemini-4-neon".into(),
             }),
             effort: Some("low".into()),
             home: self.dir.path().to_path_buf(),

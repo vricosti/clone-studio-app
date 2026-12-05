@@ -114,8 +114,9 @@ use crate::provider::ProviderError;
 pub const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 pub const CODEX_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// Antigravity CLI names the effort in the model's id (`agy models`:
-/// `gemini-4-neon-low`): there is no separate level to pass.
-pub const AGY_EFFORTS: [&str; 0] = [];
+/// `gemini-4-neon-low`); the levels it may be asked for are those the app
+/// folds out of its list (`models::fold_levels`).
+pub const AGY_EFFORTS: [&str; 6] = cs_server::brains::EFFORT_LEVELS;
 
 /// Codex features that bring tools. All verified to exist in 0.163.0
 /// (`codex features list`).

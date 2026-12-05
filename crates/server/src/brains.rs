@@ -750,6 +750,9 @@ pub struct BrainLineModel {
     pub name: String,
     /// The model answering now (its provider is the one in use).
     pub current: bool,
+    /// The effort level it answers at, for the model answering now that
+    /// has one.
+    pub effort: Option<String>,
 }
 
 /// The program a CLI provider runs, as the setup cards name it.
@@ -788,9 +791,16 @@ pub fn lines(report: &BrainsReport, clis: &[(String, CliPresence)]) -> Vec<Brain
                 })],
             )
             .into_iter()
-            .map(|m| BrainLineModel {
-                name: model_label(b, &m.id),
-                current: b.current && m.id == b.model,
+            .map(|m| {
+                let current = b.current && m.id == b.model;
+                BrainLineModel {
+                    name: model_label(b, &m.id),
+                    current,
+                    effort: b
+                        .effort
+                        .clone()
+                        .filter(|e| current && m.efforts.contains(e)),
+                }
             })
             .collect(),
         })
@@ -1090,14 +1100,56 @@ pub fn effort_of(s: &str) -> Option<&str> {
 /// The effort level an utterance names ("with a high effort"), by the
 /// lexicon's words.
 pub fn effort_said(lang: Lang, text: &str) -> Option<&'static str> {
+    longest_said(lang, text, effort_concepts())
+}
+
+fn effort_concepts() -> impl Iterator<Item = (&'static str, cs_lang::Concept)> {
     use cs_lang::lex::brains::efforts as e;
-    longest_said(
-        lang,
-        text,
-        EFFORT_LEVELS
-            .into_iter()
-            .zip([e::MINIMAL, e::LOW, e::MEDIUM, e::HIGH, e::XHIGH, e::MAX]),
-    )
+    EFFORT_LEVELS
+        .into_iter()
+        .zip([e::MINIMAL, e::LOW, e::MEDIUM, e::HIGH, e::XHIGH, e::MAX])
+}
+
+/// The effort level an utterance names and the utterance without the
+/// words that name it (folded): what is left names the model.
+pub fn effort_and_rest(lang: Lang, text: &str) -> Option<(&'static str, String)> {
+    let (id, at, n) = longest_span(lang, text, effort_concepts())?;
+    let toks = cs_lang::tokens(text);
+    let rest: Vec<&str> = toks
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i < at || *i >= at + n)
+        .map(|(_, t)| t.folded.as_str())
+        .collect();
+    Some((id, rest.join(" ")))
+}
+
+/// The word shown for an effort level (a level's id, as providers name
+/// them): the language's own, else the id for a level the language files
+/// do not know.
+pub fn effort_label(lang: Lang, level: &str) -> String {
+    match level {
+        "minimal" => tr!(lang, choose_brain::LEVEL_MINIMAL),
+        "low" => tr!(lang, choose_brain::LEVEL_LOW),
+        "medium" => tr!(lang, choose_brain::LEVEL_MEDIUM),
+        "high" => tr!(lang, choose_brain::LEVEL_HIGH),
+        "xhigh" => tr!(lang, choose_brain::LEVEL_XHIGH),
+        "max" => tr!(lang, choose_brain::LEVEL_MAX),
+        other => other.to_string(),
+    }
+}
+
+/// One line about an effort level, for the level chosen on its control.
+pub fn effort_hint(lang: Lang, level: &str) -> Option<String> {
+    Some(match level {
+        "minimal" => tr!(lang, choose_brain::HINT_MINIMAL),
+        "low" => tr!(lang, choose_brain::HINT_LOW),
+        "medium" => tr!(lang, choose_brain::HINT_MEDIUM),
+        "high" => tr!(lang, choose_brain::HINT_HIGH),
+        "xhigh" => tr!(lang, choose_brain::HINT_XHIGH),
+        "max" => tr!(lang, choose_brain::HINT_MAX),
+        _ => return None,
+    })
 }
 
 /// Names a model goes by: its id, its display name, its family ("opus",
@@ -1147,6 +1199,13 @@ pub fn match_target(lang: Lang, target: &str, r: &BrainsReport) -> Option<Target
     let target = lex
         .strip_start(cs_lang::lex::brains::ARTICLES, &normalized)
         .unwrap_or(normalized);
+    // A level said with the target ("<model> with a high effort") is read
+    // apart; what is left names the brain. Whether the model takes the
+    // level is checked where the choice is applied.
+    let (effort, target) = match effort_and_rest(lang, &target) {
+        Some((level, rest)) if !rest.is_empty() => (Some(level.to_string()), rest),
+        _ => (None, target),
+    };
     let target = target.as_str();
     let through = lex.forms(cs_lang::lex::brains::THROUGH);
     if target.is_empty() {
@@ -1185,7 +1244,7 @@ pub fn match_target(lang: Lang, target: &str, r: &BrainsReport) -> Option<Target
         [(b, m)] => Some(Target::One(BrainChoice {
             provider: b.provider.clone(),
             model: m.map(|m| m.id.clone()),
-            effort: None,
+            effort,
         })),
         _ => Some(Target::Ambiguous),
     }
@@ -1422,6 +1481,53 @@ pub(crate) mod tests {
             Target::One(c) => Some((c.provider, c.model)),
             Target::Ambiguous => Some(("?".into(), None)),
         }
+    }
+
+    #[test]
+    fn a_model_said_with_an_effort_is_the_model_and_the_level() {
+        let mut r = report();
+        let mut neon = model("gemini-4-neon", &["low", "medium", "high", "xhigh"]);
+        neon.name = Some("Gemini 4 Neon".into());
+        r.brains
+            .push(entry("agy-cli", "Antigravity (CLI)", READY, vec![neon]));
+        let said = |lang: Lang, text: &str| match match_target(lang, text, &r) {
+            Some(Target::One(c)) => Some((c.provider, c.model, c.effort)),
+            _ => None,
+        };
+        let neon = |e: Option<&str>| {
+            Some((
+                "agy-cli".to_string(),
+                Some("gemini-4-neon".to_string()),
+                e.map(String::from),
+            ))
+        };
+        for text in [
+            "Gemini 4 Neon with a high effort",
+            "Gemini 4 Neon at high effort",
+            "Gemini 4 Neon, high effort",
+        ] {
+            assert_eq!(said(Lang::English, text), neon(Some("high")), "{text}");
+        }
+        for text in [
+            "Gemini 4 Neon avec un effort élevé",
+            "Gemini 4 Neon en effort élevé",
+            "Gemini 4 Neon en high",
+            "Gemini 4 Neon effort high",
+        ] {
+            assert_eq!(said(Lang::French, text), neon(Some("high")), "{text}");
+        }
+        assert_eq!(
+            said(Lang::French, "Gemini 4 Neon en xhigh"),
+            neon(Some("xhigh"))
+        );
+        // Without a level, as before; a level alone names no brain.
+        assert_eq!(said(Lang::French, "Gemini 4 Neon"), neon(None));
+        assert_eq!(said(Lang::English, "high effort"), None);
+        // The words shown for the levels, and an unknown level as its id.
+        assert_eq!(effort_label(Lang::French, "xhigh"), "Très élevé");
+        assert_eq!(effort_label(Lang::English, "on"), "on");
+        assert!(effort_hint(Lang::English, "low").is_some());
+        assert_eq!(effort_hint(Lang::English, "on"), None);
     }
 
     #[test]

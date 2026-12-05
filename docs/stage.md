@@ -1057,6 +1057,83 @@ What changed since the first version of this document, for the page:
     the real providers; a list longer than one page (24 cards: a section
     may then continue on the next page under no heading of its own);
     right-to-left layout; a screen reader's reading of the headings.
+63. **Inputs `radio` and `steps`, and a form field that follows another**
+    (2026-12-05, the user's request: a provider's models one per line and,
+    under them, one Effort line with a stop per level, as the vendor's own
+    picker shows them, instead of one entry per model and level).
+    Additive, `protocol` stays 1.
+    - **`input.kind: 'radio'`**: `options` (the choice's option shape:
+      `id`, `label`, `badge?`, `current?`, `disabled?`) one per line, one
+      chosen; native radio buttons in a `role="radiogroup"` named by the
+      field's label (one tab stop, the arrow keys move the choice). The
+      value is the option's id.
+    - **`input.kind: 'steps'`**: `options` are a small ordered set of
+      levels, lowest first; an option's `description` is the one line
+      shown under the control while it is the level chosen. Drawn as a
+      track with one stop per level, the level's word under each stop,
+      the chosen one larger, the track filled up to it in the theme's
+      accent, an arrow at both ends. The value is the option's id.
+      *Why a slider and not a radio group*: the levels are positions on an
+      ordered scale, which `role="slider"` says (`aria-valuemin` 0,
+      `aria-valuemax`, `aria-valuenow` the index, `aria-valuetext` the
+      level's word, `aria-describedby` the line under it) and a radio
+      group does not; one tab stop either way. Keys: Left and Right
+      (mirrored in right-to-left), Up and Down, Home, End. Pointer: a
+      click on a stop or on a level's word, a drag along the track (each
+      level passed is shown; the change is settled on release, so a host
+      acting on it acts once), the two arrows (pointer only: not in the
+      tab order, hidden from the accessibility tree, since the keys do
+      the same).
+    - **`input.follows?`** and **`input.by?`**, for a field of a `form`:
+      `follows` is the id of another field of the same form, `by` an
+      object `{<that field's value>: {options: [ids], value?}}` (at most
+      100 values, 50 ids each, `value` one of them): the options offered
+      for each value of the followed field, among the field's `options`
+      and in their order, and the one shown chosen when the followed
+      field takes that value. The page applies it at once, without a
+      round trip, when the followed field changes (a click, or a value
+      the server sets). A value without an entry offers nothing; a
+      `steps` field with fewer than two levels offered is not shown, and
+      a field not shown is left out of the form's `submit` value. Both
+      props go together (validated).
+    - Events: a `radio` or `steps` input outside a form sends `change`
+      with the option's id, checked against its options as `select` is. A
+      host step's own control named `act-<name>` gives its workflow the
+      action `<name>-<option id>`.
+    - Like `select`, these are display and choice only: a model's scene
+      may use them (validated: kinds, options, ids, lengths); they give
+      no capability.
+    - Used by `choose_brain`: the setup's `setup-model` step is one form,
+      the `model` field (`radio`: one line per model, the one in use first
+      and marked, "recommended for conversation" as the badge) and the
+      `effort` field (`steps`, following `model`: each model's own levels,
+      absent for a model with fewer than two); the separate
+      `setup-effort` step is gone. The list by provider shows, above its
+      sections, the effort of the model in use (`act-effort`, a `steps`
+      input labelled with the model's name) when that model has several
+      levels, and the card of the model in use carries its level as a
+      badge.
+    - Development only: the demo page's `brain-model` demo (`&model=`,
+      `&level=`, `&ui=ar`), and the control in its `brains` demo.
+    Checked: `stage/scripts/check.mjs` (the slider's role and values, the
+    keys, one `change` per move and none past the first level, the form's
+    `submit` value as the model changes, a model without levels), cs-server
+    `the_setup_has_one_step_for_the_model_and_its_effort`,
+    `the_list_shows_base_models_and_changes_the_effort_of_the_one_in_use`
+    (both scenes pass the catalogue's checks), the setup's stage fixtures
+    (`5_model`), `npx tsc -p stage`. Looked at in headless Edge, the
+    development page with invented data, 1100 px wide: the setup step dark,
+    light and in Arabic (right to left: the track starts on the right, the
+    Left key raises the level), the control on its first level with
+    keyboard focus and on its last after End, a model without levels (no
+    control, nothing submitted for it), the list with the control. Not
+    verified: the running app (WebView2, WebKit); a drag with a real
+    pointer or a finger (the checks press keys and click); a screen
+    reader's reading of the slider; the control where the stage is narrow
+    (the side panel) or with six levels; a model list longer than the
+    radio group's height (it then scrolls inside the step, not looked at);
+    the control inside the section of the provider in use (it is above the
+    sections, see the decision entry).
 
 ## Why
 
@@ -1260,7 +1337,7 @@ Choosing and acting
   `check?: {label}` (a checkbox that must be ticked before confirming:
   consent). Emits `change` (`true`/`false`) when the box changes, and
   `press` with value `confirm` or `cancel`.
-- `input` : `kind: 'text'|'number'|'select'|'toggle'|'slider'`, `label`, `value?`,
+- `input` : `kind: 'text'|'number'|'select'|'toggle'|'slider'|'radio'|'steps'` (`follows?`, `by?` in a form: change 63), `label`, `value?`,
   `placeholder?`, `options?`, `min?`, `max?`, `step?`, `help?`, `pasteLabel?` (host steps
   only: a Paste button beside a text field, change 45).
 - `form` : `fields: Input[]` (same props as `input`, each with an `id`), `submitLabel`,

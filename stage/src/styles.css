@@ -1748,6 +1748,187 @@ button.b-list-main { cursor: pointer; }
   accent-color: var(--accent);
 }
 
+/* `radio`: the options one per line, the chosen one marked by the accent. */
+.b-radio {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.b-radio-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--target);
+  padding: 6px 14px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-2);
+  cursor: pointer;
+}
+
+.b-radio-opt.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.b-radio-opt:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.b-radio-opt input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.b-radio-label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* `steps`: one stop per level on a track filled up to the level chosen,
+   the levels' words under their stops, one line about the one chosen.
+   `--n` levels, `--i` the index chosen; logical properties, so the track
+   runs from the reading direction's start. */
+.b-steps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.b-steps-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.b-steps-arrow::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-block-start: 2px solid currentColor;
+  border-inline-start: 2px solid currentColor;
+  transform: translateX(2px) rotate(-45deg);
+}
+
+.b-steps-arrow.is-next::before {
+  transform: translateX(-2px) rotate(135deg);
+}
+
+.b-steps-arrow:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.b-steps-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.b-steps-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  align-items: center;
+  height: 36px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.b-steps-track:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.b-steps-line,
+.b-steps-fill {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  inset-inline-start: calc(50% / var(--n));
+}
+
+.b-steps-line {
+  inset-inline-end: calc(50% / var(--n));
+  background: var(--surface-3);
+}
+
+.b-steps-fill {
+  width: calc(var(--i) * 100% / var(--n));
+  background: var(--accent);
+  transition: width 0.15s var(--ease);
+}
+
+.b-steps-stop {
+  position: relative;
+  justify-self: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.b-steps-stop.is-on {
+  background: var(--accent);
+}
+
+.b-steps-stop.is-current {
+  width: 20px;
+  height: 20px;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.b-steps-labels {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+
+.b-steps-label {
+  padding: 2px;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.b-steps-label.is-current {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.b-steps-hint {
+  grid-column: 1 / -1;
+  min-height: 1.4em;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
 .b-field-output {
   min-width: 3.5em;
   text-align: end;
@@ -3087,6 +3268,13 @@ button.b-list-main { cursor: pointer; }
 }
 [dir='rtl'] .b-progress-fill {
   transform-origin: right;
+}
+/* The arrows' corners follow the logical borders: the turn is mirrored. */
+[dir='rtl'] .b-steps-arrow::before {
+  transform: translateX(-2px) rotate(45deg);
+}
+[dir='rtl'] .b-steps-arrow.is-next::before {
+  transform: translateX(2px) rotate(-135deg);
 }
 .b-player,
 .b-range {

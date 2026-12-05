@@ -55,6 +55,7 @@ pub mod browse_directory;
 pub mod browser;
 pub mod choose_brain;
 pub mod clone_voice;
+pub mod dev_inbox;
 pub mod dictation;
 pub mod downloads;
 pub mod edit_words;
@@ -74,6 +75,7 @@ pub mod params;
 pub mod route;
 pub mod selection;
 pub mod slots;
+pub mod start_dev_task;
 pub mod voice;
 pub mod voice_for_model;
 pub mod voice_language;
@@ -207,12 +209,28 @@ impl Opt {
 pub struct Field {
     pub id: String,
     pub label: String,
-    /// `text` or `select`.
+    /// `text`, `select`, `radio` (the options one per line) or `steps`
+    /// (the options as the ordered stops of one track).
     pub kind: &'static str,
     pub value: Option<String>,
     pub placeholder: Option<String>,
     pub help: Option<String>,
     pub options: Vec<Opt>,
+    /// The field of the same form whose value decides which of this
+    /// field's options are offered ([`Self::by`]).
+    pub follows: Option<String>,
+    /// For each value of the followed field: the options offered (ids,
+    /// among [`Self::options`]) and the one shown chosen. A value without
+    /// an entry offers none: the field is not shown.
+    pub by: Vec<FieldScope>,
+}
+
+/// What a field offers for one value of the field it follows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FieldScope {
+    pub when: String,
+    pub options: Vec<String>,
+    pub value: Option<String>,
 }
 
 impl Field {
@@ -225,6 +243,8 @@ impl Field {
             placeholder: None,
             help: None,
             options: Vec::new(),
+            follows: None,
+            by: Vec::new(),
         }
     }
 
@@ -234,6 +254,36 @@ impl Field {
             options,
             ..Self::text(id, label)
         }
+    }
+
+    /// One of a few options, shown one per line.
+    pub fn radio(id: &str, label: impl Into<String>, options: Vec<Opt>) -> Self {
+        Self {
+            kind: "radio",
+            ..Self::select(id, label, options)
+        }
+    }
+
+    /// One of a small ordered set of levels, lowest first: a track with a
+    /// stop per level (an option's description is the line shown under
+    /// the track while it is the level chosen).
+    pub fn steps(id: &str, label: impl Into<String>, options: Vec<Opt>) -> Self {
+        Self {
+            kind: "steps",
+            ..Self::select(id, label, options)
+        }
+    }
+
+    /// The options offered depend on the value of `field`.
+    pub fn follows(mut self, field: &str, by: Vec<FieldScope>) -> Self {
+        self.follows = Some(field.into());
+        self.by = by;
+        self
+    }
+
+    /// Whether the field is one option among [`Self::options`].
+    pub fn one_of_options(&self) -> bool {
+        matches!(self.kind, "select" | "radio" | "steps")
     }
 
     pub fn value(mut self, v: impl Into<String>) -> Self {
@@ -1220,6 +1270,21 @@ fn field_json(f: &Field) -> Value {
     }
     if !f.options.is_empty() {
         m.insert("options".into(), options_json(&f.options));
+    }
+    if let Some(of) = &f.follows {
+        m.insert("follows".into(), of.clone().into());
+        let by: Map<String, Value> =
+            f.by.iter()
+                .map(|s| {
+                    let mut o = Map::new();
+                    o.insert("options".into(), json!(s.options));
+                    if let Some(v) = &s.value {
+                        o.insert("value".into(), v.clone().into());
+                    }
+                    (s.when.clone(), Value::Object(o))
+                })
+                .collect();
+        m.insert("by".into(), Value::Object(by));
     }
     Value::Object(m)
 }
@@ -4164,7 +4229,7 @@ impl Workflows {
     /// gives several ("Alice in French": the name and the language).
     fn step_takes(run: &Running) -> Vec<Value> {
         let selects: Vec<&Field> = match &run.step.expects {
-            Expect::Form { fields, .. } => fields.iter().filter(|f| f.kind == "select").collect(),
+            Expect::Form { fields, .. } => fields.iter().filter(|f| f.one_of_options()).collect(),
             _ => Vec::new(),
         };
         run.params
@@ -5104,6 +5169,15 @@ fn click_input(step: &Step, a: Answer, stage: &Stage) -> Click {
             },
             (other, EventName::Press, _) if other.starts_with("act-") => {
                 Click::Input(Input::Action(other["act-".len()..].to_string()))
+            }
+            // A level picked on one of a step's own controls (`act-<name>`,
+            // value: the option's id): `<name>-<option>`.
+            (other, EventName::Change, _) if other.starts_with("act-") && value.is_string() => {
+                Click::Input(Input::Action(format!(
+                    "{}-{}",
+                    &other["act-".len()..],
+                    value.as_str().unwrap_or_default()
+                )))
             }
             // A trusted switch (`act-<name>`): `<name>-on` / `<name>-off`.
             (other, EventName::Change, _) if other.starts_with("act-") && value.is_boolean() => {
