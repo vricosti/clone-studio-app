@@ -1248,6 +1248,17 @@ pub fn continue_init(app: &AppHandle) {
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
+        // Two callers ask at the same moment (the brain choice ending, the
+        // Assistant tab opening): the workflow that was waited for may have
+        // been these very steps, answered meanwhile. Read again what is
+        // left, and leave a workflow still running alone.
+        if h.workflows.active().await {
+            return;
+        }
+        let flags = app.state::<AppState>().settings.lock().await.init;
+        if !flags.owner_steps_due() {
+            return;
+        }
         let mut args = serde_json::Map::new();
         args.insert("init".into(), (!flags.name || !flags.voice).into());
         args.insert("voice".into(), (!flags.voice).into());

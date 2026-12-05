@@ -284,6 +284,7 @@ export class PresenceView {
     this.canvas.setAttribute('aria-hidden', 'true');
     this.el.append(this.canvas, this.brain.el, this.brain.label);
     this.marks.style = style;
+    this.el.dataset.brainPlace = brainPlace(style);
     this.engine = new PresenceEngine(this.canvas, audio, style, (ctx, f) => {
       this.marks.draw(ctx, f);
       this.engine.hollow = this.marks.hollow;
@@ -354,6 +355,7 @@ export class PresenceView {
 
   setStyle(id: PresenceStyleId) {
     this.marks.style = id;
+    this.el.dataset.brainPlace = brainPlace(id);
     this.engine.setStyle(id);
   }
 

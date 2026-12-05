@@ -567,8 +567,10 @@ What changed since the first version of this document, for the page:
       centre, cut out of the disc in one colour (the page shows through):
       the disc's own colour would hide the blue marks. Bars and wave,
       which draw across the centre: smaller (0.075), above the form. The
-      provider and the model are one line of small muted text under the
-      figure (0.42 of the side below the centre), without a box, hidden
+      provider and the model are one line of small muted text, inside
+      the figure right under the mark for ring and orb (0.085 of the side
+      below the centre, at most 0.46 of the side wide), under the figure
+      (0.42) for bars and wave, without a box, hidden
       under 240 px; under 120 px and in the corner nothing is drawn. The
       accessible label is unchanged (the visually hidden text that is part
       of the presence control's name); nothing takes pointer events; the
@@ -992,8 +994,10 @@ What changed since the first version of this document, for the page:
       sends a new `brain` message at once (`Stage::set_brain`).
     - The line (`.presence-brain`): the model's name, then "· <effort>"
       when there is one; never the provider's name. Small, muted, no box,
-      no pointer events, under the figure (0.42 of the side below the
-      centre). Nothing when the brain has neither (a program on its own
+      no pointer events; inside the circle right under the mark where
+      the mark is at the centre (ring, orb: the user's request of
+      2026-12-05), under the figure (0.42 of the side below the centre)
+      for bars and wave. Nothing when the brain has neither (a program on its own
       default model). Not drawn where the figure is small: under 240 px,
       in the corner form and in the compact look (`?mini=1`, the 48 px
       presence of change 60).

@@ -275,13 +275,18 @@ textarea {
 
 /* The brain in use: its mark is drawn by the presence's canvas; this is
    the user's choice in words, the model and its effort level on one muted
-   line under the figure and its marks (which end at 0.4 of the side),
-   without a box and without the provider's name (the mark says it). Never
-   a target: the presence stays the one control. */
+   line, without a box and without the provider's name (the mark says it).
+   Where the mark is at the centre (ring, orb) the line is inside the
+   figure, right under the mark (which ends at 0.065 of the side), no wider
+   than the ring's chord there; where the mark is above the form (bars,
+   wave) it is under the figure. Never a target: the presence stays the one
+   control. */
 .presence-brain {
   position: absolute;
   inset-inline: 0;
-  top: calc(50% + var(--presence-side, 0px) * 0.42);
+  top: calc(50% + var(--presence-side, 0px) * 0.085);
+  width: calc(var(--presence-side, 0px) * 0.46);
+  margin-inline: auto;
   display: flex;
   justify-content: center;
   gap: 0 6px;
@@ -296,6 +301,10 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.presence[data-brain-place='top'] .presence-brain {
+  top: calc(50% + var(--presence-side, 0px) * 0.42);
+  width: auto;
 }
 .presence-brain-effort { flex: none; }
 .presence-brain-model + .presence-brain-effort::before { content: '· '; }
