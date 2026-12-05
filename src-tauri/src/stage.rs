@@ -205,6 +205,13 @@ impl StageHost {
                     brains: Arc::new(crate::brains::AppBrains(app.clone())),
                     host: Arc::new(crate::projects::host(app)),
                 }),
+                Arc::new(cs_server::workflows::start_dev_task::Def {
+                    projects: app.state::<crate::projects::Projects>().0.clone(),
+                    manager: app.state::<crate::dev_tasks::DevTasks>().manager.clone(),
+                }),
+                Arc::new(cs_server::workflows::dev_inbox::Def {
+                    manager: app.state::<crate::dev_tasks::DevTasks>().manager.clone(),
+                }),
                 Arc::new(cs_server::workflows::audio_devices::Def {
                     host: Arc::new(crate::audio_devices::AppAudioDevices { app: app.clone() }),
                 }),

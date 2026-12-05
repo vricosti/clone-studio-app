@@ -371,6 +371,42 @@ pub struct Settings {
     /// engine's downloader to huggingface.co only.
     #[serde(deserialize_with = "lenient_string")]
     pub huggingface_token: Option<String>,
+    /// `channels.telegram.enabled`: run the outbound Telegram Bot listener for
+    /// background dev task notifications and remote replies. User only.
+    #[serde(deserialize_with = "lenient_bool")]
+    pub telegram_enabled: bool,
+    /// `channels.telegram.botToken`: Telegram bot token from BotFather. Secret:
+    /// user only, never logged, masked in UI, never sent to models.
+    #[serde(deserialize_with = "lenient_string")]
+    pub telegram_bot_token: Option<String>,
+    /// `channels.telegram.allowedUserId`: pinned Telegram numeric user id
+    /// allowed to send instructions or approvals. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub telegram_allowed_user_id: Option<String>,
+    /// `channels.telegram.chatId`: Telegram chat id where task reports and
+    /// approval prompts are delivered. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub telegram_chat_id: Option<String>,
+    /// `channels.discord.enabled`: run the outbound Discord Bot Gateway listener
+    /// for background dev tasks. User only.
+    #[serde(deserialize_with = "lenient_bool")]
+    pub discord_enabled: bool,
+    /// `channels.discord.botToken`: Discord bot token. Secret: user only, never
+    /// logged, masked in UI, never sent to models.
+    #[serde(deserialize_with = "lenient_string")]
+    pub discord_bot_token: Option<String>,
+    /// `channels.discord.allowedUserId`: pinned Discord numeric user id allowed
+    /// to answer task prompts or send replies. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub discord_allowed_user_id: Option<String>,
+    /// `channels.discord.channelId`: Discord text channel id where task threads
+    /// and updates are posted. User only.
+    #[serde(deserialize_with = "lenient_string")]
+    pub discord_channel_id: Option<String>,
+    /// `channels.voiceSummaries`: synthesize concise Ogg/Opus voice summaries
+    /// with the assistant's cloned voice on remote channel notifications. User only.
+    #[serde(deserialize_with = "lenient_bool_true")]
+    pub channels_voice_summaries: bool,
 }
 
 /// An unknown code (a file edited by hand, a language later removed) reads
@@ -510,6 +546,15 @@ impl Default for Settings {
             init: InitFlags::default(),
             ui_language: None,
             huggingface_token: None,
+            telegram_enabled: false,
+            telegram_bot_token: None,
+            telegram_allowed_user_id: None,
+            telegram_chat_id: None,
+            discord_enabled: false,
+            discord_bot_token: None,
+            discord_allowed_user_id: None,
+            discord_channel_id: None,
+            channels_voice_summaries: true,
         }
     }
 }

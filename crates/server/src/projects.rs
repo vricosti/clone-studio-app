@@ -314,6 +314,11 @@ impl ProjectStore {
         self.change(id, move |p| p.session = Some(session)).await
     }
 
+    /// Associates a user-selected local repository folder with this project.
+    pub async fn set_folder(&self, id: &str, folder: Option<String>) -> Result<Project> {
+        self.change(id, move |p| p.folder = folder).await
+    }
+
     /// Removes it (and makes no project current if it was). `false`: there
     /// was no such project.
     pub async fn remove(&self, id: &str) -> Result<bool> {

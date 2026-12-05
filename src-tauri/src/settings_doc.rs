@@ -241,6 +241,10 @@ pub enum Effect {
     /// load it and read the prompt ahead of the first request
     /// (`llm_warm.rs`).
     WarmLlm,
+    /// Telegram Bot settings changed: start, restart, or stop the remote bridge.
+    Telegram,
+    /// Discord Bot settings changed: start, restart, or stop the remote bridge.
+    Discord,
 }
 
 /// The effects of going from `old` to `new`.
@@ -323,6 +327,22 @@ pub fn effects(old: &Settings, new: &Settings) -> Vec<Effect> {
         && (old.assistant_provider != ProviderKind::Local || old.llm_model_id != new.llm_model_id)
     {
         out.push(Effect::WarmLlm);
+    }
+    if old.telegram_enabled != new.telegram_enabled
+        || old.telegram_bot_token != new.telegram_bot_token
+        || old.telegram_allowed_user_id != new.telegram_allowed_user_id
+        || old.telegram_chat_id != new.telegram_chat_id
+        || old.channels_voice_summaries != new.channels_voice_summaries
+    {
+        out.push(Effect::Telegram);
+    }
+    if old.discord_enabled != new.discord_enabled
+        || old.discord_bot_token != new.discord_bot_token
+        || old.discord_allowed_user_id != new.discord_allowed_user_id
+        || old.discord_channel_id != new.discord_channel_id
+        || old.channels_voice_summaries != new.channels_voice_summaries
+    {
+        out.push(Effect::Discord);
     }
     out
 }
@@ -534,6 +554,8 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("audio", "Audio devices"),
     ("models", "Models"),
     ("localApi", "Access for agents"),
+    ("channels.telegram", "Telegram Bot"),
+    ("channels.discord", "Discord Bot"),
     ("stage", "Stage window"),
     ("owner", "My voice"),
     ("owner.filter", "Voice filter"),
@@ -1972,6 +1994,268 @@ pub fn defs() -> Vec<Def> {
             |_, _| Described::new(Descriptor::Action, Value::Null),
         )
         .help("Reads the token file of the Hugging Face command-line tool (hf auth login) once, now, and saves it here. Never read otherwise."),
+    );
+
+    // Bidirectional Telegram Bot for asynchronous dev tasks. User only: holds a
+    // bot secret and pins which remote user id may answer task prompts.
+    d.push(
+        Def::new(
+            "channels.telegram.enabled",
+            "channels.telegram",
+            &["telegramEnabled"],
+            "Enable Telegram Bot for dev tasks",
+            Who::User,
+            |s, _| Described::new(Descriptor::Boolean, Value::Bool(s.telegram_enabled)),
+        )
+        .help("Uses outbound HTTPS long-polling (no open inbound port) to deliver dev task reports and receive replies or voice notes from your pinned Telegram account.")
+        .set(|s, v, _| {
+            s.telegram_enabled = bool_of(v)?;
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.telegram.botToken",
+            "channels.telegram",
+            &["telegramBotToken"],
+            "Telegram bot token",
+            Who::User,
+            |s, _| {
+                let key = s.telegram_bot_token.as_deref().filter(|k| !k.is_empty());
+                Described::new(
+                    Descriptor::Secret {
+                        set: key.is_some(),
+                        hint: key.map(mask_key),
+                    },
+                    Value::Null,
+                )
+            },
+        )
+        .help("Token issued by BotFather. Stored in the settings file readable by you only; never logged or shown to models.")
+        .set(|s, v, _| {
+            s.telegram_bot_token = as_opt_string(v).map(|t| t.trim().to_string());
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.telegram.allowedUserId",
+            "channels.telegram",
+            &["telegramAllowedUserId"],
+            "Allowed Telegram user ID",
+            Who::User,
+            |s, _| {
+                Described::new(
+                    Descriptor::String {
+                        max_length: 64,
+                        pattern: Some("^[0-9]*$".into()),
+                        suggestions: vec![],
+                        placeholder: Some("123456789".into()),
+                    },
+                    opt_str(s.telegram_allowed_user_id.as_deref()),
+                )
+            },
+        )
+        .help("Only messages and approval clicks from this numeric Telegram user ID are accepted; all other senders are ignored.")
+        .set(|s, v, _| {
+            s.telegram_allowed_user_id = as_opt_string(v).map(|t| t.trim().to_string());
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.telegram.chatId",
+            "channels.telegram",
+            &["telegramChatId"],
+            "Telegram chat ID",
+            Who::User,
+            |s, _| {
+                Described::new(
+                    Descriptor::String {
+                        max_length: 64,
+                        pattern: Some("^-?[0-9]*$".into()),
+                        suggestions: vec![],
+                        placeholder: Some("123456789".into()),
+                    },
+                    opt_str(s.telegram_chat_id.as_deref()),
+                )
+            },
+        )
+        .help("Target Telegram chat or private group ID where dev task updates and approval prompts are delivered.")
+        .set(|s, v, _| {
+            s.telegram_chat_id = as_opt_string(v).map(|t| t.trim().to_string());
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.telegram.testConnection",
+            "channels.telegram",
+            &[],
+            "Send a test message",
+            Who::User,
+            |s, _| {
+                let missing = if s
+                    .telegram_bot_token
+                    .as_deref()
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                    || s.telegram_chat_id
+                        .as_deref()
+                        .unwrap_or("")
+                        .trim()
+                        .is_empty()
+                {
+                    Some(Reason::new(
+                        "channel-config",
+                        "Save the bot token and chat ID first.",
+                    ))
+                } else {
+                    None
+                };
+                Described::new(Descriptor::Action, Value::Null).unless(missing)
+            },
+        )
+        .help("Sends one verification message to the configured Telegram chat."),
+    );
+    d.push(
+        Def::new(
+            "channels.voiceSummaries",
+            "channels.telegram",
+            &["channelsVoiceSummaries"],
+            "Attach cloned-voice Ogg/Opus summaries on remote notifications",
+            Who::User,
+            |s, _| Described::new(Descriptor::Boolean, Value::Bool(s.channels_voice_summaries)),
+        )
+        .help("Synthesizes a short spoken summary with your assistant voice and attaches it as an Ogg/Opus voice clip to Telegram and Discord task notifications.")
+        .set(|s, v, _| {
+            s.channels_voice_summaries = bool_of(v)?;
+            Ok(())
+        }),
+    );
+
+    // Bidirectional Discord Bot for asynchronous dev tasks. User only.
+    d.push(
+        Def::new(
+            "channels.discord.enabled",
+            "channels.discord",
+            &["discordEnabled"],
+            "Enable Discord Bot for dev tasks",
+            Who::User,
+            |s, _| Described::new(Descriptor::Boolean, Value::Bool(s.discord_enabled)),
+        )
+        .help("Connects outbound to the Discord Gateway WebSocket (no open inbound port), creates one thread per dev task, and accepts replies or approval clicks from your pinned Discord user ID.")
+        .set(|s, v, _| {
+            s.discord_enabled = bool_of(v)?;
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.discord.botToken",
+            "channels.discord",
+            &["discordBotToken"],
+            "Discord bot token",
+            Who::User,
+            |s, _| {
+                let key = s.discord_bot_token.as_deref().filter(|k| !k.is_empty());
+                Described::new(
+                    Descriptor::Secret {
+                        set: key.is_some(),
+                        hint: key.map(mask_key),
+                    },
+                    Value::Null,
+                )
+            },
+        )
+        .help("Discord bot token from the Discord Developer Portal. Stored in the settings file readable by you only; never logged or shown to models.")
+        .set(|s, v, _| {
+            s.discord_bot_token = as_opt_string(v).map(|t| t.trim().to_string());
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.discord.allowedUserId",
+            "channels.discord",
+            &["discordAllowedUserId"],
+            "Allowed Discord user ID",
+            Who::User,
+            |s, _| {
+                Described::new(
+                    Descriptor::String {
+                        max_length: 64,
+                        pattern: Some("^[0-9]*$".into()),
+                        suggestions: vec![],
+                        placeholder: Some("123456789012345678".into()),
+                    },
+                    opt_str(s.discord_allowed_user_id.as_deref()),
+                )
+            },
+        )
+        .help("Only messages and button clicks from this Discord user ID are accepted; all other senders are ignored.")
+        .set(|s, v, _| {
+            s.discord_allowed_user_id = as_opt_string(v).map(|t| t.trim().to_string());
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.discord.channelId",
+            "channels.discord",
+            &["discordChannelId"],
+            "Discord channel ID",
+            Who::User,
+            |s, _| {
+                Described::new(
+                    Descriptor::String {
+                        max_length: 64,
+                        pattern: Some("^[0-9]*$".into()),
+                        suggestions: vec![],
+                        placeholder: Some("123456789012345678".into()),
+                    },
+                    opt_str(s.discord_channel_id.as_deref()),
+                )
+            },
+        )
+        .help("Target Discord channel ID where dev task threads and reports are posted.")
+        .set(|s, v, _| {
+            s.discord_channel_id = as_opt_string(v).map(|t| t.trim().to_string());
+            Ok(())
+        }),
+    );
+    d.push(
+        Def::new(
+            "channels.discord.testConnection",
+            "channels.discord",
+            &[],
+            "Send a test message",
+            Who::User,
+            |s, _| {
+                let missing = if s
+                    .discord_bot_token
+                    .as_deref()
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                    || s.discord_channel_id
+                        .as_deref()
+                        .unwrap_or("")
+                        .trim()
+                        .is_empty()
+                {
+                    Some(Reason::new(
+                        "channel-config",
+                        "Save the bot token and channel ID first.",
+                    ))
+                } else {
+                    None
+                };
+                Described::new(Descriptor::Action, Value::Null).unless(missing)
+            },
+        )
+        .help("Sends one verification message to the configured Discord channel."),
     );
 
     // The download memory. Who: the user only (it decides what is kept on
@@ -3523,6 +3807,17 @@ mod tests {
             ("assistant.forgetWebSessions", User),
             ("huggingface.token", User),
             ("huggingface.importCliToken", User),
+            ("channels.telegram.enabled", User),
+            ("channels.telegram.botToken", User),
+            ("channels.telegram.allowedUserId", User),
+            ("channels.telegram.chatId", User),
+            ("channels.telegram.testConnection", User),
+            ("channels.voiceSummaries", User),
+            ("channels.discord.enabled", User),
+            ("channels.discord.botToken", User),
+            ("channels.discord.allowedUserId", User),
+            ("channels.discord.channelId", User),
+            ("channels.discord.testConnection", User),
             ("downloads.maxGb", User),
             ("downloads.clear", User),
             ("guides.list", User),

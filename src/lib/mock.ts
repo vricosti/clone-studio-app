@@ -4642,6 +4642,71 @@ const projectCommands: Record<string, (args: Record<string, unknown>) => unknown
     if (currentProject === id) currentProject = null;
     emit('projects://changed', null);
   },
+  choose_project_repository: async ({id}) => {
+    await sleep(80);
+    const p = mockProjects.find((x) => x.id === id);
+    if (!p) return null;
+    p.folder = '/mock/repo';
+    emit('projects://changed', null);
+    return p.folder;
+  },
+  list_dev_tasks: async () => [],
+  start_dev_task: async ({projectId, title, provider, model}) => ({
+    id: 'mock-task-1',
+    projectId: String(projectId ?? ''),
+    title: String(title ?? 'Task'),
+    provider: String(provider ?? 'claude-cli'),
+    model: model ? String(model) : null,
+    branch: 'cs/mock-task',
+    status: {state: 'queued'},
+    updatedAt: Date.now(),
+  }),
+  reply_dev_task: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'running', phase: 'working'},
+    updatedAt: Date.now(),
+  }),
+  answer_dev_task_permission: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'running', phase: 'working'},
+    updatedAt: Date.now(),
+  }),
+  cancel_dev_task: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'failed', reason: 'cancelled'},
+    updatedAt: Date.now(),
+  }),
+  settle_dev_task: async ({taskId}) => ({
+    id: String(taskId ?? 'mock-task-1'),
+    projectId: 'p1',
+    title: 'Task',
+    provider: 'claude-cli',
+    model: null,
+    branch: 'cs/mock-task',
+    status: {state: 'settled', outcome: {outcome: 'discarded'}},
+    updatedAt: Date.now(),
+  }),
+  test_telegram_channel: async () => {
+    await sleep(100);
+  },
+  test_discord_channel: async () => {
+    await sleep(100);
+  },
 };
 const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   ...projectCommands,

@@ -4274,8 +4274,92 @@ export const listProjects = () => invoke<ProjectList>('list_projects');
 export const resumeProject = (id: string) => invoke<void>('resume_project', {id});
 /** After the user confirmed. */
 export const removeProject = (id: string) => invoke<void>('remove_project', {id});
+/** Opens a native folder picker to attach a local Git repository to a project. */
+export const chooseProjectRepository = (id: string) => invoke<string | null>('choose_project_repository', {id});
 /** A project was created, resumed or removed. */
 export const onProjectsChanged = (cb: () => void) => listen<null>('projects://changed', () => cb());
+
+// ---------------------------------------------------------------- dev tasks
+
+export type WorktreePolicy = 'supervised' | 'worktree-auto';
+export type PermissionDecision = 'allow-once' | 'deny';
+export type SettleAction = 'merge' | 'discard' | 'keep-branch';
+
+export type SettleOutcome =
+  | {outcome: 'merged'; commit: string}
+  | {outcome: 'discarded'}
+  | {outcome: 'keptBranch'};
+
+export interface CommitSummary {
+  hash: string;
+  subject: string;
+}
+
+export interface WorktreeReport {
+  branch: string;
+  baseRef: string;
+  commits: CommitSummary[];
+  filesChanged: string[];
+  insertions: number;
+  deletions: number;
+  uncommittedFiles: string[];
+}
+
+export type InputKind =
+  | {kind: 'permission'; tool: string; detail: string}
+  | {kind: 'question'};
+
+export interface PendingInput {
+  requestId: string;
+  kind: InputKind;
+  summary: string;
+  createdAt: number;
+}
+
+export type DevTaskStatus =
+  | {state: 'queued'}
+  | {state: 'running'; phase: string}
+  | ({state: 'needsInput'} & PendingInput)
+  | {state: 'done'; summary: string; report: WorktreeReport | null}
+  | {state: 'failed'; reason: string}
+  | {state: 'settled'; outcome: SettleOutcome};
+
+export interface DevTaskSummary {
+  id: string;
+  projectId: string;
+  title: string;
+  provider: string;
+  model: string | null;
+  branch: string | null;
+  status: DevTaskStatus;
+  updatedAt: number;
+}
+
+export interface StartDevTaskInput {
+  projectId: string;
+  title: string;
+  goal: string;
+  provider?: string;
+  model?: string;
+  policy?: WorktreePolicy;
+  notifyChannels?: string[];
+}
+
+export const listDevTasks = () => invoke<DevTaskSummary[]>('list_dev_tasks');
+export const startDevTask = (input: StartDevTaskInput) => invoke<DevTaskSummary>('start_dev_task', {...input});
+export const replyDevTask = (taskId: string, text: string) =>
+  invoke<DevTaskSummary>('reply_dev_task', {taskId, text});
+export const answerDevTaskPermission = (
+  taskId: string,
+  requestId: string,
+  decision: PermissionDecision,
+) => invoke<DevTaskSummary>('answer_dev_task_permission', {taskId, requestId, decision});
+export const cancelDevTask = (taskId: string) => invoke<DevTaskSummary>('cancel_dev_task', {taskId});
+export const settleDevTask = (taskId: string, action: SettleAction) =>
+  invoke<DevTaskSummary>('settle_dev_task', {taskId, action});
+export const testTelegramChannel = () => invoke<void>('test_telegram_channel');
+export const testDiscordChannel = () => invoke<void>('test_discord_channel');
+export const onDevTasksChanged = (cb: () => void) => listen<null>('dev-tasks://changed', () => cb());
 
 /** Master volume of the operating system's default output, in percent. */
 export const getOutputVolume = () => invoke<number>('get_output_volume');

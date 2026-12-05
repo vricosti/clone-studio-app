@@ -36,6 +36,7 @@ use cs_server::workflows::new_project::{self, ProjectsHost};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::cli_brain::CliBrains;
 
@@ -132,4 +133,48 @@ pub async fn remove_project(app: AppHandle, id: String) -> Result<(), String> {
     store.remove(&id).await.map_err(|e| e.to_string())?;
     crate::commands::emit(&app, EV_PROJECTS_CHANGED, ());
     Ok(())
+}
+
+/// Lets the user explicitly pick any local Git repository folder for a project.
+#[tauri::command]
+pub async fn choose_project_repository(
+    app: AppHandle,
+    id: String,
+) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(folder) = rx.await.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let root = folder.into_path().map_err(|e| e.to_string())?;
+    let verified = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let mut cmd = std::process::Command::new("git");
+        crate::process::no_window(&mut cmd);
+        let out = cmd
+            .current_dir(&root)
+            .args([
+                "-c",
+                "core.hooksPath=/dev/null",
+                "rev-parse",
+                "--show-toplevel",
+            ])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err("Selected folder is not a Git repository".into());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let store = app.state::<Projects>().0.clone();
+    store
+        .set_folder(&id, Some(verified.clone()))
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::commands::emit(&app, EV_PROJECTS_CHANGED, ());
+    Ok(Some(verified))
 }

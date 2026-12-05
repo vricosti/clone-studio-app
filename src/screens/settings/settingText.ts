@@ -46,6 +46,7 @@ const sp = strings.stagePanel;
 const w = strings.webAccess;
 const o = strings.owner;
 const ui = strings.uiLanguage;
+const ch = strings.channels;
 
 type Hosted = 'anthropic' | 'openai' | 'google' | 'custom' | 'claude-cli' | 'codex-cli' | 'agy-cli';
 
@@ -78,6 +79,8 @@ const SECTIONS: Record<string, string> = {
   audio: u.sections.audio,
   models: u.sections.models,
   localApi: c.tabAgents,
+  'channels.telegram': ch.telegramSection,
+  'channels.discord': ch.discordSection,
   stage: sp.section,
   owner: o.section,
   'owner.filter': o.filterSection,
@@ -128,6 +131,17 @@ const LABELS: Record<string, string> = {
   'localApi.port': a.portLabel,
   'localApi.token': a.tokenLabel,
   'localApi.regenerateToken': a.regenerate,
+  'channels.telegram.enabled': ch.telegramEnabled,
+  'channels.telegram.botToken': ch.telegramBotToken,
+  'channels.telegram.allowedUserId': ch.telegramAllowedUserId,
+  'channels.telegram.chatId': ch.telegramChatId,
+  'channels.telegram.testConnection': ch.telegramTest,
+  'channels.voiceSummaries': ch.voiceSummaries,
+  'channels.discord.enabled': ch.discordEnabled,
+  'channels.discord.botToken': ch.discordBotToken,
+  'channels.discord.allowedUserId': ch.discordAllowedUserId,
+  'channels.discord.channelId': ch.discordChannelId,
+  'channels.discord.testConnection': ch.discordTest,
   'owner.name': o.name,
   'owner.voicePrint': o.voicePrint,
   'assistant.voicePrint': o.assistantPrint,
@@ -164,6 +178,17 @@ const HELPS: Record<string, string | null> = {
   'assistant.local.thinking': null,
   'localApi.port': a.portHint,
   'localApi.enabled': a.connectionLead,
+  'channels.telegram.enabled': ch.telegramEnabledHelp,
+  'channels.telegram.botToken': ch.telegramBotTokenHelp,
+  'channels.telegram.allowedUserId': ch.telegramAllowedUserIdHelp,
+  'channels.telegram.chatId': ch.telegramChatIdHelp,
+  'channels.telegram.testConnection': ch.telegramTestHelp,
+  'channels.voiceSummaries': ch.voiceSummariesHelp,
+  'channels.discord.enabled': ch.discordEnabledHelp,
+  'channels.discord.botToken': ch.discordBotTokenHelp,
+  'channels.discord.allowedUserId': ch.discordAllowedUserIdHelp,
+  'channels.discord.channelId': ch.discordChannelIdHelp,
+  'channels.discord.testConnection': ch.discordTestHelp,
   'stage.enabled': sp.enabledHelp,
   'stage.surface': sp.surfaceHelp,
   'stage.captions': sp.captionsHelp,
@@ -330,6 +355,7 @@ const REASONS: Record<string, string> = {
   'page-bar': u.reasons['page-bar'],
   'recorded-by-voice': u.reasons['recorded-by-voice'],
   state: u.reasons.state,
+  'channel-config': ch.missingConfig,
 };
 
 const KEYED_REASONS: Record<string, string> = {
