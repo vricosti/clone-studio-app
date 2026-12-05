@@ -71,8 +71,18 @@ pub(crate) fn load(path: &Path) -> Lists {
         .filter(|k| k.is_cli())
         .filter_map(|k| {
             let list = kept.get(k.as_str())?;
-            (!list.models.is_empty() && list.models.len() <= MAX_MODELS)
-                .then(|| (k, (list.models.clone(), list.at)))
+            let cli = cs_agent::cli::CliKind::from_provider(k)?;
+            // A list kept by an earlier version is read as this one
+            // shows it (the provider's own rule).
+            (!list.models.is_empty() && list.models.len() <= MAX_MODELS).then(|| {
+                (
+                    k,
+                    (
+                        cs_agent::cli::models::normalised(cli, list.models.clone()),
+                        list.at,
+                    ),
+                )
+            })
         })
         .collect()
 }
@@ -124,7 +134,11 @@ mod tests {
             ProviderKind::AgyCli,
             (
                 vec![
-                    model("model-a-low", "Model A (Low)"),
+                    ProviderModel {
+                        efforts: Some(vec!["low".into(), "high".into()]),
+                        default_effort: Some("high".into()),
+                        ..model("model-a", "Model A")
+                    },
                     model("model-b", "Model B"),
                 ],
                 42,
@@ -141,6 +155,26 @@ mod tests {
         let (models, at) = &back[&ProviderKind::AgyCli];
         assert_eq!(*at, 42);
         assert_eq!(models, &lists[&ProviderKind::AgyCli].0);
+        // A list kept with one entry per level is read as one model per
+        // base model, with its levels.
+        std::fs::write(
+            &path,
+            r#"{"agy-cli": {"models": [
+                {"id": "model-a-high", "displayName": "Model A (High)", "efforts": []},
+                {"id": "model-a-low", "displayName": "Model A (Low)", "efforts": []},
+                {"id": "model-b", "displayName": "Model B (Other)", "efforts": []}], "at": 7}}"#,
+        )
+        .unwrap();
+        let (old, _) = &load(&path)[&ProviderKind::AgyCli];
+        assert_eq!(
+            old.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ["model-a", "model-b"]
+        );
+        assert_eq!(
+            old[0].efforts.as_deref(),
+            Some(&["low".to_string(), "high".to_string()][..])
+        );
+        assert_eq!(old[0].default_effort.as_deref(), Some("high"));
         // A hosted provider written by hand into the file is not taken.
         std::fs::write(
             &path,

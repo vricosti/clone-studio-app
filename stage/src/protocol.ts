@@ -282,14 +282,32 @@ export interface ConfirmProps {
   check?: {label: string};
 }
 
-/** Options of a `select` input: the same shape as a choice's options (`id`, `label`). */
+/** Options of a `select`, `radio` or `steps` input: the same shape as a choice's options (`id`, `label`). */
 export interface InputOption {
   id: string;
   label: string;
   disabled?: boolean;
+  /** `steps`: the line shown under the track while this is the level chosen. */
+  description?: string;
+  /** `radio`: a short mark beside the label, and the one in use, as a choice's option has them. */
+  badge?: string;
+  current?: boolean | 'assistant' | 'default';
 }
 
-export type InputKind = 'text' | 'number' | 'select' | 'toggle' | 'slider';
+/**
+ * `radio`: one of a few options, one per line. `steps`: one of a small
+ * ordered set of levels, lowest first, as the stops of one track
+ * (`role="slider"`; the value is the option's id).
+ */
+export type InputKind = 'text' | 'number' | 'select' | 'toggle' | 'slider' | 'radio' | 'steps';
+
+/** What a field offers for one value of the field it follows. */
+export interface InputScope {
+  /** Ids among the field's `options`, in their order. */
+  options: string[];
+  /** The one shown chosen when the followed field takes this value. */
+  value?: string;
+}
 
 export type InputValue = string | number | boolean;
 
@@ -303,6 +321,15 @@ export interface InputProps {
   max?: number;
   step?: number;
   help?: string;
+  /**
+   * A form's field whose options depend on another field of the form:
+   * that field's id. `by` gives, for each of its values, the options
+   * offered and the one shown chosen; a value without an entry, or with
+   * fewer than two options for `steps`, hides the field, and the form's
+   * `submit` value then leaves it out.
+   */
+  follows?: string;
+  by?: Record<string, InputScope>;
   /**
    * A Paste button beside a text field, with this label: the host's own
    * steps only. A click reads the clipboard into the field (never

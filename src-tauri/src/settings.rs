@@ -548,6 +548,17 @@ impl Settings {
                 );
             }
         }
+        // A provider whose stored choice changed shape reads it as it is
+        // written now (its own rule, `catalog::stored_selection`); the
+        // same choice read again is unchanged, so no version guards it.
+        for kind in ProviderKind::ALL {
+            let e = self.assistant_providers.get_mut(kind);
+            (e.model, e.effort) = cs_agent::provider::catalog::stored_selection(
+                kind,
+                e.model.take(),
+                e.effort.take(),
+            );
+        }
         self.legacy_omnivoice_fast = None;
         self.legacy_barge_in = None;
         self.settings_version = CURRENT_VERSION;
@@ -864,6 +875,34 @@ mod tests {
         s.init.brain = true;
         s.init.voice = true;
         s
+    }
+
+    #[test]
+    fn a_stored_model_id_holding_its_level_is_read_as_model_and_level() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        std::fs::write(
+            &path,
+            r#"{"settingsVersion": 5, "assistantProviders": {
+                "agyCli": {"model": "model-a-high"},
+                "codexCli": {"model": "model-b-high"}}}"#,
+        )
+        .unwrap();
+        let s = load(&path);
+        let agy = &s.assistant_providers.agy_cli;
+        assert_eq!(
+            (agy.model.as_deref(), agy.effort.as_deref()),
+            (Some("model-a"), Some("high"))
+        );
+        // Only the provider whose ids changed shape.
+        let codex = &s.assistant_providers.codex_cli;
+        assert_eq!(
+            (codex.model.as_deref(), codex.effort.as_deref()),
+            (Some("model-b-high"), None)
+        );
+        // Written and read again: unchanged.
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path), s);
     }
 
     #[test]

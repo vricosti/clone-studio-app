@@ -44,13 +44,23 @@ import type {
   SettingOption,
   SettingsNode,
 } from '../protocol';
+import {currentMark} from './actions';
 import {Keyed, arr, domId, h, num, oneOf, setAttr, setText, show, str, strs} from './dom';
 import type {Block, BlockContext} from './types';
 
 const optionsOf = (v: unknown): InputOption[] =>
   arr<InputOption>(v)
     .filter((o) => typeof o?.id === 'string')
-    .map((o) => ({id: o.id, label: str(o.label, o.id), disabled: !!o.disabled}));
+    .map((o) => ({
+      id: o.id,
+      label: str(o.label, o.id),
+      disabled: !!o.disabled,
+      description: str(o.description) || undefined,
+      badge: str(o.badge) || undefined,
+      current: o.current === true || o.current === 'assistant' || o.current === 'default' ? o.current : undefined,
+    }));
+
+const KINDS = ['text', 'number', 'select', 'toggle', 'slider', 'radio', 'steps'] as const;
 
 /** A server value waits this long after the user's last keystroke. */
 const TYPING_MS = 600;
@@ -61,8 +71,18 @@ export class Field {
   private label = h('label', {class: 'b-field-label', id: domId('label')});
   private controlId = domId('control');
   private help = h('span', {class: 'b-field-help', id: domId('help')});
-  private control!: HTMLInputElement | HTMLSelectElement | HTMLButtonElement;
+  private control!: HTMLElement;
   private output = h('output', {class: 'b-field-output'});
+  /** `radio` and `steps`: the options, the id chosen, and the ids offered
+   *  now when the field follows another (`null`: all of them). */
+  private opts: InputOption[] = [];
+  private choice = '';
+  private scope: string[] | null = null;
+  private followSig = '';
+  private stepsEl: HTMLElement | null = null;
+  private stepsLabels = h('div', {class: 'b-steps-labels', 'aria-hidden': 'true'});
+  private stepsHint = h('p', {class: 'b-steps-hint', id: domId('hint')});
+  private stepsArrows: HTMLButtonElement[] = [];
   private kind: InputProps['kind'] | null = null;
   private lastProp: unknown = Symbol('none');
   private lastOptions = '';
@@ -94,9 +114,41 @@ export class Field {
       }
       case 'toggle':
         return this.toggleOn;
+      case 'radio':
+      case 'steps':
+        return this.choice;
       default:
         return (c as HTMLInputElement | HTMLSelectElement).value;
     }
+  }
+
+  /** The options shown now: those the followed field's value offers. */
+  private shown(): InputOption[] {
+    const scope = this.scope;
+    return scope ? this.opts.filter((o) => scope.includes(o.id)) : this.opts;
+  }
+
+  /** Whether the field has something to choose now (a `steps` field needs
+   *  two levels; a following field, an entry for the followed value). */
+  get offered(): boolean {
+    if (this.kind === 'steps') return this.shown().length > 1;
+    if (this.kind === 'radio') return this.shown().length > 0;
+    return true;
+  }
+
+  /**
+   * The followed field's value changed (`sig` names it and its entry):
+   * the options it offers and the one shown chosen replace the choice
+   * made for the value before.
+   */
+  follow(sig: string, ids: string[], value: string | undefined) {
+    if (sig === this.followSig) return;
+    this.followSig = sig;
+    this.scope = ids;
+    const shown = this.shown();
+    if (value !== undefined && shown.some((o) => o.id === value)) this.choice = value;
+    else if (!shown.some((o) => o.id === this.choice)) this.choice = shown[0]?.id ?? '';
+    this.paintChoice();
   }
 
   focus() {
@@ -157,6 +209,27 @@ export class Field {
       this.link();
       return;
     }
+    if (kind === 'radio') {
+      // Native radio buttons: one tab stop, the arrow keys move the
+      // choice (mirrored by the browser in right-to-left).
+      const g = h('div', {class: 'b-radio', role: 'radiogroup'});
+      g.addEventListener('change', (e) => {
+        const t = e.target;
+        if (!(t instanceof HTMLInputElement) || !t.checked) return;
+        this.choice = t.value;
+        this.paintChoice();
+        this.onCommit(this.choice);
+      });
+      this.control = g;
+      this.row.append(g);
+      this.link();
+      return;
+    }
+    if (kind === 'steps') {
+      this.buildSteps();
+      this.link();
+      return;
+    }
     const i = h('input', {class: kind === 'slider' ? 'b-slider' : 'b-input'});
     i.type = kind === 'slider' ? 'range' : kind === 'number' ? 'number' : 'text';
     if (kind === 'number') i.inputMode = 'decimal';
@@ -172,11 +245,147 @@ export class Field {
     this.link();
   }
 
+  /**
+   * A small ordered set of levels as one control: `role="slider"`, whose
+   * value is a position on an ordered scale (a radio group would give the
+   * levels no order and one stop per level to the reading). One tab stop;
+   * Left/Right (mirrored in right-to-left), Up/Down, Home and End move it;
+   * a click on a stop or a label, or a drag along the track, too. The
+   * arrows at both ends are for the pointer only (the keys do the same).
+   */
+  private buildSteps() {
+    const track = h('div', {class: 'b-steps-track', role: 'slider', tabindex: '0', 'aria-valuemin': '0'});
+    const arrow = (by: number) => {
+      const b = h('button', {type: 'button', class: `b-steps-arrow ${by < 0 ? 'is-prev' : 'is-next'}`, tabindex: '-1', 'aria-hidden': 'true'});
+      b.addEventListener('click', () => this.stepBy(by));
+      return b;
+    };
+    this.stepsArrows = [arrow(-1), arrow(1)];
+    const rtl = () => getComputedStyle(track).direction === 'rtl';
+    track.addEventListener('keydown', (e) => {
+      const last = this.shown().length - 1;
+      const at = this.stepIndex();
+      const to =
+        e.key === 'ArrowRight' ? at + (rtl() ? -1 : 1)
+        : e.key === 'ArrowLeft' ? at + (rtl() ? 1 : -1)
+        : e.key === 'ArrowUp' ? at + 1
+        : e.key === 'ArrowDown' ? at - 1
+        : e.key === 'Home' ? 0
+        : e.key === 'End' ? last
+        : null;
+      if (to === null) return;
+      e.preventDefault();
+      this.stepTo(to, true);
+    });
+    // A drag shows each level it passes and settles on release, so that
+    // a host acting on the change acts once.
+    let dragging = false;
+    let before = '';
+    const under = (e: PointerEvent) => {
+      const r = track.getBoundingClientRect();
+      const n = this.shown().length;
+      if (r.width <= 0 || n === 0) return 0;
+      const x = (e.clientX - r.left) / r.width;
+      return Math.floor((rtl() ? 1 - x : x) * n);
+    };
+    track.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      before = this.choice;
+      track.setPointerCapture?.(e.pointerId);
+      this.stepTo(under(e), false);
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (dragging) this.stepTo(under(e), false);
+    });
+    const settle = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (this.choice !== before) this.onCommit(this.choice);
+    };
+    track.addEventListener('pointerup', settle);
+    track.addEventListener('pointercancel', settle);
+    this.stepsLabels.addEventListener('click', (e) => {
+      const i = Number((e.target as HTMLElement).dataset?.i);
+      if (Number.isInteger(i)) this.stepTo(i, true);
+    });
+    this.control = track;
+    this.stepsEl = h('div', {class: 'b-steps'}, this.stepsArrows[0], track, this.stepsArrows[1], this.stepsLabels, this.stepsHint);
+    this.row.append(this.stepsEl);
+  }
+
+  private stepIndex(): number {
+    return Math.max(0, this.shown().findIndex((o) => o.id === this.choice));
+  }
+
+  private stepBy(by: number) {
+    this.stepTo(this.stepIndex() + by, true);
+  }
+
+  private stepTo(i: number, commit: boolean) {
+    const shown = this.shown();
+    const to = shown[Math.min(shown.length - 1, Math.max(0, i))];
+    if (!to || to.id === this.choice) return;
+    this.choice = to.id;
+    this.paintChoice();
+    if (commit) this.onCommit(this.choice);
+  }
+
+  /** Draws a `radio` or `steps` field from its options, scope and choice. */
+  private paintChoice() {
+    const shown = this.shown();
+    if (this.kind === 'radio') {
+      const name = this.controlId;
+      this.control.replaceChildren(
+        ...shown.map((o) => {
+          const input = h('input', {type: 'radio', name, value: o.id});
+          input.checked = o.id === this.choice;
+          input.disabled = !!o.disabled;
+          const mark = currentMark(o.current);
+          return h(
+            'label',
+            {class: `b-radio-opt${input.checked ? ' is-on' : ''}`},
+            input,
+            h('span', {class: 'b-radio-label'}, o.label),
+            ...(mark ? [h('span', {class: 'b-list-current'}, mark)] : []),
+            ...(o.badge ? [h('span', {class: 'b-badge'}, o.badge)] : []),
+          );
+        }),
+      );
+    }
+    if (this.kind === 'steps' && this.stepsEl) {
+      const at = this.stepIndex();
+      if (shown.length && shown[at].id !== this.choice) this.choice = shown[at].id;
+      const track = this.control;
+      this.stepsEl.style.setProperty('--n', String(Math.max(1, shown.length)));
+      this.stepsEl.style.setProperty('--i', String(at));
+      track.replaceChildren(
+        h('span', {class: 'b-steps-line'}),
+        h('span', {class: 'b-steps-fill'}),
+        ...shown.map((_, i) => h('span', {class: `b-steps-stop${i <= at ? ' is-on' : ''}${i === at ? ' is-current' : ''}`})),
+      );
+      this.stepsLabels.replaceChildren(
+        ...shown.map((o, i) => h('span', {class: `b-steps-label${i === at ? ' is-current' : ''}`, 'data-i': String(i)}, o.label)),
+      );
+      setAttr(track, 'aria-valuemax', Math.max(0, shown.length - 1));
+      setAttr(track, 'aria-valuenow', at);
+      setAttr(track, 'aria-valuetext', shown[at]?.label ?? '');
+      setText(this.stepsHint, shown[at]?.description ?? '');
+      this.stepsArrows[0].disabled = at <= 0;
+      this.stepsArrows[1].disabled = at >= shown.length - 1;
+    }
+    show(this.el, this.offered);
+  }
+
   /** The label names the control (a click on it focuses or flips it). */
   private link() {
     this.el.classList.toggle('b-field-toggle', this.kind === 'toggle');
     this.control.id = this.controlId;
-    this.label.htmlFor = this.controlId;
+    // A group or a slider is not a labelable element: named by reference.
+    const grouped = this.kind === 'radio' || this.kind === 'steps';
+    setAttr(this.control, 'aria-labelledby', grouped ? this.label.id : null);
+    if (grouped) this.label.removeAttribute('for');
+    else this.label.htmlFor = this.controlId;
   }
 
   private paintToggle() {
@@ -185,12 +394,31 @@ export class Field {
   }
 
   update(p: InputProps) {
-    const kind = oneOf(p.kind, ['text', 'number', 'select', 'toggle', 'slider'] as const, 'text');
+    const kind = oneOf(p.kind, KINDS, 'text');
     if (kind !== this.kind) this.build(kind);
     setText(this.label, str(p.label));
     setText(this.help, str(p.help));
     show(this.help, !!p.help);
-    setAttr(this.control, 'aria-describedby', p.help ? this.help.id : null);
+    const described = [kind === 'steps' ? this.stepsHint.id : '', p.help ? this.help.id : ''].filter(Boolean).join(' ');
+    setAttr(this.control, 'aria-describedby', described || null);
+    if (kind === 'radio' || kind === 'steps') {
+      const opts = optionsOf(p.options);
+      const sig = JSON.stringify(opts);
+      const fresh = sig !== this.lastOptions;
+      if (fresh) {
+        this.lastOptions = sig;
+        this.opts = opts;
+      }
+      // Only a changed prop moves the choice (a value said aloud).
+      const moved = p.value !== this.lastProp;
+      if (moved) {
+        this.lastProp = p.value;
+        if (typeof p.value === 'string') this.choice = p.value;
+      }
+      if (fresh || moved) this.paintChoice();
+      this.paintPaste(undefined);
+      return;
+    }
     const c = this.control;
     if (c instanceof HTMLInputElement) {
       setAttr(c, 'placeholder', p.placeholder ?? null);
@@ -290,11 +518,24 @@ export function form(node: FormNode, ctx: BlockContext): Block<FormNode> {
   let lastFocus = num(node.props?.focus, 0);
 
   type Holder = HTMLDivElement & {field: Field};
+  /** Each field that follows another takes the options its value offers. */
+  const refollow = () => {
+    for (const f of arr<FormField>(current.props?.fields)) {
+      const by = f.by;
+      if (typeof f.follows !== 'string' || !by || typeof by !== 'object') continue;
+      const [source, field] = [fields.get(f.follows), fields.get(f.id)];
+      if (!source || !field) continue;
+      const when = String(source.value);
+      const scope = Object.prototype.hasOwnProperty.call(by, when) ? by[when] : undefined;
+      field.follow(`${when}\u0000${JSON.stringify(scope ?? null)}`, strs(scope?.options), typeof scope?.value === 'string' ? scope.value : undefined);
+    }
+  };
+
   const keyed = new Keyed<FormField, Holder>(
     fieldsEl,
     (f) => {
       const holder = h('div', {class: 'b-form-field'}) as Holder;
-      holder.field = new Field(f, () => {});
+      holder.field = new Field(f, () => refollow());
       const key = f.id;
       holder.field.onPaste = () => void pasteInto(holder.field, () => ctx.emit(current.id, 'press', {paste: key}));
       holder.append(holder.field.el);
@@ -312,7 +553,8 @@ export function form(node: FormNode, ctx: BlockContext): Block<FormNode> {
     const value: Record<string, InputValue> = {};
     for (const f of arr<FormField>(current.props?.fields)) {
       const field = fields.get(f.id);
-      if (field) value[f.id] = field.value;
+      // A field with nothing to choose now is left out.
+      if (field?.offered) value[f.id] = field.value;
     }
     ctx.emit(current.id, 'submit', value);
   });
@@ -324,6 +566,7 @@ export function form(node: FormNode, ctx: BlockContext): Block<FormNode> {
     keyed.sync(list, (f) => str(f.id));
     const ids = new Set(list.map((f) => f.id));
     for (const id of [...fields.keys()]) if (!ids.has(id)) fields.delete(id);
+    refollow();
     setText(submit, str(p.submitLabel, 'OK'));
     const first = fieldsEl.querySelector('input, select, button');
     fieldsEl.querySelectorAll('[data-autofocus]').forEach((x) => x.removeAttribute('data-autofocus'));

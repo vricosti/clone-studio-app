@@ -423,23 +423,26 @@ async fn the_setup_steps_as_the_stage_shows_them() {
         let field = &scene.find("answer").unwrap().props["fields"][0];
         assert_eq!(field["value"], "haiku");
         fixtures.push(e.shot(lang, "5_model"));
+        // The models declare effort levels: the same step holds the
+        // level, which follows the model selected.
+        let effort = &scene.find("answer").unwrap().props["fields"][1];
+        assert_eq!(
+            (&effort["kind"], &effort["follows"]),
+            (&json!("steps"), &json!("model"))
+        );
+        assert_eq!(effort["by"]["haiku"]["value"], "low");
         let mut values = Map::new();
         values.insert("model".into(), "sonnet".into());
+        values.insert("effort".into(), "high".into());
         e.event("answer", EventName::Submit, Value::Object(values))
-            .await;
-        // The model declares effort levels: its level is asked next, the
-        // one in use preselected; Continue keeps it and ends the setup.
-        assert_eq!(e.step().await, "setup-effort");
-        fixtures.push(e.shot(lang, "6_effort"));
-        e.event("answer", EventName::Submit, Value::Object(Map::new()))
             .await;
         assert!(
             e.wf.status().await.is_none(),
-            "done once the effort is kept"
+            "done once the model and its effort are chosen"
         );
         let switched = e.brains.switched.lock().unwrap();
         assert_eq!(switched.last().unwrap().model.as_deref(), Some("sonnet"));
-        assert_eq!(switched.last().unwrap().effort, None);
+        assert_eq!(switched.last().unwrap().effort.as_deref(), Some("high"));
     }
     check_fixtures(fixtures);
 }

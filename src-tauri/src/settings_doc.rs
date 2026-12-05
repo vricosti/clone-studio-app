@@ -1152,12 +1152,11 @@ fn cli_defs(kind: ProviderKind, section: &'static str, file_key: &'static str) -
 /// default) first.
 fn effort_options(s: &Settings, ctx: &Ctx, kind: ProviderKind) -> catalog::EffortOptions {
     let model = provider_config(s, kind, &ctx.llm_selected).model;
-    let api = ctx
+    let listed = ctx
         .provider_models
         .get(&kind)
-        .and_then(|ms| ms.iter().find(|m| m.id == model))
-        .and_then(|m| m.efforts.clone());
-    catalog::effort_options(kind, &model, api.as_deref())
+        .and_then(|ms| ms.iter().find(|m| m.id == model));
+    catalog::effort_options_of(kind, &model, listed)
 }
 
 fn effort_described(s: &Settings, ctx: &Ctx, kind: ProviderKind) -> Described {

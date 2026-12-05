@@ -59,16 +59,27 @@ recommended_for_conversation_2 = " · Recommended for conversation"
 assistant_brains = "Intelligence provider"
 # The list by provider: a provider without a model of its own, a program
 # on its default model, a program whose models were never listed; the list
-# of one provider; the setup's effort step ({{level}}: a level's id).
+# of one provider.
 use_provider = "Use {{name}}"
 default_model = "The program’s default model"
 models_not_known_yet = "its models are listed once it is set up"
 provider_models = "{{name}}: models"
-effort_title = "{{name}}: reasoning effort"
-effort_say = "Which reasoning effort?"
 effort = "Reasoning effort"
-effort_help = "A higher effort answers later. Continue keeps the level shown."
-effort_default = "{{level}} (default)"
+# The levels of the effort control, by level id as the providers name
+# them: the word under each stop, and the line under the control for the
+# level chosen (ours: more or less reasoning, faster or slower, no claim).
+level_minimal = "Minimal"
+level_low = "Low"
+level_medium = "Medium"
+level_high = "High"
+level_xhigh = "Extra high"
+level_max = "Maximum"
+hint_minimal = "Least reasoning: the fastest answers."
+hint_low = "Little reasoning: fast answers."
+hint_medium = "Balanced reasoning and speed."
+hint_high = "More reasoning: slower answers."
+hint_xhigh = "Much more reasoning: slower still."
+hint_max = "The most reasoning: the slowest answers."
 previous = "Previous"
 next = "Next"
 official_script = "Official install script"

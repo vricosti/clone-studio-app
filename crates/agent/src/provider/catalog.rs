@@ -62,6 +62,11 @@ pub struct ProviderModel {
     /// models endpoint does); `None` when unknown.
     #[serde(default)]
     pub efforts: Option<Vec<String>>,
+    /// The level that applies when none is chosen, when the provider's own
+    /// list tells it (see `cli::models::fold_levels` for a program whose
+    /// list names one entry per level).
+    #[serde(default)]
+    pub default_effort: Option<String>,
     /// One line about the model, in English (Claude Code's or Codex's own
     /// description), when there is one.
     #[serde(default)]
@@ -81,10 +86,42 @@ impl ProviderModel {
             display_name: None,
             context_tokens: None,
             efforts: None,
+            default_effort: None,
             note: None,
             note_key: None,
         }
     }
+}
+
+/// A stored choice of `kind` (model id, effort level) as the app reads it
+/// now. Only a provider whose stored ids changed shape answers something
+/// else than what it was given (`cli::models::agy_selection`).
+pub fn stored_selection(
+    kind: ProviderKind,
+    model: Option<String>,
+    effort: Option<String>,
+) -> (Option<String>, Option<String>) {
+    match kind {
+        ProviderKind::AgyCli => crate::cli::models::agy_selection(model, effort),
+        _ => (model, effort),
+    }
+}
+
+/// [`effort_options`] for a model as its provider listed it: the list's own
+/// default level, when it gives one, is the default.
+pub fn effort_options_of(
+    kind: ProviderKind,
+    model: &str,
+    listed: Option<&ProviderModel>,
+) -> EffortOptions {
+    let mut o = effort_options(kind, model, listed.and_then(|m| m.efforts.as_deref()));
+    if let Some(d) = listed
+        .and_then(|m| m.default_effort.as_ref())
+        .filter(|d| o.levels.contains(d))
+    {
+        o.default = Some(d.clone());
+    }
+    o
 }
 
 /// Claude models by their API ids, as Anthropic names them (models
@@ -351,12 +388,27 @@ pub fn effort_options(
             source: EffortSource::Documented,
             parameter: Some("chat_template_kwargs.enable_thinking"),
         },
-        // Antigravity CLI: the level is part of the model's id.
-        ProviderKind::Custom | ProviderKind::AgyCli => EffortOptions {
+        ProviderKind::Custom => EffortOptions {
             levels: vec![],
             default: None,
             source: EffortSource::NotApplicable,
             parameter: None,
+        },
+        // Antigravity CLI: the levels are those its own list gave for the
+        // model (`cli::models::fold_levels`); none listed, none to choose.
+        ProviderKind::AgyCli => match api_efforts.filter(|l| !l.is_empty()) {
+            Some(levels) => EffortOptions {
+                levels: levels.to_vec(),
+                default: None,
+                source: EffortSource::ModelsApi,
+                parameter: Some("session/set_model"),
+            },
+            None => EffortOptions {
+                levels: vec![],
+                default: None,
+                source: EffortSource::NotApplicable,
+                parameter: None,
+            },
         },
         // From `claude --help`. With no choice the app passes `low`: a voice
         // assistant wants its first words quickly.
@@ -520,6 +572,7 @@ fn anthropic_model(v: &Value) -> Option<ProviderModel> {
             .and_then(Value::as_u64)
             .filter(|n| *n > 0),
         efforts,
+        default_effort: None,
         note: None,
         note_key: None,
     })

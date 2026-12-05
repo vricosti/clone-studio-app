@@ -2568,8 +2568,8 @@ const REMOTE_MODELS: Record<LlmProviderKind, ProviderModel[]> = {
     {id: 'gpt-6-luna', displayName: 'GPT-6-Luna', contextTokens: 272_000, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], note: null, noteKey: null},
   ],
   'agy-cli': [
-    {id: 'gemini-4-neon-low', displayName: 'Gemini 4 Neon (Low)', contextTokens: null, efforts: [], note: null, noteKey: null},
-    {id: 'gemini-4-neon-high', displayName: 'Gemini 4 Neon (High)', contextTokens: null, efforts: [], note: null, noteKey: null},
+    {id: 'gemini-4-neon', displayName: 'Gemini 4 Neon', contextTokens: null, efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high', note: null, noteKey: null},
+    {id: 'gemini-pro-orchestrator', displayName: 'Orchestrator (Carbon)', contextTokens: null, efforts: [], note: null, noteKey: null},
   ],
 };
 
@@ -3603,8 +3603,8 @@ const assistantCommands: Record<string, (args: Record<string, unknown>) => unkno
         state: 'in-use',
         current: true,
         models: [
-          {name: 'Claude Opus 5.5', current: true},
-          {name: 'Claude Sonnet 5.5', current: false},
+          {name: 'Claude Opus 5.5', current: true, effort: 'high'},
+          {name: 'Claude Sonnet 5.5', current: false, effort: null},
         ],
       },
       {provider: 'codex-cli', icon: 'chatgpt', name: 'Codex', model: null, state: 'ready', current: false, models: []},

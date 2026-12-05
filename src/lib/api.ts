@@ -2806,6 +2806,8 @@ export interface BrainLineModel {
   name: string;
   /** The model answering now (its provider is the one in use). */
   current: boolean;
+  /** The effort level it answers at (a level id), for the model answering now that has one; else null. */
+  effort: string | null;
 }
 
 /**
@@ -2871,9 +2873,17 @@ export interface ProviderModel {
   contextTokens: number | null;
   /**
    * Effort levels the provider says this model accepts (Anthropic does);
-   * null when unknown, [] when it takes none.
+   * null when unknown, [] when it takes none. A program whose own list has
+   * one entry per model and level (Antigravity CLI) is listed here as one
+   * model per base model, with its levels.
    */
   efforts: string[] | null;
+  /**
+   * The level that applies when none is chosen, when the provider's list
+   * tells it (for a list of one entry per level: the level of the entry
+   * listed first for the model). Absent or null: not told.
+   */
+  defaultEffort?: string | null;
 }
 
 export interface ProviderModelList {

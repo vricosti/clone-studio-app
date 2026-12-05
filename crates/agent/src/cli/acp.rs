@@ -706,7 +706,14 @@ pub async fn run_turn(
         crate::lang::line("cli.tools_only", &[])
     );
     command::write_private(&agent, &agent_file(&system)).map_err(io)?;
-    if let Some(model) = brain.model.as_deref().filter(|m| !m.is_empty()) {
+    // The id the program knows: the model and its level, put together
+    // again by the code that took its list apart.
+    let model = brain
+        .model
+        .as_deref()
+        .filter(|m| !m.is_empty())
+        .map(|m| super::models::agy_model_id(m, brain.effort.as_deref()));
+    if let Some(model) = &model {
         command::check_model(model)?;
     }
     if let Some(id) = req.resume {
@@ -730,7 +737,7 @@ pub async fn run_turn(
         cwd: brain.cwd.to_string_lossy().into_owned(),
         mcp: req.mcp.clone(),
         resume: req.resume.map(String::from),
-        model: brain.model.clone().filter(|m| !m.is_empty()),
+        model,
         text: req.user_text.to_string(),
     });
     let mut session = Session::open(&spawn, brain.registry.as_ref(), "agy-cli").await?;

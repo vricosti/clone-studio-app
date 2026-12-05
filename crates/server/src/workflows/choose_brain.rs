@@ -64,7 +64,7 @@ pub struct Def {
 static PARAMS: &[Param] = &[
     Param::new("provider", Ty::Provider, "brain").from(&[Source::Request, Source::Args]),
     Param::new("model", Ty::Choice, "setup-model"),
-    Param::new("effort", Ty::Effort, "setup-effort").from(&[Source::Request, Source::Args]),
+    Param::new("effort", Ty::Effort, "setup-model").from(&[Source::Request, Source::Args]),
 ];
 
 const PAGE_SIZE: usize = 24;
@@ -167,13 +167,56 @@ enum Setup {
     CheckTerminal(BrainChoice, CliSignIn),
     /// The folded "Other options": API keys and the local model.
     Others,
-    /// Set up on its recommended model: keep it or pick another. Holds the
-    /// provider, the model in use and the result to finish with.
-    Model(String, String, Value),
-    /// Its model chosen: the reasoning effort, for a model that declares
-    /// levels. Holds the provider, the model, the level in use and the
-    /// result to finish with.
-    Effort(String, String, String, Value),
+    /// Set up on its recommended model: keep it or pick another, with the
+    /// reasoning effort of a model that declares levels. Holds the
+    /// provider, the model in use, its level in use and the result to
+    /// finish with.
+    Model(String, String, Option<String>, Value),
+}
+
+/// The id of the list's effort control (`act-<name>`: its change is the
+/// action `<name>-<level>`).
+const EFFORT_CONTROL: &str = "act-effort";
+const EFFORT_ACTION: &str = "effort-";
+
+/// The options of an effort control: `levels`, lowest first as the model
+/// declares them, each with its word and, as its description, the line
+/// shown while it is the level chosen.
+fn effort_options(lang: Lang, levels: &[String]) -> Vec<Opt> {
+    levels
+        .iter()
+        .map(|e| {
+            let opt = Opt::new(
+                &crate::stage::scene::option_key(e),
+                brains::effort_label(lang, e),
+            );
+            match brains::effort_hint(lang, e) {
+                Some(h) => opt.describe(h),
+                None => opt,
+            }
+        })
+        .collect()
+}
+
+/// The effort control of the list: the levels of the model in use.
+fn effort_control(lang: Lang, model: &str, levels: &[String], value: Option<&str>) -> Node {
+    let mut node = Node::trusted(EFFORT_CONTROL, "input")
+        .prop("kind", "steps")
+        .prop(
+            "label",
+            format!("{} · {model}", tr!(lang, choose_brain::EFFORT))
+                .chars()
+                .take(200)
+                .collect::<String>(),
+        )
+        .prop(
+            "options",
+            super::options_json(&effort_options(lang, levels)),
+        );
+    if let Some(v) = value {
+        node = node.prop("value", crate::stage::scene::option_key(v));
+    }
+    node
 }
 
 /// The ids of the two choices every sign-in step without the program's
@@ -423,8 +466,11 @@ struct Chooser {
     /// sign-in goes by the vendor's methods from the table.
     no_terminal: bool,
     /// The effort level asked with the start (the `effort` parameter):
-    /// preselected at the setup's effort step.
+    /// preselected at the setup's model step.
     wanted_effort: Option<String>,
+    /// The list's effort control: the brain in use (provider and model),
+    /// the model's name and its levels.
+    list_effort: Option<(BrainChoice, String, Vec<String>)>,
 }
 
 impl Chooser {
@@ -526,6 +572,7 @@ impl Chooser {
                 term_status: new_term_status(),
                 no_terminal: false,
                 wanted_effort: None,
+                list_effort: None,
                 cards,
                 offset: 0,
                 lang,
@@ -537,6 +584,8 @@ impl Chooser {
         let shown = report.clone().current_first();
         let only = only.filter(|id| shown.get(id).is_some());
         let mut groups = Vec::new();
+        let mut list_effort = None;
+        let mut body = Vec::new();
         for b in shown
             .brains
             .iter()
@@ -607,13 +656,34 @@ impl Chooser {
                 if current {
                     opt = opt.current(crate::current::Role::InUse);
                 }
-                if m.is_some_and(|m| m.recommended) {
-                    opt = opt.badge(
-                        tr!(lang, choose_brain::RECOMMENDED_FOR_CONVERSATION)
-                            .chars()
-                            .take(40)
-                            .collect::<String>(),
-                    );
+                // The one in use shows its level; its control is above the
+                // list when the model has several.
+                let level = b
+                    .effort
+                    .as_deref()
+                    .filter(|e| current && m.is_some_and(|m| m.efforts.iter().any(|l| l == e)));
+                if let Some(m) = m.filter(|m| current && m.efforts.len() > 1) {
+                    body = vec![effort_control(lang, &label, &m.efforts, level)];
+                    list_effort = Some((
+                        BrainChoice {
+                            provider: b.provider.clone(),
+                            model: Some(m.id.clone()),
+                            effort: None,
+                        },
+                        label.clone(),
+                        m.efforts.clone(),
+                    ));
+                }
+                let marks: Vec<String> = level
+                    .map(|e| brains::effort_label(lang, e))
+                    .into_iter()
+                    .chain(
+                        m.is_some_and(|m| m.recommended)
+                            .then(|| tr!(lang, choose_brain::RECOMMENDED_FOR_CONVERSATION)),
+                    )
+                    .collect();
+                if !marks.is_empty() {
+                    opt = opt.badge(marks.join(" · ").chars().take(40).collect::<String>());
                 }
                 options.push(opt);
                 choices.push(BrainChoice {
@@ -634,6 +704,7 @@ impl Chooser {
             Expect::Choice { options: vec![] },
         );
         step.groups = groups;
+        step.body = body;
         let mut chooser = Self {
             setup,
             setup_state: Setup::Idle,
@@ -648,6 +719,7 @@ impl Chooser {
             term_status: new_term_status(),
             no_terminal: false,
             wanted_effort: None,
+            list_effort,
             cards: options,
             offset: 0,
             lang,
@@ -1632,12 +1704,14 @@ impl Chooser {
                 let say = self.installed_note.take();
                 let done = json!({"status":o.status,"provider":o.provider,"model":o.model,
                     "say": say});
-                if let Some((step, current)) = self.model_step(&o.provider, &o.model).await {
-                    self.step = step;
-                    self.setup_state = Setup::Model(o.provider, current, done);
-                    return Next::Show;
+                match self.model_step(&o.provider, &o.model).await {
+                    Some((step, current, level)) => {
+                        self.step = step;
+                        self.setup_state = Setup::Model(o.provider, current, level, done);
+                        Next::Show
+                    }
+                    None => Next::Done(done),
                 }
-                self.ask_effort(o.provider, o.model, done).await
             }
             // A vendor's program that still cannot be set up: back to the
             // cards with why (choosing it again checks it again), never a
@@ -1670,9 +1744,21 @@ impl Chooser {
     }
 
     /// The provider just set up, on its model recommended for conversation:
-    /// a selector to keep it or take another. `None` when there is nothing
-    /// to choose between.
-    async fn model_step(&self, provider: &str, model: &str) -> Option<(Step, String)> {
+    /// its models one per line, to keep the one selected or take another,
+    /// and under them the reasoning effort of the model selected, for a
+    /// model that declares levels (`BrainModel::efforts`, the provider's
+    /// own declaration; the control follows the selection and is absent
+    /// for a model with fewer than two levels). Preselected: the level in
+    /// use for the model in use, else the model's default, so Continue on
+    /// what is in use changes nothing. `None` when there is nothing to
+    /// choose: one model, without levels to choose among.
+    ///
+    /// Gives the step, the model in use and its level in use.
+    async fn model_step(
+        &mut self,
+        provider: &str,
+        model: &str,
+    ) -> Option<(Step, String, Option<String>)> {
         let lang = self.lang;
         let report = self.host.brains().await;
         let b = report.get(provider)?;
@@ -1681,7 +1767,7 @@ impl Chooser {
             .iter()
             .filter(|m| m.unavailable.is_none())
             .collect();
-        if models.len() < 2 {
+        if models.len() < 2 && !models.iter().any(|m| m.efforts.len() > 1) {
             return None;
         }
         // The recommended one first, the rest as the provider lists them;
@@ -1700,6 +1786,7 @@ impl Chooser {
             .map(String::from)
             .or_else(|| models.iter().find(|m| m.current).map(|m| m.id.clone()))
             .unwrap_or_else(|| models[0].id.clone());
+        let key = crate::stage::scene::option_key;
         let options = models
             .iter()
             .map(|m| {
@@ -1707,88 +1794,89 @@ impl Chooser {
                     .name
                     .clone()
                     .unwrap_or_else(|| brains::spoken_model(&m.id));
-                let label = if m.recommended {
-                    format!(
-                        "{name} · {}",
+                let mut opt = Opt::new(&key(&m.id), name);
+                if m.recommended {
+                    opt = opt.badge(
                         tr!(lang, choose_brain::RECOMMENDED_FOR_CONVERSATION)
-                    )
-                } else {
-                    name
-                };
-                Opt::new(&crate::stage::scene::option_key(&m.id), label)
+                            .chars()
+                            .take(40)
+                            .collect::<String>(),
+                    );
+                }
+                if m.current && b.current {
+                    opt = opt.current(crate::current::Role::InUse);
+                }
+                opt
             })
             .collect();
+        let mut fields = vec![
+            Field::radio("model", tr!(lang, choose_brain::MODEL), options)
+                .value(key(&current))
+                .help(tr!(
+                    lang,
+                    choose_brain::THE_RECOMMENDED_MODEL_ANSWERS_QUICKLY
+                )),
+        ];
+        // Each model's levels and the one shown chosen: the level asked
+        // with the start when the model declares it, else the level in
+        // use (the model in use), else the model's default, else the one
+        // recommended with it.
+        let wanted = self.wanted_effort.take();
+        let mut in_use = None;
+        let mut scopes = Vec::new();
+        let mut levels: Vec<String> = Vec::new();
+        for m in models.iter().filter(|m| !m.efforts.is_empty()) {
+            let known = |e: &Option<String>| e.clone().filter(|e| m.efforts.contains(e));
+            let mut level = known(&m.default_effort).or_else(|| known(&m.recommended_effort));
+            if m.id == current {
+                in_use = known(&b.effort);
+                level = in_use.clone().or(level);
+            }
+            let shown = known(&wanted).or(level);
+            for e in &m.efforts {
+                if !levels.contains(e) {
+                    levels.push(e.clone());
+                }
+            }
+            scopes.push(super::FieldScope {
+                when: key(&m.id),
+                options: m.efforts.iter().map(|e| key(e)).collect(),
+                value: shown.map(|e| key(&e)),
+            });
+        }
+        if !scopes.is_empty() {
+            // The track's order is the levels' own, lowest first.
+            levels.sort_by_key(|l| {
+                brains::EFFORT_LEVELS
+                    .iter()
+                    .position(|x| x == l)
+                    .unwrap_or(usize::MAX)
+            });
+            let mut effort = Field::steps(
+                "effort",
+                tr!(lang, choose_brain::EFFORT),
+                effort_options(lang, &levels),
+            );
+            if let Some(v) = scopes
+                .iter()
+                .find(|s| s.when == key(&current))
+                .and_then(|s| s.value.clone())
+            {
+                effort = effort.value(v);
+            }
+            fields.push(effort.follows("model", scopes));
+        }
         let mut step = Step::new(
             "setup-model",
             tr!(lang, choose_brain::MODEL_TITLE, name = b.name),
             tr!(lang, choose_brain::MODEL_SAY, name = b.name),
             Expect::Form {
-                fields: vec![
-                    super::Field::select("model", tr!(lang, choose_brain::MODEL), options)
-                        .value(crate::stage::scene::option_key(&current))
-                        .help(tr!(
-                            lang,
-                            choose_brain::THE_RECOMMENDED_MODEL_ANSWERS_QUICKLY
-                        )),
-                ],
+                fields,
                 submit: tr!(lang, choose_brain::CONTINUE),
             },
         );
         step.can_back = false;
-        Some((step, current))
-    }
-
-    /// The model chosen in the setup: its reasoning effort, when it
-    /// declares levels (`BrainModel::efforts`, the provider's own
-    /// declaration); a model without the notion ends the setup here. The
-    /// level in use is preselected (the provider's default when none was
-    /// chosen), so Continue changes nothing.
-    async fn ask_effort(&mut self, provider: String, model: String, done: Value) -> Next {
-        let lang = self.lang;
-        let report = self.host.brains().await;
-        let Some(b) = report.get(&provider) else {
-            return Next::Done(done);
-        };
-        let id = if model.is_empty() { &b.model } else { &model };
-        let Some(m) = b.model(id).filter(|m| !m.efforts.is_empty()) else {
-            return Next::Done(done);
-        };
-        let known = |e: &Option<String>| e.clone().filter(|e| m.efforts.contains(e));
-        let current = known(&b.effort)
-            .or_else(|| known(&m.default_effort))
-            .or_else(|| known(&m.recommended_effort));
-        let wanted = known(&self.wanted_effort.take()).or_else(|| current.clone());
-        let options = m
-            .efforts
-            .iter()
-            .map(|e| {
-                let label = if m.default_effort.as_deref() == Some(e) {
-                    tr!(lang, choose_brain::EFFORT_DEFAULT, level = e)
-                } else {
-                    e.clone()
-                };
-                Opt::new(&crate::stage::scene::option_key(e), label)
-            })
-            .collect();
-        let mut field = super::Field::select("effort", tr!(lang, choose_brain::EFFORT), options)
-            .help(tr!(lang, choose_brain::EFFORT_HELP));
-        if let Some(w) = &wanted {
-            field = field.value(crate::stage::scene::option_key(w));
-        }
-        let name = m.name.clone().unwrap_or_else(|| brains::spoken_model(id));
-        let mut step = Step::new(
-            "setup-effort",
-            tr!(lang, choose_brain::EFFORT_TITLE, name = name),
-            tr!(lang, choose_brain::EFFORT_SAY),
-            Expect::Form {
-                fields: vec![field],
-                submit: tr!(lang, choose_brain::CONTINUE),
-            },
-        );
-        step.can_back = false;
-        self.step = step;
-        self.setup_state = Setup::Effort(provider, id.clone(), current.unwrap_or_default(), done);
-        Next::Show
+        Some((step, current, in_use))
     }
 
     /// One provider's setup, step by step (see [`Setup`]).
@@ -2026,60 +2114,43 @@ impl Chooser {
                 self.setup_state = Setup::Others;
                 Ok(Next::Show)
             }
-            (Setup::Model(provider, current, mut done), Input::Form(values)) => {
-                let model = values
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .and_then(crate::stage::scene::option_unkey)
-                    .unwrap_or_else(|| current.clone());
-                // The model shown selected is the configured one only when
-                // the provider has one: with none configured (the program's
-                // own default), confirming the selection records it, so
-                // that the choice is the one displayed and used afterwards.
-                let configured = done["model"].as_str().unwrap_or("") == model;
-                if model == current && configured {
-                    return Ok(self.ask_effort(provider, model, done).await);
-                }
-                let choice = BrainChoice {
-                    provider: provider.clone(),
-                    model: Some(model),
-                    effort: None,
+            (Setup::Model(provider, current, level, mut done), Input::Form(values)) => {
+                let said = |k: &str| {
+                    values
+                        .get(k)
+                        .and_then(Value::as_str)
+                        .and_then(crate::stage::scene::option_unkey)
+                        .filter(|v| !v.is_empty())
                 };
-                match self.host.switch(&choice, SwitchOrigin::Direct).await {
-                    Ok(o) => {
-                        done["model"] = o.model.clone().into();
-                        Ok(self.ask_effort(provider, o.model, done).await)
-                    }
-                    // Still on the recommended model: say why, keep the step.
-                    Err(e) => {
-                        self.setup_state = Setup::Model(provider, current, done);
-                        Err(e.message)
-                    }
-                }
-            }
-            (Setup::Effort(provider, model, current, mut done), Input::Form(values)) => {
-                let effort = values
-                    .get("effort")
-                    .and_then(Value::as_str)
-                    .and_then(crate::stage::scene::option_unkey)
-                    .unwrap_or_else(|| current.clone());
-                // Nothing chosen, or the level in use: the default stays.
-                if effort.is_empty() || effort == current {
+                let model = said("model").unwrap_or_else(|| current.clone());
+                // Absent for a model without levels to choose among.
+                let effort = said("effort");
+                // What is shown is what is in use only when the provider
+                // has this model configured and the level is the one in
+                // use: Continue then changes nothing. With no model
+                // configured (the program's own default), another model
+                // or another level, confirming records the choice shown,
+                // so that it is the one displayed and used afterwards.
+                let configured = done["model"].as_str().unwrap_or("") == model;
+                if model == current && configured && (effort.is_none() || effort == level) {
                     return Ok(Next::Done(done));
                 }
                 let choice = BrainChoice {
                     provider: provider.clone(),
-                    model: Some(model.clone()),
-                    effort: Some(effort),
+                    model: Some(model),
+                    effort,
                 };
                 match self.host.switch(&choice, SwitchOrigin::Direct).await {
                     Ok(o) => {
-                        done["effort"] = o.effort.into();
+                        done["model"] = o.model.into();
+                        if let Some(e) = o.effort {
+                            done["effort"] = e.into();
+                        }
                         Ok(Next::Done(done))
                     }
-                    // Still on the level in use: say why, keep the step.
+                    // Still on what was in use: say why, keep the step.
                     Err(e) => {
-                        self.setup_state = Setup::Effort(provider, model, current, done);
+                        self.setup_state = Setup::Model(provider, current, level, done);
                         Err(e.message)
                     }
                 }
@@ -2123,6 +2194,31 @@ impl Workflow for Chooser {
     async fn answer(&mut self, _: &Ctx<'_>, input: Input) -> Result<Next, String> {
         if self.setup && self.setup_state != Setup::Idle {
             return self.setup_answer(input).await;
+        }
+        // The list's effort control: the level of the brain in use,
+        // changed through the same entry point as a card. The list stays.
+        if let Input::Action(a) = &input
+            && let Some(level) = a
+                .strip_prefix(EFFORT_ACTION)
+                .and_then(crate::stage::scene::option_unkey)
+            && let Some((brain, name, levels)) = self.list_effort.clone()
+        {
+            let choice = BrainChoice {
+                effort: Some(level),
+                ..brain
+            };
+            let o = self
+                .host
+                .switch(&choice, SwitchOrigin::Direct)
+                .await
+                .map_err(|e| e.message)?;
+            self.step.body = vec![effort_control(
+                self.lang,
+                &name,
+                &levels,
+                o.effort.as_deref(),
+            )];
+            return Ok(Next::Show);
         }
         let Input::Choice(id) = input else {
             return Err(mt!(workflows::choose_brain::CHOOSE));
@@ -2459,9 +2555,9 @@ mod tests {
         wf.start("choose_brain", &args, Origin::Voice)
             .await
             .unwrap();
-        // Codex's model declares effort levels: the setup asks for one.
+        // Codex has one model with one level: nothing to choose, no step.
         let codex = wf.spoken("Codex").await.unwrap();
-        assert_eq!(codex.view["step"]["id"], "setup-effort", "{}", codex.view);
+        assert_ne!(codex.view["step"]["id"], "setup-model", "{}", codex.view);
         let choices = host.0.lock().unwrap();
         assert_eq!(choices[0].provider, "local");
         assert_eq!(choices[1].provider, "codex-cli");
@@ -2619,61 +2715,319 @@ mod tests {
         assert_eq!(all.step.groups.len(), 6);
     }
 
+    /// A provider whose models take different levels, one in use at a
+    /// level, as a program's folded list gives them.
+    fn levelled() -> BrainsReport {
+        let mut a = crate::brains::tests::model("model-a", &["low", "medium", "high", "xhigh"]);
+        a.name = Some("Model A".into());
+        a.default_effort = Some("high".into());
+        a.current = true;
+        let mut b = crate::brains::tests::model("model-b", &["low", "medium", "high"]);
+        b.name = Some("Model B".into());
+        b.default_effort = Some("medium".into());
+        let mut o = crate::brains::tests::model("model-o", &[]);
+        o.name = Some("Model O (Two)".into());
+        let mut agy = crate::brains::tests::entry(
+            "agy-cli",
+            "Antigravity (CLI)",
+            crate::brains::READY,
+            vec![a, b, o],
+        );
+        agy.current = true;
+        agy.model = "model-a".into();
+        agy.effort = Some("high".into());
+        BrainsReport {
+            brains: vec![agy],
+            pending: None,
+        }
+    }
+
+    /// Answers a fixed report and records the switches, which it applies
+    /// as asked.
+    struct Fixed(BrainsReport, std::sync::Mutex<Vec<BrainChoice>>);
+    #[async_trait]
+    impl BrainsHost for Fixed {
+        async fn brains(&self) -> BrainsReport {
+            self.0.clone()
+        }
+        async fn switch(&self, c: &BrainChoice, _: SwitchOrigin) -> ApiResult<SwitchOutcome> {
+            self.1.lock().unwrap().push(c.clone());
+            Ok(SwitchOutcome {
+                provider: c.provider.clone(),
+                provider_name: c.provider.clone(),
+                model: c.model.clone().unwrap_or_default(),
+                effort: c.effort.clone(),
+                status: "scheduled".into(),
+                say_now: String::new(),
+            })
+        }
+        fn open_settings(&self) {}
+    }
+
+    fn form(pairs: &[(&str, &str)]) -> Input {
+        Input::Form(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), Value::from(*v)))
+                .collect(),
+        )
+    }
+
     #[tokio::test]
-    async fn the_setup_asks_the_effort_only_of_a_model_that_declares_levels() {
+    async fn the_setup_has_one_step_for_the_model_and_its_effort() {
         let (stage, host) = ctx_parts();
         let ctx = Ctx {
             stage: &stage,
             host: &host,
-            lang: Lang::French,
+            lang: Lang::English,
             stop: Default::default(),
         };
-        let h = Arc::new(Host::default());
-        let mut c = Chooser::new(h.clone(), report(), Lang::French, true);
-        // No level declared: no step.
+        // One model without levels to choose among: no step.
+        let plain = Arc::new(Host::default());
+        let mut c = Chooser::new(plain, report(), Lang::English, true);
+        assert!(c.model_step("codex-cli", "gpt-6-luna").await.is_none());
+        assert!(c.model_step("openai", "gpt-5.4").await.is_none());
+
+        let h = Arc::new(Fixed(levelled(), Default::default()));
+        let mut c = Chooser::new(h.clone(), levelled(), Lang::English, true);
+        let (step, current, level) = c.model_step("agy-cli", "model-a").await.unwrap();
+        assert_eq!(step.id, "setup-model");
+        assert_eq!(
+            (current.as_str(), level.as_deref()),
+            ("model-a", Some("high"))
+        );
+        let Expect::Form { fields, .. } = &step.expects else {
+            panic!()
+        };
+        // The models one per line, the one in use first and marked.
+        assert_eq!(fields[0].kind, "radio");
+        let models: Vec<(&str, &str)> = fields[0]
+            .options
+            .iter()
+            .map(|o| (o.id.as_str(), o.label.as_str()))
+            .collect();
+        assert_eq!(
+            models,
+            [
+                ("model-a", "Model A"),
+                ("model-b", "Model B"),
+                ("model-o", "Model O (Two)")
+            ]
+        );
+        assert_eq!(fields[0].value.as_deref(), Some("model-a"));
+        assert!(fields[0].options[0].current.is_some());
+        // The effort follows the model: each model's own levels, its level
+        // in use or its default shown; none for a model without levels.
+        let effort = &fields[1];
+        assert_eq!(
+            (effort.kind, effort.follows.as_deref()),
+            ("steps", Some("model"))
+        );
+        let levels: Vec<(&str, &str)> = effort
+            .options
+            .iter()
+            .map(|o| (o.id.as_str(), o.label.as_str()))
+            .collect();
+        assert_eq!(
+            levels,
+            [
+                ("low", "Low"),
+                ("medium", "Medium"),
+                ("high", "High"),
+                ("xhigh", "Extra high")
+            ]
+        );
+        assert!(effort.options.iter().all(|o| o.description.is_some()));
+        let scopes: Vec<(&str, usize, Option<&str>)> = effort
+            .by
+            .iter()
+            .map(|s| (s.when.as_str(), s.options.len(), s.value.as_deref()))
+            .collect();
+        assert_eq!(
+            scopes,
+            [("model-a", 4, Some("high")), ("model-b", 3, Some("medium"))]
+        );
+        assert_eq!(effort.value.as_deref(), Some("high"));
+        // The scene passes the catalogue's checks.
+        let scene = crate::workflows::render(&step, Lang::English);
+        crate::stage::scene::check_host_tree(&scene, &Default::default()).unwrap();
+
+        // Continue on what is in use changes nothing.
+        let done = json!({"model": "model-a"});
+        c.step = step.clone();
+        c.setup_state = Setup::Model(
+            "agy-cli".into(),
+            current.clone(),
+            level.clone(),
+            done.clone(),
+        );
         let next = c
-            .ask_effort("openai".into(), "gpt-5.4".into(), json!({"done": 1}))
-            .await;
-        assert!(matches!(next, Next::Done(_)));
-        // Levels declared: the step offers exactly those, the level asked
-        // with the start preselected when the model takes it.
-        c.wanted_effort = Some("high".into());
+            .answer(&ctx, form(&[("model", "model-a"), ("effort", "high")]))
+            .await
+            .unwrap();
+        assert_eq!(next, Next::Done(done.clone()));
+        assert!(h.1.lock().unwrap().is_empty());
+        // Another level of the same model: recorded through the switch.
+        c.setup_state = Setup::Model(
+            "agy-cli".into(),
+            current.clone(),
+            level.clone(),
+            done.clone(),
+        );
+        let Next::Done(out) = c
+            .answer(&ctx, form(&[("model", "model-a"), ("effort", "xhigh")]))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (out["model"].as_str(), out["effort"].as_str()),
+            (Some("model-a"), Some("xhigh"))
+        );
+        // Another model with the level shown for it; a model without
+        // levels sends none.
+        c.setup_state = Setup::Model(
+            "agy-cli".into(),
+            current.clone(),
+            level.clone(),
+            done.clone(),
+        );
+        c.answer(&ctx, form(&[("model", "model-b"), ("effort", "medium")]))
+            .await
+            .unwrap();
+        c.setup_state = Setup::Model(
+            "agy-cli".into(),
+            current.clone(),
+            level.clone(),
+            done.clone(),
+        );
+        c.answer(&ctx, form(&[("model", "model-o")])).await.unwrap();
+        // No model configured (the program's own default): confirming the
+        // selection records the model and the level shown.
+        c.setup_state = Setup::Model("agy-cli".into(), current, level, json!({"model": ""}));
+        c.answer(&ctx, form(&[("model", "model-a"), ("effort", "high")]))
+            .await
+            .unwrap();
+        let calls: Vec<(Option<String>, Option<String>)> =
+            h.1.lock()
+                .unwrap()
+                .iter()
+                .map(|c| (c.model.clone(), c.effort.clone()))
+                .collect();
+        let pair = |m: &str, e: Option<&str>| (Some(m.to_string()), e.map(String::from));
+        assert_eq!(
+            calls,
+            [
+                pair("model-a", Some("xhigh")),
+                pair("model-b", Some("medium")),
+                pair("model-o", None),
+                pair("model-a", Some("high")),
+            ]
+        );
+
+        // A level asked with the start is shown chosen where the model
+        // declares it.
+        c.wanted_effort = Some("xhigh".into());
+        let (step, ..) = c.model_step("agy-cli", "model-a").await.unwrap();
+        let Expect::Form { fields, .. } = &step.expects else {
+            panic!()
+        };
+        let shown: Vec<Option<&str>> = fields[1].by.iter().map(|s| s.value.as_deref()).collect();
+        assert_eq!(shown, [Some("xhigh"), Some("medium")]);
+        assert_eq!(c.wanted_effort, None);
+    }
+
+    #[tokio::test]
+    async fn the_list_shows_base_models_and_changes_the_effort_of_the_one_in_use() {
+        let (stage, host) = ctx_parts();
+        let ctx = Ctx {
+            stage: &stage,
+            host: &host,
+            lang: Lang::English,
+            stop: Default::default(),
+        };
+        let h = Arc::new(Fixed(levelled(), Default::default()));
+        let mut c = Chooser::new(h.clone(), levelled(), Lang::English, false);
+        // One card per model; the one in use first, with its level.
+        let cards: Vec<(&str, Option<&str>)> = c
+            .cards
+            .iter()
+            .map(|o| (o.label.as_str(), o.badge.as_deref()))
+            .collect();
+        assert_eq!(
+            cards,
+            [
+                ("Model A", Some("High")),
+                ("Model B", None),
+                ("Model O (Two)", None)
+            ]
+        );
+        assert!(c.cards[0].current.is_some());
+        // Under the presence: the base model and its level.
+        let badge = crate::stage::protocol::BrainBadge::from_report(&levelled()).unwrap();
+        assert_eq!(
+            (badge.model.as_str(), badge.effort.as_deref()),
+            ("Model A", Some("high"))
+        );
+        // The window's line: the level on the model answering now.
+        let lines = brains::lines(&levelled(), &[]);
+        assert_eq!(
+            lines[0]
+                .models
+                .iter()
+                .map(|m| (m.name.as_str(), m.effort.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                ("Model A", Some("high")),
+                ("Model B", None),
+                ("Model O (Two)", None)
+            ]
+        );
+        // Its effort control: the model's levels, the one in use chosen.
+        let control = &c.step.body[0];
+        assert_eq!(control.id, EFFORT_CONTROL);
+        assert_eq!(control.props["kind"], "steps");
+        assert_eq!(control.props["value"], "high");
+        assert_eq!(control.props["options"].as_array().unwrap().len(), 4);
+        let scene = crate::workflows::render(&c.step(), Lang::English);
+        crate::stage::scene::check_host_tree(&scene, &Default::default()).unwrap();
+        // A change is the switch of the same brain at that level; the
+        // list stays, the control on the new level.
         let next = c
-            .ask_effort("claude-cli".into(), "sonnet".into(), json!({}))
-            .await;
+            .answer(&ctx, Input::Action("effort-low".into()))
+            .await
+            .unwrap();
         assert_eq!(next, Next::Show);
-        assert_eq!(c.step.id, "setup-effort");
-        let Expect::Form { fields, .. } = &c.step.expects else {
-            panic!()
-        };
-        let ids: Vec<&str> = fields[0].options.iter().map(|o| o.id.as_str()).collect();
-        assert_eq!(ids, ["low", "high"]);
-        assert_eq!(fields[0].value.as_deref(), Some("high"));
-        let mut m = Map::new();
-        m.insert("effort".into(), "high".into());
-        assert!(matches!(
-            c.answer(&ctx, Input::Form(m)).await.unwrap(),
-            Next::Done(_)
-        ));
-        let calls = h.0.lock().unwrap().clone();
+        let calls = h.1.lock().unwrap().clone();
         assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].provider, "claude-cli");
-        assert_eq!(calls[0].model.as_deref(), Some("sonnet"));
-        assert_eq!(calls[0].effort.as_deref(), Some("high"));
-        // A level the model does not declare is not preselected, and
-        // Continue with nothing chosen changes nothing.
-        c.wanted_effort = Some("max".into());
-        c.ask_effort("codex-cli".into(), "gpt-6-luna".into(), json!({}))
-            .await;
-        let Expect::Form { fields, .. } = &c.step.expects else {
-            panic!()
-        };
-        assert_eq!(fields[0].value, None);
-        assert!(matches!(
-            c.answer(&ctx, Input::Form(Map::new())).await.unwrap(),
-            Next::Done(_)
-        ));
-        assert_eq!(h.0.lock().unwrap().len(), 1);
+        assert_eq!(
+            (
+                calls[0].provider.as_str(),
+                calls[0].model.as_deref(),
+                calls[0].effort.as_deref()
+            ),
+            ("agy-cli", Some("model-a"), Some("low"))
+        );
+        assert_eq!(c.step.body[0].props["value"], "low");
+        // A card still chooses its model, with no level of its own.
+        c.answer(&ctx, Input::Choice("brain1".into()))
+            .await
+            .unwrap();
+        let calls = h.1.lock().unwrap().clone();
+        assert_eq!(
+            (calls[1].model.as_deref(), calls[1].effort.as_deref()),
+            (Some("model-b"), None)
+        );
+        // A model in use without levels to choose among: no control.
+        let mut plain = levelled();
+        plain.brains[0].model = "model-o".into();
+        plain.brains[0].effort = None;
+        plain.brains[0].models[0].current = false;
+        plain.brains[0].models[2].current = true;
+        let c = Chooser::new(Arc::new(Host::default()), plain, Lang::English, false);
+        assert!(c.step.body.is_empty());
+        assert_eq!(c.cards[0].badge, None);
     }
 
     #[tokio::test]
@@ -2713,15 +3067,6 @@ mod tests {
             ]
         );
         assert!(def.params().iter().all(|p| !p.required && !p.user_only));
-    }
-
-    /// The setup's last step, for a model that declares effort levels:
-    /// Continue with nothing chosen keeps the default and ends the setup.
-    async fn past_effort(c: &mut Chooser, ctx: &Ctx<'_>, next: Next) -> Next {
-        if next == Next::Show && c.step.id == "setup-effort" {
-            return c.answer(ctx, Input::Form(Map::new())).await.unwrap();
-        }
-        next
     }
 
     fn ctx_parts() -> (Arc<Stage>, Arc<dyn super::super::WorkflowHost>) {
@@ -2857,16 +3202,16 @@ mod tests {
             assert_eq!(fields[0].options[0].id, "haiku");
             assert!(
                 fields[0].options[0]
-                    .label
+                    .badge
+                    .as_deref()
+                    .unwrap_or_default()
                     .contains("Recommandé pour la conversation")
             );
             assert!(fields[0].help.as_deref().unwrap().contains("plus lents"));
             let mut m = Map::new();
             m.insert("model".into(), pick.into());
             let next = c.answer(&ctx, Input::Form(m)).await.unwrap();
-            let Next::Done(done) = past_effort(&mut c, &ctx, next).await else {
-                panic!()
-            };
+            let Next::Done(done) = next else { panic!() };
             assert_eq!(done["model"], model);
             let calls = h.0.lock().unwrap();
             assert_eq!(calls.len(), switches);
@@ -2927,9 +3272,7 @@ mod tests {
         let mut m = Map::new();
         m.insert("model".into(), shown.clone().into());
         let next = c.answer(&ctx, Input::Form(m)).await.unwrap();
-        let Next::Done(done) = past_effort(&mut c, &ctx, next).await else {
-            panic!()
-        };
+        let Next::Done(done) = next else { panic!() };
         assert_eq!(done["model"], shown);
         let calls = h.0.lock().unwrap();
         assert_eq!(calls.last().unwrap().model.as_deref(), Some(shown.as_str()));
@@ -3219,9 +3562,7 @@ mod tests {
         assert!(c.step().notice.is_some());
         c.answer(&ctx, Input::Choice("check".into())).await.unwrap();
         let next = c.progress(&ctx).await;
-        let Next::Done(done) = past_effort(&mut c, &ctx, next).await else {
-            panic!()
-        };
+        let Next::Done(done) = next else { panic!() };
         assert_eq!(done["status"], "switched");
         assert_eq!(done["say"], "Codex is installed.");
         assert_eq!(h.configured.lock().unwrap()[0].provider, "codex-cli");
@@ -3383,10 +3724,7 @@ mod tests {
         // Ready.
         c.answer(&ctx, Input::Choice("check".into())).await.unwrap();
         let next = c.progress(&ctx).await;
-        assert!(matches!(
-            past_effort(&mut c, &ctx, next).await,
-            Next::Done(_)
-        ));
+        assert!(matches!(next, Next::Done(_)));
         assert_eq!(h.configured.lock().unwrap().len(), 1);
         assert_eq!(*h.installs.lock().unwrap(), 0);
         // "Back" from the manual commands: the provider cards.
@@ -3607,10 +3945,7 @@ mod tests {
         .await
         .unwrap();
         let next = c.progress(&ctx).await;
-        assert!(matches!(
-            past_effort(&mut c, &ctx, next).await,
-            Next::Done(_)
-        ));
+        assert!(matches!(next, Next::Done(_)));
         assert_eq!(
             *h.install_methods.lock().unwrap(),
             vec![Some("Homebrew".to_string())]
